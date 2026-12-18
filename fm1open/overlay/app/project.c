@@ -50,6 +50,9 @@ void gd_flash_poll(void)
 {
     uint32_t total, i;
     if (!save_pending) return;
+    /* Waehrend Flash-Schreibvorgaengen setzt der DSP-Worker auf Kern 1 aus (Ausfall im Ton). Beim Abspielen daher
+       erst nach STOP schreiben; der Stand ist bis dahin im RAM vorgemerkt. */
+    if (gd_state.seq.playing) return;
     total = (16u + ((uint32_t *)save_buf)[1] + 3u) & ~3u;
     if (fm1_flash_size() < GD_SAVE_BYTES ||
         fm1_flash_erase(0) != FM1_FLASH_OK || fm1_flash_erase(FM1_FLASH_SECTOR_BYTES) != FM1_FLASH_OK ||

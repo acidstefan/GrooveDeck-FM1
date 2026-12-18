@@ -188,7 +188,9 @@ void gd_pack_poll(void)
     const unsigned n = in.length;
     if (!n) return;
     barrier();
+    gd_render_hold(1);   /* aendert Presets und gd_state: Kern 1 kurz anhalten */
     handle(in.bytes, n, in.source);
+    gd_render_hold(0);
     barrier();
     in.length = 0;
 }

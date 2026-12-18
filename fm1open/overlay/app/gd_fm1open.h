@@ -14,6 +14,11 @@ extern volatile int gd_ready;            /* 1, sobald gd_state initialisiert ist
 /* Audio-Interrupt: einen fertigen Block (FM1_BLOCK_FRAMES Stereo, Q23) abholen. 0 = ok. Liegt im RAM. */
 FM1_AUDIO_CODE int gd_render_block(int32_t *out);
 extern volatile uint32_t gd_underruns;
+/* Kern 1 (DSP-Worker der Bibliothek, ueber groove_midi_clock): Ring nachfuellen */
+void gd_core1_render(void);
+extern volatile uint32_t gd_core1_blocks;
+/* Kern 0: Klangerzeugung anhalten (1) / weiterlaufen lassen (0), um gd_state zu aendern */
+void gd_render_hold(int on);
 
 /* board/panel.c */
 void gd_led_level(unsigned key, unsigned level);

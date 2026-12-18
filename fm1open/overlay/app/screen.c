@@ -98,31 +98,53 @@ static inline float soft_clip(float x)
     }
 }
 
-/* Ring auffuellen (Control-Task) */
-/* Hoechstens so lange je Aufruf (ms): kommt die Klangerzeugung nicht hinterher, gibt es Aussetzer statt eines
-   Watchdog-Resets (rechnet der Control-Task ohne Pause, kommt der Leerlauf-Task nie dran, und der fuettert den Watchdog).
-   Der Control-Task laeuft etwa alle 10 ms; normal ist der Ring nach 1-2 ms wieder voll. */
-#define GD_PUMP_MS 6u
-static void audio_pump(void)
+/* Klangerzeugung auf dem zweiten Kern. Der Audio-Interrupt (Kern 0) stoesst mit fm1_engine_render den DSP-Worker
+   der Bibliothek auf Kern 1 an; der ruft je Block groove_midi_clock (midi_router.c) und damit gd_core1_render.
+   Dort wird der Ring nachgefuellt. Kern 0 behaelt Bedienung, Display, MIDI und Flash; die Klangerzeugung kann vom
+   Zeichnen nicht mehr ausgebremst werden. Waehrend Flash-Schreibvorgaengen ueberspringt die Bibliothek den Worker
+   (dann laeuft der Ring leer - deshalb wird beim Abspielen nicht gespeichert, siehe project.c). */
+static volatile int gd_hold, gd_in_render;
+volatile uint32_t gd_core1_blocks;
+
+static void render_one_block(void)
 {
-    const uint32_t t0 = fm1_millis();
-    while (ring_w - ring_r < GD_RING && fm1_millis() - t0 < GD_PUMP_MS) {
-        int32_t *dst = ring[ring_w % GD_RING];
-        unsigned i;
+    int32_t *dst = ring[ring_w % GD_RING];
+    unsigned i;
 #if GD_HALF_RATE
-        gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES / 2);
-        upsample2(au_l, hz_l);
-        upsample2(au_r, hz_r);
+    gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES / 2);
+    upsample2(au_l, hz_l);
+    upsample2(au_r, hz_r);
 #else
-        gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES);
+    gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES);
 #endif
-        for (i = 0; i < FM1_BLOCK_FRAMES; ++i) {
-            dst[2 * i] = (int32_t)(gd_clampf(soft_clip(au_l[i]), -1.0f, 1.0f) * 8388607.0f);
-            dst[2 * i + 1] = (int32_t)(gd_clampf(soft_clip(au_r[i]), -1.0f, 1.0f) * 8388607.0f);
-        }
-        __asm__ volatile("csync" ::: "memory");
-        ring_w = ring_w + 1u;
+    for (i = 0; i < FM1_BLOCK_FRAMES; ++i) {
+        dst[2 * i] = (int32_t)(gd_clampf(soft_clip(au_l[i]), -1.0f, 1.0f) * 8388607.0f);
+        dst[2 * i + 1] = (int32_t)(gd_clampf(soft_clip(au_r[i]), -1.0f, 1.0f) * 8388607.0f);
     }
+    __asm__ volatile("csync" ::: "memory");
+    ring_w = ring_w + 1u;
+}
+
+/* Kern 1, einmal je Audioblock. Normal ein Block; nach dem Start oder einer Pause bis zu zwei (Ring auffuellen). */
+void gd_core1_render(void)
+{
+    unsigned n = 0;
+    if (!gd_ready || gd_hold) return;
+    gd_in_render = 1;
+    __asm__ volatile("csync" ::: "memory");
+    if (!gd_hold)
+        while (ring_w - ring_r < GD_RING && n++ < 2u) render_one_block();
+    ++gd_core1_blocks;
+    __asm__ volatile("csync" ::: "memory");
+    gd_in_render = 0;
+}
+
+/* Kern 0: Klangerzeugung kurz anhalten, um gd_state von hier aus zu aendern (Preset-Paket). */
+void gd_render_hold(int on)
+{
+    gd_hold = on;
+    __asm__ volatile("csync" ::: "memory");
+    if (on) while (gd_in_render) __asm__ volatile("csync" ::: "memory");
 }
 
 /* ------------------------------------------------------------------ Bedienung */
@@ -156,7 +178,6 @@ static void draw_screen(void)
         c.px = strip; c.y0 = y0; c.h = 16;
         gd_ui_draw(&gd_state, &c);
         h = strip_hash();
-        audio_pump();      /* das ganze Bild dauert laenger als der Ring reicht: zwischen den Streifen nachfuellen */
         if (strips_valid && strip_sum[y0 / 16] == h) continue;   /* unveraenderte Streifen nicht senden */
         strip_sum[y0 / 16] = h;
         if (fm1_screen_blit(0, (unsigned)y0, GD_LCD_W, 16, strip, sizeof strip / sizeof strip[0]) != 0) {
@@ -197,8 +218,8 @@ void groove_screen_init(void)
     last_ms = last_draw = last_bat = last_led = fm1_millis();
     strips_valid = 0;
     ring_w = ring_r = 0;
+    __asm__ volatile("csync" ::: "memory");
     gd_ready = 1;
-    audio_pump();
 }
 
 /* Bedienteil-Spiegel: jede Eingabe zusaetzlich per USB-MIDI auf Kanal 16 (fuer das Browser-Bedienfeld, web/):
@@ -260,7 +281,6 @@ void groove_screen_control(void)
 
     gd_app_tick(&gd_state, (int)(now - last_ms));
     last_ms = now;
-    audio_pump();
     gd_midi_poll();
     gd_flash_poll();
     gd_pack_poll();
@@ -271,7 +291,6 @@ void groove_screen_control(void)
         drawn_step = gd_state.seq.currentStep;
         last_draw = now;
         draw_screen();
-        audio_pump();      /* das Zeichnen dauert: Vorrat gleich wieder auffuellen */
     }
 }
 

@@ -76,7 +76,9 @@ FM1_AUDIO_CODE unsigned groove_midi_mode(unsigned track) { (void)track; return 0
 FM1_AUDIO_CODE void groove_midi_note(unsigned track, unsigned note, unsigned velocity) { (void)track; (void)note; (void)velocity; }
 FM1_AUDIO_CODE void groove_midi_track_reset(unsigned track) { (void)track; }
 FM1_AUDIO_CODE void groove_midi_transport(unsigned owner, uint8_t status) { (void)owner; (void)status; }
-FM1_AUDIO_CODE void groove_midi_clock(unsigned owner, unsigned tempo) { (void)owner; (void)tempo; }
+/* Die Bibliothek ruft das je Audioblock aus ihrem DSP-Worker auf Kern 1 (groove_sequence_render): dort rechnet
+   GrooveDeck seinen Klang (screen.c, gd_core1_render). */
+FM1_AUDIO_CODE void groove_midi_clock(unsigned owner, unsigned tempo) { (void)owner; (void)tempo; gd_core1_render(); }
 
 /* SysEx der App (Firmware-Updates behandelt die Bibliothek vorher selbst): Preset-Paket aufspielen */
 void fm1_app_sysex(const uint8_t *message, size_t bytes) { gd_pack_sysex(message, bytes); }

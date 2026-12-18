@@ -15,9 +15,9 @@ static struct fm1_audio_stats statistics;
 static uint32_t block_ticks, previous_tick;
 static uint8_t initialized, previous_valid;
 static volatile unsigned mute_depth;
-/* Die Instrument-Engine der Bibliothek wird nicht mehr aufgerufen; der Verweis haelt sie trotzdem im Abbild,
-   denn Build.ps1 prueft ihre RAM-Funktionen. */
-__attribute__((used)) int (*const volatile gd_keep_engine)(int32_t *, unsigned) = fm1_engine_render;
+/* Die Engine der Bibliothek hat keine Spuren (screen.c schaltet sie ab); ihr Aufruf stoesst nur den DSP-Worker auf
+   Kern 1 an, der GrooveDeck rechnen laesst (groove_midi_clock). Ihr Ausgang wird verworfen. */
+static int32_t engine_out[FM1_BLOCK_WORDS] DMA_ALIGNED;
 
 static inline __attribute__((always_inline)) uint32_t elapsed(uint32_t start, uint32_t end)
 {
@@ -50,7 +50,8 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
     if (interval > block_ticks + (block_ticks >> 3)) { ++statistics.overruns; return; }
 #endif
     half = fm1_audio_free_half();
-    /* GrooveDeck rendert den Klang (statt fm1_engine_render der Bibliothek); APP mischt USB/Bluetooth dazu. */
+    (void)fm1_engine_render(engine_out, FM1_BLOCK_FRAMES);   /* Kern 1 anstossen */
+    /* GrooveDeck-Block aus dem Ring (auf Kern 1 gerechnet); APP mischt USB/Bluetooth dazu. */
     if (gd_render_block(rendered) != 0) {
         ++statistics.overruns;
         return;
