@@ -11,7 +11,7 @@ on:
     paths: ['core/**', 'fm1open/**', 'host/gd_panel_draw.*', 'web/**', '.github/workflows/fm1open.yml']
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -123,6 +123,24 @@ jobs:
           }
           Make-Installer 'fm1_open' 'installer.html' 'GrooveDeck FM-1 – Installation'
           Make-Installer 'fm1_ctrl' 'installer-test.html' 'Kontrolltest: FM1 Open aus der GrooveDeck-Bauumgebung'
+
+      - name: Firmware-Pakete in den Branch rescue (fuer Rettung per Transporter)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force rescue_out | Out-Null
+          Copy-Item fm1_ctrl\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\fm1open-control.fwsc
+          Copy-Item fm1_open\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck.fwsc
+          Push-Location rescue_out
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b rescue
+          git add -A
+          git commit -q -m "Firmware-Pakete aus Lauf $env:GITHUB_RUN_ID ($env:GITHUB_SHA)"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY" rescue
+          Pop-Location
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Groessenbericht
         if: always()
