@@ -16,7 +16,18 @@ volatile int gd_ready;
 
 /* Build.ps1 verlangt diese Funktionen der Bibliothek im fertigen Abbild (Bluetooth, Stimmung, Projekt).
    GrooveDeck ruft sie (noch) nicht auf; ohne Verweis entfernt der Linker sie. */
+#if GD_EMU
+/* Platz fuer Sprungumwege, nur in der Emulator-Fassung (tools/fm1_emu_ufw.py): Gleitkomma-Vergleiche mit weitem
+   Sprung (FF4x .. 0x80) kennt der fm1-emulator nicht, die kurze Form schon. */
+__attribute__((noinline, used, aligned(4))) void gd_emu_tramp(void)
+{
+    __asm__ volatile(".balign 4\n\t.fill 160, 4, 0x52544447");
+}
+#endif
 static const void *const volatile keep_runtime[] = {
+#if GD_EMU
+    (const void *)gd_emu_tramp,
+#endif
     (const void *)fm1_ble_set_role, (const void *)fm1_ble_scan, (const void *)fm1_ble_connect,
     (const void *)fm1_ble_disconnect, (const void *)fm1_ble_get_status, (const void *)fm1_ble_get_device,
     (const void *)fm1_ble_forget_bonds, (const void *)fm1_bluetooth_configure, (const void *)fm1_bluetooth_get_status,
