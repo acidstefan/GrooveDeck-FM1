@@ -44,6 +44,30 @@ static int32_t ring[GD_RING][FM1_BLOCK_WORDS] __attribute__((aligned(32)));
 static volatile unsigned ring_w, ring_r;
 volatile uint32_t gd_underruns;
 static float au_l[FM1_BLOCK_FRAMES], au_r[FM1_BLOCK_FRAMES];
+#ifndef GD_HALF_RATE
+#define GD_HALF_RATE 0
+#endif
+#if GD_HALF_RATE
+/* Die Engine rechnet mit halber Abtastrate (22,05 kHz); hier 2x hochrechnen. Zwischenwert per 4-Punkt-Interpolation
+   (-a + 9b + 9c - d) / 16, ein Sample Verzoegerung. Halbiert die Rechenzeit - mit voller Rate kommt der FM-1 beim
+   Abspielen dichter Patterns nicht hinterher. */
+#define GD_ENGINE_RATE ((float)FM1_SAMPLE_RATE * 0.5f)
+static float hz_l[3], hz_r[3];
+static void upsample2(float *io, float *z)
+{
+    float in[FM1_BLOCK_FRAMES / 2];
+    unsigned i;
+    for (i = 0; i < FM1_BLOCK_FRAMES / 2; ++i) in[i] = io[i];
+    for (i = 0; i < FM1_BLOCK_FRAMES / 2; ++i) {
+        const float x = in[i];
+        io[2 * i] = z[1];
+        io[2 * i + 1] = (9.0f * (z[1] + z[2]) - z[0] - x) * (1.0f / 16.0f);
+        z[0] = z[1]; z[1] = z[2]; z[2] = x;
+    }
+}
+#else
+#define GD_ENGINE_RATE ((float)FM1_SAMPLE_RATE)
+#endif
 
 /* Laeuft im Audio-Interrupt, auch waehrend Flash-Zugriffen: nur SRAM-Code und RAM-Daten. Ueber volatile kopieren,
    sonst macht der Compiler aus den Schleifen memset/memcpy-Aufrufe - die liegen im Flash (Absturz beim Start). */
@@ -85,7 +109,13 @@ static void audio_pump(void)
     while (ring_w - ring_r < GD_RING && fm1_millis() - t0 < GD_PUMP_MS) {
         int32_t *dst = ring[ring_w % GD_RING];
         unsigned i;
+#if GD_HALF_RATE
+        gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES / 2);
+        upsample2(au_l, hz_l);
+        upsample2(au_r, hz_r);
+#else
         gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES);
+#endif
         for (i = 0; i < FM1_BLOCK_FRAMES; ++i) {
             dst[2 * i] = (int32_t)(gd_clampf(soft_clip(au_l[i]), -1.0f, 1.0f) * 8388607.0f);
             dst[2 * i + 1] = (int32_t)(gd_clampf(soft_clip(au_r[i]), -1.0f, 1.0f) * 8388607.0f);
@@ -157,7 +187,7 @@ void groove_screen_init(void)
     for (i = 0; i < GROOVE_TRACKS; ++i) (void)groove_track_role_set(i, GROOVE_TRACK_OFF);
     fm1_controls_init();
     fm1_screen_init();
-    gd_app_init(&gd_state, (float)FM1_SAMPLE_RATE);
+    gd_app_init(&gd_state, GD_ENGINE_RATE);
     gd_flash_load();
     gd_pack_init();
     gd_state.save_hook = gd_flash_save_hook;
