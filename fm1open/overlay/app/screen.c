@@ -39,7 +39,10 @@ static const void *const volatile keep_runtime[] = {
    Gerechnet wird im Control-Task (Programmcode im Flash, wie die uebrige App), nicht im Audio-Interrupt:
    waehrend Flash-Schreibvorgaengen darf der Interrupt nur Code aus dem internen RAM ausfuehren. Der Interrupt
    (gd_render_block, im RAM) holt nur fertige Bloecke aus einem Ring; ist er leer, gibt es Stille. */
-#define GD_RING 16u                     /* 16 x 128 Frames = 46 ms Vorrat */
+#define GD_RING 16u                     /* Platz im Ring */
+/* Vorlauf: so viele Bloecke haelt Kern 1 bereit = Verzoegerung Taste -> Ton (4 x 2,9 ms = 11,6 ms). Kern 1 liefert
+   im Blocktakt; ein ausgelassener Durchlauf wird mit zwei Bloecken im naechsten aufgeholt. */
+#define GD_FILL 4u
 static int32_t ring[GD_RING][FM1_BLOCK_WORDS] __attribute__((aligned(32)));
 static volatile unsigned ring_w, ring_r;
 volatile uint32_t gd_underruns;
@@ -133,7 +136,7 @@ void gd_core1_render(void)
     gd_in_render = 1;
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold)
-        while (ring_w - ring_r < GD_RING && n++ < 2u) render_one_block();
+        while (ring_w - ring_r < GD_FILL && n++ < 2u) render_one_block();
     ++gd_core1_blocks;
     __asm__ volatile("csync" ::: "memory");
     gd_in_render = 0;
