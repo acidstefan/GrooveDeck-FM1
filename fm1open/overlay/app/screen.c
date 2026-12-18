@@ -75,13 +75,14 @@ static inline float soft_clip(float x)
 }
 
 /* Ring auffuellen (Control-Task) */
-/* Hoechstens so viele Bloecke je Aufruf: kommt die Klangerzeugung nicht hinterher, gibt es Aussetzer statt eines
-   Watchdog-Resets (rechnet der Control-Task ohne Pause, kommt der Leerlauf-Task nie dran, und der fuettert den Watchdog). */
-#define GD_PUMP_MAX 3u
+/* Hoechstens so lange je Aufruf (ms): kommt die Klangerzeugung nicht hinterher, gibt es Aussetzer statt eines
+   Watchdog-Resets (rechnet der Control-Task ohne Pause, kommt der Leerlauf-Task nie dran, und der fuettert den Watchdog).
+   Der Control-Task laeuft etwa alle 10 ms; normal ist der Ring nach 1-2 ms wieder voll. */
+#define GD_PUMP_MS 6u
 static void audio_pump(void)
 {
-    unsigned n = 0;
-    while (ring_w - ring_r < GD_RING && n++ < GD_PUMP_MAX) {
+    const uint32_t t0 = fm1_millis();
+    while (ring_w - ring_r < GD_RING && fm1_millis() - t0 < GD_PUMP_MS) {
         int32_t *dst = ring[ring_w % GD_RING];
         unsigned i;
         gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES);
@@ -125,6 +126,7 @@ static void draw_screen(void)
         c.px = strip; c.y0 = y0; c.h = 16;
         gd_ui_draw(&gd_state, &c);
         h = strip_hash();
+        audio_pump();      /* das ganze Bild dauert laenger als der Ring reicht: zwischen den Streifen nachfuellen */
         if (strips_valid && strip_sum[y0 / 16] == h) continue;   /* unveraenderte Streifen nicht senden */
         strip_sum[y0 / 16] = h;
         if (fm1_screen_blit(0, (unsigned)y0, GD_LCD_W, 16, strip, sizeof strip / sizeof strip[0]) != 0) {
