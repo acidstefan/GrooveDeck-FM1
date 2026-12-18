@@ -124,6 +124,17 @@ jobs:
           Make-Installer 'fm1_open' 'installer.html' 'GrooveDeck FM-1 – Installation'
           Make-Installer 'fm1_ctrl' 'installer-test.html' 'Kontrolltest: FM1 Open aus der GrooveDeck-Bauumgebung'
 
+      - name: Emulator-Fassung von GrooveDeck (fm1-emulator)
+        shell: pwsh
+        run: |
+          git clone -q https://github.com/m-vave/fm1_open.git fm1_emu
+          git -C fm1_emu checkout -q $env:FM1_OPEN_COMMIT
+          powershell -NoProfile -ExecutionPolicy Bypass -File GrooveDeck-FM1\fm1open\install.ps1 -Fm1Open "$pwd\fm1_emu" -Emu
+          Push-Location fm1_emu
+          powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
       - name: Firmware-Pakete in den Branch rescue (fuer Rettung per Transporter)
         shell: pwsh
         run: |
@@ -133,7 +144,8 @@ jobs:
           Copy-Item GrooveDeck-FM1\tools\fm1_make_image.py rescue_out\make_image.py
           # Rohes Anwendungsabbild (wie Build.ps1 es vor dem Verpacken zusammensetzt) fuer den fm1-emulator
           $objcopy = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objcopy.exe'
-          foreach ($pair in @(@('fm1_ctrl','fm1open-control-app.bin'), @('fm1_open','groovedeck-app.bin'))) {
+          Copy-Item fm1_emu\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck-emu.fwsc
+          foreach ($pair in @(@('fm1_ctrl','fm1open-control-app.bin'), @('fm1_open','groovedeck-app.bin'), @('fm1_emu','groovedeck-emu-app.bin'))) {
             $elf = "$($pair[0])\build\dx7\sdk.elf"
             $ms = New-Object IO.MemoryStream
             foreach ($section in @('text','data','ram0_data','cache_ram_data')) {

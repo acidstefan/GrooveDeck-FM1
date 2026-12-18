@@ -11,7 +11,8 @@ param(
     [int]$DelayLen = 24576,          # Delay-Speicher je Kanal (16 Bit): 24576 = 0,56 s, 96 KB
     [int]$Voices = 4,                # Stimmen je Bass/Lead
     [switch]$StereoReverb,           # Hall stereo (mehr RAM und Rechenzeit)
-    [switch]$GoodFullRate            # Soundgoodizer-Analyse mit voller Rate (mehr Rechenzeit)
+    [switch]$GoodFullRate,           # Soundgoodizer-Analyse mit voller Rate (mehr Rechenzeit)
+    [switch]$Emu                     # Fassung fuer den fm1-emulator (Audio wie die Werks-Firmware), nicht fuers Geraet
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -40,7 +41,8 @@ Get-ChildItem -Path (Join-Path $repo 'core') -File | Where-Object { $_.Extension
 $settings = "/* Von fm1open\install.ps1 gesetzt (FM1 Open) */`n" +
     "#define GD_TARGET_FM1 1`n#define GD_FM1OPEN 1`n#define GD_PRESETS_MINI 1`n" +
     "#define GD_DELAY_LEN $DelayLen`n#define GD_MAX_VOICES $Voices`n" +
-    "#define GD_REVERB_STEREO $([int][bool]$StereoReverb)`n#define GD_GOOD_FULLRATE $([int][bool]$GoodFullRate)`n`n"
+    "#define GD_REVERB_STEREO $([int][bool]$StereoReverb)`n#define GD_GOOD_FULLRATE $([int][bool]$GoodFullRate)`n" +
+    "#define GD_EMU $([int][bool]$Emu)`n`n"
 $config = Join-Path $gd 'gd_config.h'
 [IO.File]::WriteAllText($config, $settings + [IO.File]::ReadAllText($config), (New-Object Text.UTF8Encoding $false))
 

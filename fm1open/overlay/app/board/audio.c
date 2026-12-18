@@ -107,9 +107,15 @@ int fm1_audio_start(void)
     FM1_ALNK_CON3 = 3U | (4U << 5);
     FM1_ALNK_CON0 = (1U << 8) | (1U << 7);
     FM1_ALNK_LEN = FM1_BLOCK_WORDS;
+#if GD_EMU
+    /* fm1-emulator: bildet nur die Ausgabe der Werks-Firmware nach (ohne Empfangskanal 0) */
+    FM1_ALNK_ADR3 = (uint32_t)(uintptr_t)transmit;
+    FM1_ALNK_CON1 = (1U << 12) | (1U << 14);
+#else
     FM1_ALNK_ADR0 = (uint32_t)(uintptr_t)receive;
     FM1_ALNK_ADR3 = (uint32_t)(uintptr_t)transmit;
     FM1_ALNK_CON1 = 1U | (1U << 2) | (1U << 3) | (1U << 12) | (1U << 14);
+#endif
     fm1_device_fence();
     fm1_device_irq_attach(FM1_AUDIO_IRQ, fm1_audio_irq, FM1_AUDIO_PRIORITY);
     FM1_ALNK_CON0 |= 1U << 11;
