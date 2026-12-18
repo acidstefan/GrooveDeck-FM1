@@ -142,6 +142,10 @@ jobs:
             }
             [IO.File]::WriteAllBytes("$pwd\rescue_out\$($pair[1])", $ms.ToArray())
             Copy-Item $elf "rescue_out\$($pair[1] -replace '-app.bin','.elf')"
+            $dis = "$($pair[1] -replace '-app.bin','-disasm.txt')"
+            & (Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objdump.exe') -d $elf 2>$null | Set-Content "rescue_out\$dis"
+            & tar -czf "rescue_out\$dis.gz" -C rescue_out $dis
+            Remove-Item "rescue_out\$dis"
           }
           Push-Location rescue_out
           git init -q
