@@ -130,6 +130,19 @@ jobs:
           New-Item -ItemType Directory -Force rescue_out | Out-Null
           Copy-Item fm1_ctrl\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\fm1open-control.fwsc
           Copy-Item fm1_open\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck.fwsc
+          Copy-Item tools\fm1_make_image.py rescue_out\make_image.py
+          # Rohes Anwendungsabbild (wie Build.ps1 es vor dem Verpacken zusammensetzt) fuer den fm1-emulator
+          $objcopy = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objcopy.exe'
+          foreach ($pair in @(@('fm1_ctrl','fm1open-control-app.bin'), @('fm1_open','groovedeck-app.bin'))) {
+            $elf = "$($pair[0])\build\dx7\sdk.elf"
+            $ms = New-Object IO.MemoryStream
+            foreach ($section in @('text','data','ram0_data','cache_ram_data')) {
+              & $objcopy -O binary -j ".$section" $elf "sec.bin"
+              $b = [IO.File]::ReadAllBytes("$pwd\sec.bin"); $ms.Write($b, 0, $b.Length); Remove-Item sec.bin
+            }
+            [IO.File]::WriteAllBytes("$pwd\rescue_out\$($pair[1])", $ms.ToArray())
+            Copy-Item $elf "rescue_out\$($pair[1] -replace '-app.bin','.elf')"
+          }
           Push-Location rescue_out
           git init -q
           git config user.name "github-actions"
