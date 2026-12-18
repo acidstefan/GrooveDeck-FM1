@@ -130,7 +130,7 @@ jobs:
           New-Item -ItemType Directory -Force rescue_out | Out-Null
           Copy-Item fm1_ctrl\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\fm1open-control.fwsc
           Copy-Item fm1_open\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck.fwsc
-          Copy-Item tools\fm1_make_image.py rescue_out\make_image.py
+          Copy-Item GrooveDeck-FM1\tools\fm1_make_image.py rescue_out\make_image.py
           # Rohes Anwendungsabbild (wie Build.ps1 es vor dem Verpacken zusammensetzt) fuer den fm1-emulator
           $objcopy = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objcopy.exe'
           foreach ($pair in @(@('fm1_ctrl','fm1open-control-app.bin'), @('fm1_open','groovedeck-app.bin'))) {
