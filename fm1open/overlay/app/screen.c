@@ -145,6 +145,10 @@ void groove_screen_init(void)
 {
     unsigned i;
     for (i = 0; i < sizeof keep_runtime / sizeof keep_runtime[0]; ++i) if (!keep_runtime[i]) return;
+    /* Die FM1-Open-Bibliothek legt beim Start ihre 8 Groove-Spuren an (DX7, 303, 808 ... ca. 70 KB Heap).
+       GrooveDeck nutzt sie nicht; ohne Freigabe passt danach der Bluetooth-Stack nicht mehr in den Heap,
+       task_create("btstack") scheitert und die Bibliothek loest einen Chip-Reset aus (Reset-Schleife). */
+    for (i = 0; i < GROOVE_TRACKS; ++i) (void)groove_track_role_set(i, GROOVE_TRACK_OFF);
     fm1_controls_init();
     fm1_screen_init();
     gd_app_init(&gd_state, (float)FM1_SAMPLE_RATE);
