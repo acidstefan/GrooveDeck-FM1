@@ -75,9 +75,13 @@ static inline float soft_clip(float x)
 }
 
 /* Ring auffuellen (Control-Task) */
+/* Hoechstens so viele Bloecke je Aufruf: kommt die Klangerzeugung nicht hinterher, gibt es Aussetzer statt eines
+   Watchdog-Resets (rechnet der Control-Task ohne Pause, kommt der Leerlauf-Task nie dran, und der fuettert den Watchdog). */
+#define GD_PUMP_MAX 3u
 static void audio_pump(void)
 {
-    while (ring_w - ring_r < GD_RING) {
+    unsigned n = 0;
+    while (ring_w - ring_r < GD_RING && n++ < GD_PUMP_MAX) {
         int32_t *dst = ring[ring_w % GD_RING];
         unsigned i;
         gd_app_audio(&gd_state, au_l, au_r, FM1_BLOCK_FRAMES);

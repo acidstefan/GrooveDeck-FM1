@@ -31,12 +31,19 @@ FM1_AUDIO_CODE void fm1_output_mix(int32_t *output)
     unsigned right = ((unsigned)usb_gain[1] * output_gain) >> 7;
     /* Accumulate USB before clipping, then add Bluetooth.
      * Discard the block if the USB stream resets. */
-    for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) {
-        int64_t value = ((int64_t)output[i] * output_gain) >> 7;
-        if (usb_frames == FM1_BLOCK_FRAMES)
+    if (usb_frames == FM1_BLOCK_FRAMES) {
+        for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) {
+            int64_t value = ((int64_t)output[i] * output_gain) >> 7;
             value += ((int64_t)usb_pcm[i] * ((i & 1U) ? right : left)) >> 7;
-        output[i] = usb_frames == -2 ? 0 : limit(value);
-    }
+            output[i] = limit(value);
+        }
+    } else if (usb_frames == -2) {
+        for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) output[i] = 0;
+    } else if (output_gain < 127U) {
+        /* GrooveDeck: ohne USB-Audio reicht 32 Bit (Eingang 24 Bit, Faktor <= 127/128, kann nicht uebersteuern).
+           Die 64-Bit-Rechnung je Sample kostete auf dem FM-1 rund ein Viertel der CPU. */
+        for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) output[i] = (output[i] * (int32_t)output_gain) >> 7;
+    } /* volle Verstaerkung (127) ohne USB: Block bleibt, wie er ist (GrooveDeck liefert schon begrenztes 24 Bit) */
     if (fm1_bluetooth_audio_read(bluetooth_pcm, FM1_BLOCK_FRAMES) == FM1_BLOCK_FRAMES) {
         /* output is already clipped to 24 bits. Adding signed 16-bit PCM
          * times at most 254 fits in 25 bits, so this stage needs no int64. */
