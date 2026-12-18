@@ -161,8 +161,22 @@ float gd_master_gain(float v)
 }
 
 /* ---------------------------------------------------------- FX-Speicher */
+#if GD_FX_HEAP
+/* FM1 Open: Delay/Hall vom Heap. Die Bibliothek braucht beim Start kurz viel Heap fuer ihre eigene Engine;
+   der Speicher wird erst geholt, wenn die das wieder freigegeben hat (screen.c). Fehlt er, laufen Delay und
+   Hall ohne Wirkung (wie ohne Speicherzuteilung), statt das Geraet in einen Reset zu treiben. */
+#include <stdlib.h>
+static int16_t (*g_delay)[GD_DELAY_LEN];
+static float *g_rev;
+#define GD_DELAY_BYTES (2u * GD_DELAY_LEN * sizeof(int16_t))
+#define GD_REV_BYTES ((unsigned)GD_REVERB_LEN * sizeof(float))
+#else
 static int16_t g_delay[2][GD_DELAY_LEN];
 static float g_rev[GD_REVERB_LEN];
+#define GD_DELAY_BYTES sizeof g_delay
+#define GD_REV_BYTES sizeof g_rev
+#endif
+#define GD_NO_BUF (-2) /* Owner-Wert: Speicher fehlt, niemand bekommt ihn */
 static int g_delayOwner = -1, g_revOwner = -1;
 static int g_combOff[2][8], g_combLen[2][8], g_apOff[2][4], g_apLen[2][4];
 
@@ -199,8 +213,8 @@ static int fx_needs_delay(int t) { return t == 1 || t == 2 || t == 3 || t == 4 |
 static void fx_clear(gd_fx *f)
 {
     int i, j;
-    if (f->delayRes) memset(g_delay, 0, sizeof g_delay);
-    if (f->revRes) memset(g_rev, 0, sizeof g_rev);
+    if (f->delayRes) memset(g_delay, 0, GD_DELAY_BYTES);
+    if (f->revRes) memset(g_rev, 0, GD_REV_BYTES);
     for (i = 0; i < 2; ++i) {
         for (j = 0; j < 8; ++j) { f->ci[i][j] = 0; f->clp[i][j] = 0.0f; }
         for (j = 0; j < 4; ++j) { f->ai[i][j] = 0; f->phZ[i][j] = 0.0f; }
@@ -225,8 +239,8 @@ static void fx_set(gd_fx *f, int idx, int t, float a, float b)
     f->type = t;
     f->delayRes = 0;
     f->revRes = 0;
-    if (fx_needs_delay(t) && g_delayOwner < 0) { g_delayOwner = idx; f->delayRes = 1; }
-    if (t == 0 && g_revOwner < 0) { g_revOwner = idx; f->revRes = 1; }
+    if (fx_needs_delay(t) && g_delayOwner == -1) { g_delayOwner = idx; f->delayRes = 1; }
+    if (t == 0 && g_revOwner == -1) { g_revOwner = idx; f->revRes = 1; }
     fx_clear(f);
 }
 
@@ -614,8 +628,17 @@ void gd_engine_init(gd_engine *e, float sampleRate)
     for (p = 0; p < GD_PARTS; ++p) { e->parts[p].rng = 12345u; e->parts[p].lastNote = 60.0f; }
     g_delayOwner = g_revOwner = -1;
     reverb_layout(e->sr);
-    memset(g_delay, 0, sizeof g_delay);
-    memset(g_rev, 0, sizeof g_rev);
+#if GD_FX_HEAP
+    if (!g_delay) g_delay = (int16_t (*)[GD_DELAY_LEN])malloc(GD_DELAY_BYTES);
+    if (!g_rev) g_rev = (float *)malloc(GD_REV_BYTES);
+    if (!g_delay) g_delayOwner = GD_NO_BUF;
+    if (!g_rev) g_revOwner = GD_NO_BUF;
+    if (g_delay) memset(g_delay, 0, GD_DELAY_BYTES);
+    if (g_rev) memset(g_rev, 0, GD_REV_BYTES);
+#else
+    memset(g_delay, 0, GD_DELAY_BYTES);
+    memset(g_rev, 0, GD_REV_BYTES);
+#endif
     for (i = 0; i < 3; ++i) {
         e->fx[i].type = -1;
         e->fx[i].rng = 777u + (uint32_t)i;
@@ -677,8 +700,8 @@ void gd_engine_update(gd_engine *e)
         fx_set(&e->fx[p], p, gd_roundi(e->g[GP_FX1_TYPE + 3 * p]), e->g[GP_FX1_E1 + 3 * p], e->g[GP_FX1_E2 + 3 * p]);
     for (p = 0; p < 3; ++p) { /* freigewordene Speicher nachtraeglich vergeben */
         gd_fx *f = &e->fx[p];
-        if (fx_needs_delay(f->type) && !f->delayRes && g_delayOwner < 0) { g_delayOwner = p; f->delayRes = 1; fx_clear(f); }
-        if (f->type == 0 && !f->revRes && g_revOwner < 0) { g_revOwner = p; f->revRes = 1; fx_clear(f); }
+        if (fx_needs_delay(f->type) && !f->delayRes && g_delayOwner == -1) { g_delayOwner = p; f->delayRes = 1; fx_clear(f); }
+        if (f->type == 0 && !f->revRes && g_revOwner == -1) { g_revOwner = p; f->revRes = 1; fx_clear(f); }
     }
 }
 

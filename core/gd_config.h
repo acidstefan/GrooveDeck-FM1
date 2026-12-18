@@ -43,6 +43,11 @@
 #define GD_QUIET_SKIP (GD_DELAY_LEN + 4096)
 #endif
 
+/* 1 = Delay-/Hall-Speicher per malloc beim Start der Engine statt statisch (FM1 Open) */
+#ifndef GD_FX_HEAP
+#define GD_FX_HEAP 0
+#endif
+
 /* Laengster Pattern (Steps) */
 #define GD_MAX_STEPS 64
 
