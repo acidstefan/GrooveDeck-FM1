@@ -36,6 +36,11 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
     uint32_t start = FM1_AUDIO_TIMER_COUNT, interval, used;
     unsigned half, committed = 0;
     fm1_audio_ack(pending);
+#if GD_EMU
+    /* fm1-emulator: ohne Empfangskanal meldet der Interrupt nur den Sendekanal; Zeitpruefung entfaellt */
+    rx = pending != 0; (void)interval;
+    if (!rx || mute_depth) return;
+#else
     if (!rx || mute_depth) return;
     if (!previous_valid) { previous_tick = start; previous_valid = 1; return; }
     interval = elapsed(previous_tick, start);
@@ -43,6 +48,7 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
     previous_tick = start;
     if (interval < block_ticks - (block_ticks >> 3)) { ++statistics.short_intervals; return; }
     if (interval > block_ticks + (block_ticks >> 3)) { ++statistics.overruns; return; }
+#endif
     half = fm1_audio_free_half();
     /* GrooveDeck rendert den Klang (statt fm1_engine_render der Bibliothek); APP mischt USB/Bluetooth dazu. */
     if (gd_render_block(rendered) != 0) {
@@ -52,7 +58,7 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
     fm1_output_mix(rendered);
     uint32_t flags = fm1_audio_irq_save();
     if (fm1_audio_half_owned(half) &&
-        elapsed(start, FM1_AUDIO_TIMER_COUNT) < block_ticks - (block_ticks >> 3)) {
+        (GD_EMU || elapsed(start, FM1_AUDIO_TIMER_COUNT) < block_ticks - (block_ticks >> 3))) {
         fm1_audio_copy(transmit[half], rendered);
         committed = fm1_audio_half_owned(half);
     }
