@@ -94,7 +94,6 @@ void fm1_audio_resume(void)
 int fm1_audio_start(void)
 {
     if (initialized) return 0;
-    if (!gd_keep_engine) return -1;   /* Verweis lesen, damit die Bibliotheks-Engine gelinkt bleibt */
     uint32_t clock = fm1_device_clock();
     if (!clock) return -1;
     block_ticks = (uint32_t)((uint64_t)clock * FM1_BLOCK_FRAMES / FM1_AUDIO_HARDWARE_RATE);
