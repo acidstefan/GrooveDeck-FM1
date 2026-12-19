@@ -262,14 +262,26 @@ static void key_event(gd_app *a, int key, int down)
     }
 }
 
+/* SELECT: Kanal waehlen. Auf Seiten, die nur fuer manche Kanaele gelten, werden die anderen uebersprungen
+   (ARP: nur BS/LD; Kanal-, LFO-Seiten: ohne Accent-Spur) - man bleibt im Menue. */
 static void select_part(gd_app *a, int delta)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
-    int i, cur = 0;
+    int i, cur = 0, step = delta > 0 ? 1 : -1, left = delta > 0 ? delta : -delta;
     for (i = 0; i < 12; ++i) if (order[i] == a->part) cur = i;
-    cur = gd_clampi(cur + delta, 0, 11);
+    while (left > 0) {
+        int nx = cur + step, p;
+        while (nx >= 0 && nx < 12) {
+            p = order[nx];
+            if (a->page == PG_ARP && !gd_is_kbd(p)) { nx += step; continue; }
+            if ((a->page == PG_SEL || a->page == PG_LFO) && p == GD_ACCENT) { nx += step; continue; }
+            break;
+        }
+        if (nx < 0 || nx >= 12) break;
+        cur = nx;
+        --left;
+    }
     a->part = order[cur];
-    if (a->page == PG_ARP && !gd_is_kbd(a->part)) a->page = PG_HOME;
 }
 
 static void do_save(gd_app *a)

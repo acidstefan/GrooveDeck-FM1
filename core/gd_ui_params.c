@@ -19,7 +19,7 @@ static const char *const N_CHAIN[] = { "KEINE", "1>2", "2>3", "1>2>3" };
 static const char *const N_STYLE[] = { "AUSGEW.", "PUNCH", "WARM", "HELL", "BREIT" };
 static const char *const N_SWEEP[] = { "FAST", "NORMAL", "SLOW" };
 static const char *const N_ROLL[] = { "AUS", "1/32", "1/16", "1/24", "1/48", "1/64", "SCHNELLER", "LANGSAMER", "ECHO", "FLAM" };
-static const char *const N_STEREO[] = { "STEREO", "MONO" };
+static const char *const N_STEREO[] = { "STEREO", "MONO", "NUR LINKS", "NUR RECHTS" };
 static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 
 #define P(l, f, k, lo, hi, n) { l, SC_PART, k, f, lo, hi, n }
@@ -32,10 +32,13 @@ static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 typedef struct { const char *title; gd_pdesc k[4]; } gd_ppage;
 #define NONE { 0, SC_NONE, 0, 0, 0, 0, 0 }
 
-static const gd_ppage pg_home_drum[1] = {
-    { "KANAL", { C("LEVEL", PF_LEVEL), C("PITCH", PF_PITCH), C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } } };
-static const gd_ppage pg_home_kbd[1] = {
-    { "KANAL", { C("LEVEL", PF_LEVEL), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -12, 12, 0 }, C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } } };
+#define MIXER { "MIXER", { C("LEVEL", PF_LEVEL), C("PAN", PF_PAN), P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), \
+                         P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL) } }
+static const gd_ppage pg_home_drum[2] = {
+    { "SPUREN", { C("LEVEL", PF_LEVEL), C("PITCH", PF_PITCH), C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } }, MIXER };
+static const gd_ppage pg_home_kbd[2] = {
+    { "SPUREN", { C("LEVEL", PF_LEVEL), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -12, 12, 0 }, C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } }, MIXER };
+static const gd_ppage pg_home_none[2] = { { "SPUREN", { NONE, NONE, NONE, NONE } }, { "MIXER", { NONE, NONE, NONE, NONE } } };
 static const gd_ppage pg_sel_drum[6] = {
     { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF }, C("LEVEL", PF_LEVEL), C("PAN", PF_PAN) } },
     { "FILTER", { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("EG TIME", PF_EGTIME) } },
@@ -73,7 +76,7 @@ static const gd_ppage pg_glo[3] = {
                   G("GATE", GP_GATE, PK_CONT, 0.05f, 0.95f, 0), G("GOODIZER", GP_GOODAMT, PK_CONT, 0, 1, 0) } },
     { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                     G("MASTER TUBE", GP_TUBEMASTER, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
-    { "PEGEL", { G("KANAL 100 =", GP_LEVELMAX, PK_PCT, 0.1f, 1.0f, 0), G("SUMME", GP_MONO, PK_SWITCH, 0, 1, N_STEREO), NONE, NONE } } };
+    { "PEGEL", { G("KANAL 100 =", GP_LEVELMAX, PK_PCT, 0.1f, 1.0f, 0), G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } } };
 static const gd_ppage pg_arp[3] = {
     { "ARP", { P("ARP", PF_ARP_ON, PK_SWITCH, 0, 1, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0),
                P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } },
@@ -85,9 +88,10 @@ static const gd_ppage *pages_of(int page, int part, int *n)
 {
     const int kbd = gd_is_kbd(part);
     *n = 0;
+    if (part == GD_ACCENT && page == PG_HOME) { *n = 2; return pg_home_none; }
     if (part == GD_ACCENT && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
     switch (page) {
-        case PG_HOME: *n = 1; return kbd ? pg_home_kbd : pg_home_drum;
+        case PG_HOME: *n = 2; return kbd ? pg_home_kbd : pg_home_drum;
         case PG_SEL: *n = 6; return kbd ? pg_sel_kbd : pg_sel_drum;
         case PG_LFO: *n = 2; return pg_lfo;
         case PG_FX: *n = 3; return pg_fx;

@@ -503,7 +503,9 @@ void groove_screen_control(void)
     gd_pack_poll();
 
     if (now - last_led >= 5u) { last_led = now; update_leds(now); }
-    if (draw_y < 0 && ((int)gd_state.uiStamp != drawn_stamp || gd_state.seq.currentStep != drawn_step) &&
+    /* Mixer (HOME Seite 2): Pegelanzeige laufend neu zeichnen (~15 Bilder/s) */
+    if (draw_y < 0 && ((int)gd_state.uiStamp != drawn_stamp || gd_state.seq.currentStep != drawn_step ||
+                       (gd_state.page == PG_HOME && gd_state.sub == 1 && now - last_draw >= 66u)) &&
         now - last_draw >= 40u) {
         drawn_stamp = (int)gd_state.uiStamp;
         drawn_step = gd_state.seq.currentStep;

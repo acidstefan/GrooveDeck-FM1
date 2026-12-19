@@ -144,6 +144,7 @@ int main(int argc, char **argv)
     shot("01_start");
     btn(GB_PLAY); run(2.0);
     shot("02_play_home");
+    btn(GB_HOME); run(0.3); shot("02b_mixer"); btn(GB_HOME); run(0.05);
     enc(GE_SELECT, 10);                      /* Part: Bass */
     btn(GB_ENV); run(0.05);
     enc(GE_K1, 12); enc(GE_K2, 20); run(1.5);

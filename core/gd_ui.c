@@ -246,6 +246,47 @@ GD_COLD static void draw_tracks(const gd_app *a, gd_canvas *c)
     }
 }
 
+/* HOME Seite 2: Mixer, je Kanal Pegelanzeige (-48..0 dB), Lautstaerke als Strich, Pan, Effekt-Senden */
+GD_COLD static void draw_mixer(const gd_app *a, gd_canvas *c)
+{
+    static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
+    const int top = 46, bot = 150;
+    int i;
+    if (34 >= c->y0 + c->h || 168 <= c->y0) return;
+    for (i = 0; i < 12; ++i) {
+        const int p = order[i], x = i * 20, sel = p == a->part, muted = (a->seq.muteMask >> p) & 1u;
+        const gd_part *P = &a->eng.parts[p];
+        const uint16_t pc = part_color(p);
+        if (sel) fill(c, x + 1, 33, 18, 12, pc);
+        text_c(c, x + 10, 35, gd_part_short(p), sel ? C_BG : (muted ? C_LINE : C_TEXT), 1);
+        if (p == GD_ACCENT) continue;
+        fill(c, x + 6, top, 8, bot - top, C_STEP_OFF);
+        {
+            const float pk = P->meter;
+            const float db = pk > 1e-6f ? 6.0206f * gd_log2(pk) : -96.0f;
+            const int h = gd_clampi(gd_roundi((db + 48.0f) / 48.0f * (float)(bot - top)), 0, bot - top);
+            if (h > 0) fill(c, x + 6, bot - h, 8, h, db > -3.0f ? C_REC : (muted ? C_LINE : pc));
+        }
+        {   /* Lautstaerke als waagrechter Strich auf derselben Skala */
+            const float lv = gd_maxf(P->p[PF_LEVEL], 0.0f) * 0.70710678f * a->eng.g[GP_LEVELMAX];
+            const float db = lv > 1e-6f ? 6.0206f * gd_log2(lv) : -96.0f;
+            const int y = bot - gd_clampi(gd_roundi((db + 48.0f) / 48.0f * (float)(bot - top)), 0, bot - top);
+            fill(c, x + 3, y, 14, 2, C_CURSOR);
+        }
+        {   /* Pan: Punkt auf einer Linie */
+            const int px = x + 3 + gd_roundi(gd_clampf(P->p[PF_PAN], 0.0f, 1.0f) * 13.0f);
+            fill(c, x + 3, 155, 14, 1, C_LINE);
+            fill(c, px, 153, 2, 5, C_TEXT);
+        }
+        {   /* Effekt: Nummer des FX oder - */
+            char b[4];
+            if (P->p[PF_FXSEND] > 0.5f) gd_snprintf(b, sizeof b, "%d", 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2));
+            else { b[0] = '-'; b[1] = 0; }
+            text_c(c, x + 10, 160, b, P->p[PF_FXSEND] > 0.5f ? C_ACC : C_DIM, 1);
+        }
+    }
+}
+
 GD_COLD static void draw_home_knobs(const gd_app *a, gd_canvas *c)
 {
     const int pl = a->seq.pat.patLen, base = a->stepPage * 16;
@@ -261,7 +302,7 @@ GD_COLD static void draw_home_knobs(const gd_app *a, gd_canvas *c)
     }
     text(c, 236 - text_w(gd_part_short(a->part), 1), 172, gd_part_short(a->part), part_color(a->part), 1);
     for (k = 0; k < 4; ++k) {
-        const gd_pdesc *d = gd_page_param(PG_HOME, 0, a->part, k);
+        const gd_pdesc *d = gd_page_param(PG_HOME, a->sub, a->part, k);
         const int x = k * 60;
         fill(c, x + 1, 184, 58, 55, C_PANEL);
         if (!d) { text_c(c, x + 30, 205, "-", C_LINE, 1); continue; }
@@ -283,7 +324,8 @@ GD_COLD void gd_ui_draw(const gd_app *a, gd_canvas *c)
     fill(c, 0, c->y0, GD_LCD_W, c->h, C_BG);
     draw_header(a, c);
     if (a->page == PG_HOME) {
-        draw_tracks(a, c);
+        if (a->sub == 1) draw_mixer(a, c);
+        else draw_tracks(a, c);
         draw_home_knobs(a, c);
     } else {
         draw_parts(a, c);

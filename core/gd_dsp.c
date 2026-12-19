@@ -1226,6 +1226,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         P = &e->parts[part];
         for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }
         if (!any && !P->rolling) {
+            P->meter *= 0.85f;
             if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
             continue;
         }
@@ -1260,7 +1261,16 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             }
         }
         b = P->p[PF_FXSEND] > 0.5f ? 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2) : 0;
-        for (i = 0; i < c; ++i) { bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i]; }
+        {
+            float pk = P->meter * 0.85f;
+            for (i = 0; i < c; ++i) {
+                const float al = gd_absf(pl[i]), ar = gd_absf(pr[i]);
+                bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i];
+                if (al > pk) pk = al;
+                if (ar > pk) pk = ar;
+            }
+            P->meter = pk;
+        }
     }
     e->beatPos += binc * (float)c;
 }
@@ -1273,7 +1283,7 @@ void gd_engine_render_master(gd_engine *e, const gd_bus *bus, float *l, float *r
     const float mgTarget = gd_master_gain(e->g[GP_MASTERVOL]);
     const int chain = gd_clampi(gd_roundi(e->g[GP_FXCHAIN]), 0, 3);
     const tube_k mtk = tube_coef(master);
-    const int mono = e->g[GP_MONO] > 0.5f;
+    const int mono = gd_clampi(gd_roundi(e->g[GP_MONO]), 0, 3);
     float pkL = 0.0f, pkR = 0.0f;
     int i, k, inZero = 1;
     for (k = 0; k < 4 && inZero; ++k)
@@ -1306,7 +1316,11 @@ void gd_engine_render_master(gd_engine *e, const gd_bus *bus, float *l, float *r
         mixR *= e->mGain;
         if (gd_absf(mixL) > pkL) pkL = gd_absf(mixL);
         if (gd_absf(mixR) > pkR) pkR = gd_absf(mixR);
-        if (mono) mixL = mixR = 0.5f * (mixL + mixR);
+        if (mono) {
+            const float m = 0.5f * (mixL + mixR);
+            mixL = mono == 3 ? 0.0f : m;
+            mixR = mono == 2 ? 0.0f : m;
+        }
         l[i] += mixL;
         r[i] += mixR;
     }
