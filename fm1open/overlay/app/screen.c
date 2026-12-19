@@ -152,7 +152,7 @@ __attribute__((unused)) static void render_one_block(void)
 static gd_bus vq[GD_VQ];
 static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
-static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max;
+static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max, gd_vstall, gd_c1_idle;
 
 /* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen */
 void gd_core1_render(void)
@@ -162,7 +162,8 @@ void gd_core1_render(void)
     gd_in_render = 1;
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold) {
-        const uint32_t t0 = gd_audio_now();
+        const uint32_t t0 = gd_audio_now(), ms0 = fm1_millis();
+        if (vq_w - vq_r >= GD_VQ) ++gd_c1_idle;   /* Diagnose Z: Vorrat voll, Kern 1 hat nichts zu tun */
         /* Vorlauf ganz auffuellen: im Normalfall ein Block, nach einer Rechenspitze (ausgelassener Durchlauf) mehrere
            am Stueck - so wird der Rueckstand wieder aufgeholt. */
         while (vq_w - vq_r < GD_VQ) {
@@ -172,8 +173,8 @@ void gd_core1_render(void)
             ++n;
         }
         if (n) {   /* Diagnose: Takte je Audioblock */
-            const uint32_t all = gd_audio_since(t0), used = all * GD_VPB / n;
-            if (all > gd_job_max) gd_job_max = all;
+            const uint32_t used = gd_audio_since(t0) * GD_VPB / n, ms = fm1_millis() - ms0;
+            if (ms > gd_job_max) gd_job_max = ms;   /* Diagnose J in ms (der Audio-Timer laeuft nach ~3,4 Bloecken um) */
             gd_c1_sum += used; ++gd_c1_n;
             if (used > gd_c1_max) gd_c1_max = used;
         }
@@ -192,6 +193,7 @@ static void master_pump(void)
 {
     const uint32_t ms0 = fm1_millis();
     if (!gd_ready || gd_hold) return;
+    if (ring_w - ring_r < GD_OUT_FILL && vq_w - vq_r < GD_VPB) ++gd_vstall;   /* Diagnose V: Stimmen fehlen */
     while (ring_w - ring_r < GD_OUT_FILL && vq_w - vq_r >= GD_VPB && fm1_millis() - ms0 < 8u) {
         const uint32_t t0 = gd_audio_now();
         int32_t *dst = ring[ring_w % GD_RING];
@@ -409,21 +411,19 @@ void groove_screen_control(void)
             fm1_audio_stats_read(&st);
             gd_c1_sum = gd_c1_n = gd_c1_max = 0;
 #if GD_SPLIT
-            static uint32_t d_p;
-            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, x0 = gd_c0_max, jm = gd_job_max, posts = gd_posts - d_p;
-            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; d_p = gd_posts;
+            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, jm = gd_job_max, vs = gd_vstall, zi = gd_c1_idle;
+            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; gd_vstall = 0; gd_c1_idle = 0;
 #endif
             {
                 const int lavg = (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u);
                 const int lmax = (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u);
 #if GD_SPLIT
-                /* P Auftraege an Kern 1 je Sekunde, J laengster Durchlauf von Kern 1 in % eines Blocks */
-                gd_snprintf(m, sizeof m, "U%d C%d P%d I%d L%d/%d J%d M%d/%d",
-                            (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)posts,
-                            (int)(st.blocks - d_b), lavg, lmax,
-                            (int)(bt ? (uint32_t)((uint64_t)jm * 100u / bt) : 0u),
-                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u),
-                            (int)(bt ? (uint32_t)((uint64_t)x0 * 100u / bt) : 0u));
+                /* V Kern 0 wartet auf Stimmen (Kern 1 zu langsam), Z Kern 1 ohne Arbeit (Kern 0 zu langsam),
+                   J laengster Durchlauf von Kern 1 in ms */
+                (void)lmax;
+                gd_snprintf(m, sizeof m, "U%d C%d V%d Z%d L%d M%d J%d",
+                            (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)vs, (int)zi, lavg,
+                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u), (int)jm);
 #else
                 gd_snprintf(m, sizeof m, "U%d C%d I%d O%d S%d L%d/%d", (int)(gd_underruns - d_u),
                             (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b), (int)(st.overruns - d_o),
