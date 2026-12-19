@@ -270,25 +270,40 @@ static uint32_t strip_hash(void)
     return h;
 }
 
-static void draw_screen(void)
+/* Das Bild entsteht in 16-Pixel-Streifen; jeder Streifen rechnet die ganze Oberflaeche (gd_ui_draw) und schickt
+   nur Geaendertes. Mit der Zwei-Kern-Pipeline zeichnet ein Control-Aufruf hoechstens GD_DRAW_STRIPS Streifen, damit
+   der Master (master_pump) regelmaessig drankommt - ein ganzes Bild am Stueck dauerte laenger als der
+   Ausgabepuffer (am Geraet: Aussetzer, um so mehr, je oefter neu gezeichnet wird). */
+#if GD_SPLIT
+#define GD_DRAW_STRIPS 3
+#else
+#define GD_DRAW_STRIPS (GD_LCD_H / 16)
+#endif
+static int draw_y = -1;   /* naechster Streifen des laufenden Bildes, -1 = kein Bild in Arbeit */
+
+static void draw_strips(int max)
 {
-    int y0;
-    for (y0 = 0; y0 < GD_LCD_H; y0 += 16) {
+    while (draw_y >= 0 && max-- > 0) {
         gd_canvas c;
         uint32_t h;
+        const int y0 = draw_y;
         c.px = strip; c.y0 = y0; c.h = 16;
         gd_ui_draw(&gd_state, &c);
         h = strip_hash();
-        master_pump();     /* das ganze Bild dauert laenger als der Ausgabepuffer: zwischen den Streifen nachfuellen */
-        if (strips_valid && strip_sum[y0 / 16] == h) continue;   /* unveraenderte Streifen nicht senden */
-        strip_sum[y0 / 16] = h;
-        if (fm1_screen_blit(0, (unsigned)y0, GD_LCD_W, 16, strip, sizeof strip / sizeof strip[0]) != 0) {
-            strips_valid = 0;
-            return;
+        draw_y = y0 + 16 >= GD_LCD_H ? -1 : y0 + 16;
+        if (!strips_valid || strip_sum[y0 / 16] != h) {   /* unveraenderte Streifen nicht senden */
+            strip_sum[y0 / 16] = h;
+            if (fm1_screen_blit(0, (unsigned)y0, GD_LCD_W, 16, strip, sizeof strip / sizeof strip[0]) != 0) {
+                strips_valid = 0;
+                draw_y = -1;
+                return;
+            }
         }
+        if (draw_y < 0) strips_valid = 1;
+        master_pump();
     }
-    strips_valid = 1;
 }
+
 
 static void update_leds(uint32_t now)
 {
@@ -425,13 +440,15 @@ void groove_screen_control(void)
     gd_pack_poll();
 
     if (now - last_led >= 5u) { last_led = now; update_leds(now); }
-    if (((int)gd_state.uiStamp != drawn_stamp || gd_state.seq.currentStep != drawn_step) && now - last_draw >= 40u) {
+    if (draw_y < 0 && ((int)gd_state.uiStamp != drawn_stamp || gd_state.seq.currentStep != drawn_step) &&
+        now - last_draw >= 40u) {
         drawn_stamp = (int)gd_state.uiStamp;
         drawn_step = gd_state.seq.currentStep;
         last_draw = now;
-        draw_screen();
-        master_pump();
+        draw_y = 0;
     }
+    draw_strips(GD_DRAW_STRIPS);
+    master_pump();
 }
 
 /* Von der Bibliothek erwartet; GrooveDeck nutzt dafuer eigene Wege */
