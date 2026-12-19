@@ -272,6 +272,10 @@ static inline float fx_rd(const gd_fx *f, int ch, float d)
     return s16f(g_delay[ch][i0]) * (1.0f - fr) + s16f(g_delay[ch][i1]) * fr;
 }
 
+/* Effekte: Potenz und Filter nicht in jeden Effekt einbetten (Platz im FM1-Abbild, Rechenzeit praktisch gleich) */
+__attribute__((noinline)) static float pw_n(float b, float e) { return gd_powf(b, e); }
+__attribute__((noinline)) static float svf_n(gd_svf *f, float x, int type) { return svf_process(f, x, type); }
+
 static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, float *oL, float *oR)
 {
     const float in[2] = { inL, inR };
@@ -315,7 +319,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             static const float frac[7] = { 0.25f, 1.0f / 3.0f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
             float d, fb, wl, wr;
             if (f->type == 1) d = 60.0f / bpm * frac[gd_clampi((int)(f->e1 * 6.999f), 0, 6)] * sr;
-            else d = 0.001f * gd_powf(300.0f, f->e1) * sr;
+            else d = 0.001f * pw_n(300.0f, f->e1) * sr;
             d = gd_clampf(d, 2.0f, (float)(GD_DELAY_LEN - 4));
             fb = f->e2 * 0.9f;
             wl = fx_rd(f, 0, d); wr = fx_rd(f, 1, d);
@@ -327,7 +331,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         }
         case 3:
         case 5: { /* MOD DELAY / CHO-FLG */
-            const float rate = f->type == 3 ? 0.4f : 0.1f * gd_powf(50.0f, f->e1);
+            const float rate = f->type == 3 ? 0.4f : 0.1f * pw_n(50.0f, f->e1);
             const float base = f->type == 3 ? (0.005f + 0.035f * f->e1) : 0.012f;
             const float dep = f->type == 3 ? 0.004f * (0.2f + f->e2) : 0.006f * f->e2;
             const float fb = f->type == 3 ? 0.4f : 0.25f * f->e2;
@@ -368,7 +372,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         }
         case 6: { /* PHASER */
             float fc, t, a, fb;
-            f->lfo += 0.1f * gd_powf(60.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
+            f->lfo += 0.1f * pw_n(60.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             fc = 300.0f * gd_exp2(3.32192809f * 0.5f * (1.0f + gd_sin01(f->lfo)));
             t = gd_tan(GD_PI * gd_minf(fc, sr * 0.45f) / sr);
             a = (t - 1.0f) / (t + 1.0f);
@@ -387,14 +391,14 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         }
         case 7: { /* RING MOD */
             float c;
-            f->lfo += 20.0f * gd_powf(100.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
+            f->lfo += 20.0f * pw_n(100.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             c = gd_sin01(f->lfo);
             for (ch = 0; ch < 2; ++ch) out[ch] = in[ch] * (1.0f - f->e2) + in[ch] * c * f->e2;
             break;
         }
         case 8: { /* TALKING MOD */
             float m;
-            f->lfo += 0.2f * gd_powf(25.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
+            f->lfo += 0.2f * pw_n(25.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             m = 0.5f + 0.5f * gd_sin01(f->lfo);
             if (++f->fcnt >= 8) {
                 f->fcnt = 0;
@@ -403,7 +407,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
                 for (ch = 0; ch < 2; ++ch) { svf_copy(&f->svfA[ch], &f->formA); svf_copy(&f->svfB[ch], &f->formB); }
             }
             for (ch = 0; ch < 2; ++ch) {
-                const float wet = svf_process(&f->svfA[ch], in[ch], 2) + svf_process(&f->svfB[ch], in[ch], 2);
+                const float wet = svf_n(&f->svfA[ch], in[ch], 2) + svf_n(&f->svfB[ch], in[ch], 2);
                 out[ch] = in[ch] * (1.0f - 0.8f * f->e2) + wet * 1.5f * f->e2;
             }
             break;
@@ -432,7 +436,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             const float thr = gd_db2lin(-6.0f - 34.0f * f->e1);
             float g = 1.0f, mk;
             f->env = level > f->env ? aC * f->env + (1.0f - aC) * level : rC * f->env + (1.0f - rC) * level;
-            if (f->env > thr) g = gd_powf(f->env / thr, 0.25f - 1.0f);
+            if (f->env > thr) g = pw_n(f->env / thr, 0.25f - 1.0f);
             mk = gd_db2lin(f->e2 * 9.0f);
             out[0] = in[0] * g * mk;
             out[1] = in[1] * g * mk;
@@ -461,8 +465,8 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             if (f->e1 != f->eqE1 || f->e2 != f->eqE2) {
                 float f0, A, w0, alpha, a0, cw;
                 f->eqE1 = f->e1; f->eqE2 = f->e2;
-                f0 = 200.0f * gd_powf(40.0f, f->e1);
-                A = gd_powf(10.0f, (f->e2 - 0.5f) * 2.0f * 15.0f / 40.0f);
+                f0 = 200.0f * pw_n(40.0f, f->e1);
+                A = pw_n(10.0f, (f->e2 - 0.5f) * 2.0f * 15.0f / 40.0f);
                 w0 = GD_TWO_PI * gd_minf(f0, sr * 0.45f) / sr;
                 alpha = gd_sin01(w0 / GD_TWO_PI) / 2.0f;
                 cw = gd_cos01(w0 / GD_TWO_PI);
@@ -485,14 +489,14 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         case 15: { /* LPF / HPF */
             if (++f->fcnt >= 8) {
                 f->fcnt = 0;
-                const float fc = 20.0f * gd_powf(1000.0f, f->type == 14 ? f->e1 : f->e1 * 0.9f);
+                const float fc = 20.0f * pw_n(1000.0f, f->type == 14 ? f->e1 : f->e1 * 0.9f);
                 svf_set(&f->filt, fc, f->e2, sr);
                 svf_set(&f->filt2, fc, 0.0f, sr);   /* zweite Stufe ohne Resonanz: zusammen 24 dB/Oktave */
             }
             for (ch = 0; ch < 2; ++ch) {
                 svf_copy(&f->svfF[ch], &f->filt);
                 svf_copy(&f->svfF2[ch], &f->filt2);
-                out[ch] = svf_process(&f->svfF2[ch], svf_process(&f->svfF[ch], in[ch], f->type == 14 ? 0 : 1), f->type == 14 ? 0 : 1);
+                out[ch] = svf_n(&f->svfF2[ch], svf_n(&f->svfF[ch], in[ch], f->type == 14 ? 0 : 1), f->type == 14 ? 0 : 1);
             }
             break;
         }
