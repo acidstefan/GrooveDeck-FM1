@@ -98,7 +98,7 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
     }
 }
 
-static void param_change(gd_app *a, const gd_pdesc *d, int delta)
+GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
@@ -201,7 +201,7 @@ static void set_step(gd_app *a, int part, int step, int on, int note)
 static void select_part(gd_app *a, int delta);
 
 /* STEP-Modus: weisse Tasten = 16 Steps der aktuellen Seite, schwarze Tasten = Kanaele (OCT- + OCT+ halten: Mute) */
-static void step_key(gd_app *a, int key)
+GD_COLD static void step_key(gd_app *a, int key)
 {
     const int part = a->part, w = gd_key_white(key), bk = gd_key_black(key);
     if (w >= 0) {
@@ -230,7 +230,7 @@ static void step_key(gd_app *a, int key)
     }
 }
 
-static void key_event(gd_app *a, int key, int down)
+GD_COLD static void key_event(gd_app *a, int key, int down)
 {
     const int part = a->part;
     if (key < 0 || key >= GD_KEYS) return;
@@ -264,7 +264,7 @@ static void key_event(gd_app *a, int key, int down)
 
 /* SELECT: Kanal waehlen. Auf Seiten, die nur fuer manche Kanaele gelten, werden die anderen uebersprungen
    (ARP: nur BS/LD; Kanal-, LFO-Seiten: ohne Accent-Spur) - man bleibt im Menue. */
-static void select_part(gd_app *a, int delta)
+GD_COLD static void select_part(gd_app *a, int delta)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
     int i, cur = 0, step = delta > 0 ? 1 : -1, left = delta > 0 ? delta : -delta;
@@ -284,7 +284,7 @@ static void select_part(gd_app *a, int delta)
     a->part = order[cur];
 }
 
-static void do_save(gd_app *a)
+GD_COLD static void do_save(gd_app *a)
 {
     const int n = gd_preset_save(&a->seq, a->user, (int)sizeof a->user);
     if (n < 0) { message(a, "Speicher voll"); return; }
@@ -297,7 +297,7 @@ static void do_save(gd_app *a)
 
 #define GD_HOLD_MS 800
 
-static void button_event(gd_app *a, int b, int down)
+GD_COLD static void button_event(gd_app *a, int b, int down)
 {
     static const int pageOf[GB_COUNT] = { PG_FX, PG_SEL, PG_ENV, PG_LFO, PG_EDIT, PG_GLO, PG_HOME, -1, PG_ARP, -1, -1, -1, -1, -1 };
     if (b < 0 || b >= GB_COUNT) return;
@@ -395,7 +395,7 @@ static int midi_drum_part(int note)
     }
 }
 
-static void midi_event(gd_app *a, int status, int d1, int d2)
+GD_COLD static void midi_event(gd_app *a, int status, int d1, int d2)
 {
     const int ch = status & 15, type = status & 0xF0;
     int part;
@@ -473,7 +473,7 @@ void gd_midi_byte(gd_midi *m, gd_app *a, uint8_t b)
     }
 }
 
-void gd_app_set_battery(gd_app *a, int percent, int charging)
+GD_COLD void gd_app_set_battery(gd_app *a, int percent, int charging)
 {
     const int was = a->battery;
     a->battery = percent < 0 ? -1 : gd_clampi(percent, 0, 100);
@@ -482,7 +482,7 @@ void gd_app_set_battery(gd_app *a, int percent, int charging)
     ++a->uiStamp;
 }
 
-static void encoder_event(gd_app *a, int enc, int delta)
+GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
 {
     if (enc == GE_SELECT) { select_part(a, delta); return; }
     if (enc == GE_PRESETS) {

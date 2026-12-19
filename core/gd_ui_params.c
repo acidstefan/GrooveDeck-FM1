@@ -101,7 +101,7 @@ static const gd_ppage *pages_of(int page, int part, int *n)
     }
 }
 
-int gd_page_count(int page, int part)
+GD_COLD int gd_page_count(int page, int part)
 {
     int n;
     (void)pages_of(page, part, &n);
@@ -116,7 +116,7 @@ const gd_pdesc *gd_page_param(int page, int sub, int part, int k)
     return pg[sub].k[k].scope == SC_NONE ? 0 : &pg[sub].k[k];
 }
 
-const char *gd_page_title(int page, int sub, int part)
+GD_COLD const char *gd_page_title(int page, int sub, int part)
 {
     int n;
     const gd_ppage *pg = pages_of(page, part, &n);
@@ -136,7 +136,7 @@ const char *gd_part_short(int part)
     return part >= 0 && part < GD_PARTS ? n[part] : "?";
 }
 
-void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap)
+GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap)
 {
     const float v = gd_param_value(a, d);
     const int iv = gd_roundi(v);
@@ -162,7 +162,7 @@ void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap)
     }
 }
 
-float gd_param_norm(const gd_app *a, const gd_pdesc *d)
+GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
 {
     float v = gd_param_value(a, d), lo = d->lo, hi = d->hi;
     if (d->kind == PK_CHAN) { hi = (float)(gd_chan_preset_count(a->part) - 1); if (v < 0.0f) return 0.0f; }

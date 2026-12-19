@@ -1422,7 +1422,7 @@ int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap, ui
 }
 #endif
 
-int gd_engine_set_kit(gd_engine *e, const uint8_t *kit, uint32_t bytes)
+GD_COLD int gd_engine_set_kit(gd_engine *e, const uint8_t *kit, uint32_t bytes)
 {
     const gd_kit_head *h = (const gd_kit_head *)kit;
     const uint32_t hdr = (uint32_t)(sizeof *h + GD_KIT_MAX * sizeof(gd_kit_entry));
