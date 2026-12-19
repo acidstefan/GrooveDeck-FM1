@@ -45,6 +45,15 @@
 
 /* 1 = Delay-/Hall-Speicher per malloc beim Start der Engine statt statisch (FM1 Open) */
 /* Rechenintensive Funktionen in schnellen Speicher legen (FM-1: interner RAM statt Flash) */
+/* selten laufender Code (Bedienung, Init, Presets) auf dem Geraet auf Groesse uebersetzt: das Anwendungsabbild
+   ist am Limit des FM1-Layouts */
+#ifndef GD_COLD
+#if defined(__clang__) && defined(GD_FM1OPEN) && GD_FM1OPEN
+#define GD_COLD __attribute__((minsize))
+#else
+#define GD_COLD
+#endif
+#endif
 #ifndef GD_HOT
 #define GD_HOT
 #endif

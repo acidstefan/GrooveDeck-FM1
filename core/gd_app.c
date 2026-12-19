@@ -50,7 +50,7 @@ static void load_preset(gd_app *a, int idx)
     message(a, m);
 }
 
-void gd_app_init(gd_app *a, float sampleRate)
+GD_COLD void gd_app_init(gd_app *a, float sampleRate)
 {
     int i;
     memset(a, 0, sizeof *a);

@@ -10,7 +10,7 @@ static uint8_t blink(uint32_t now, unsigned periodMs, uint8_t on, uint8_t off)
     return ((now / (periodMs / 2u)) & 1u) ? off : on;
 }
 
-void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS], uint8_t btn[GB_COUNT], uint8_t *playGreen)
+GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS], uint8_t btn[GB_COUNT], uint8_t *playGreen)
 {
     static const int pageBtn[PG_COUNT] = { GB_HOME, GB_ENV, GB_LFO, GB_EDIT, GB_FX, GB_GLO, GB_ARP, GB_SEL };
     const gd_seq *s = &a->seq;

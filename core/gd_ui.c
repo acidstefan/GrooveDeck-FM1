@@ -78,7 +78,7 @@ static void note_name(int n, char *b, int cap)
 }
 
 /* ------------------------------------------------------------- Bereiche */
-static void draw_header(const gd_app *a, gd_canvas *c)
+GD_COLD static void draw_header(const gd_app *a, gd_canvas *c)
 {
     char b[48];
     const gd_preset_meta *pe = gd_preset_meta_get(a->preset);
@@ -109,7 +109,7 @@ static void draw_header(const gd_app *a, gd_canvas *c)
     text(c, 236 - text_w(b, 1), 22, b, a->extClock ? C_PLAY : C_TEXT, 1);
 }
 
-static void draw_parts(const gd_app *a, gd_canvas *c)
+GD_COLD static void draw_parts(const gd_app *a, gd_canvas *c)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
     int i;
@@ -123,7 +123,7 @@ static void draw_parts(const gd_app *a, gd_canvas *c)
     }
 }
 
-static void draw_steps(const gd_app *a, gd_canvas *c)
+GD_COLD static void draw_steps(const gd_app *a, gd_canvas *c)
 {
     const gd_pattern *pt = &a->seq.pat;
     const int part = a->part, pl = pt->patLen, base = a->stepPage * 16;
@@ -166,7 +166,7 @@ static void draw_steps(const gd_app *a, gd_canvas *c)
     }
 }
 
-static void draw_knobs(const gd_app *a, gd_canvas *c)
+GD_COLD static void draw_knobs(const gd_app *a, gd_canvas *c)
 {
     char b[40];
     int k;
@@ -197,7 +197,7 @@ static void draw_knobs(const gd_app *a, gd_canvas *c)
     }
 }
 
-static void draw_message(const gd_app *a, gd_canvas *c)
+GD_COLD static void draw_message(const gd_app *a, gd_canvas *c)
 {
     int w;
     if (a->msgMs <= 0 || !a->msg[0]) return;
@@ -207,7 +207,7 @@ static void draw_message(const gd_app *a, gd_canvas *c)
     text_c(c, 120, 99, a->msg, C_BG, 1);
 }
 
-void gd_ui_draw(const gd_app *a, gd_canvas *c)
+GD_COLD void gd_ui_draw(const gd_app *a, gd_canvas *c)
 {
     fill(c, 0, c->y0, GD_LCD_W, c->h, C_BG);
     draw_header(a, c);

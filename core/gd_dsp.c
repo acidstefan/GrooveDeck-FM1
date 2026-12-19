@@ -617,7 +617,7 @@ void gd_engine_reset_patch(gd_engine *e)
     e->g[GP_MASTERVOL] = mv;
 }
 
-void gd_engine_init(gd_engine *e, float sampleRate)
+GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
 {
     int p, i;
     memset(e, 0, sizeof *e);
@@ -650,7 +650,7 @@ void gd_engine_init(gd_engine *e, float sampleRate)
     gd_engine_update(e);
 }
 
-static void part_update(gd_engine *e, int part)
+GD_COLD static void part_update(gd_engine *e, int part)
 {
     gd_part *P = &e->parts[part];
     const float *q = P->p;
@@ -692,7 +692,7 @@ static void part_update(gd_engine *e, int part)
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
 }
 
-void gd_engine_update(gd_engine *e)
+GD_COLD void gd_engine_update(gd_engine *e)
 {
     int p;
     e->bpm = gd_maxf(1.0f, e->g[GP_TEMPO]);

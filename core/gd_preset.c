@@ -266,7 +266,7 @@ static int put_param(uint8_t *buf, int cap, int *n, int id, float v)
     return put(buf, cap, n, r, 5);
 }
 
-int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
+GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
 {
     const gd_engine *e = s->eng;
     int n = 0, p, f, i, k;
@@ -311,7 +311,7 @@ int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
     return n;
 }
 
-int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
+GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
 {
     int r;
     if (!data || len <= 0) return -1;
