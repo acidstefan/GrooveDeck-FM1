@@ -27,4 +27,6 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d);
 void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap);
 const char *gd_param_label(const gd_app *a, const gd_pdesc *d, char *buf, int cap); /* FX EDIT: Name je Effekttyp */
 float gd_param_norm(const gd_app *a, const gd_pdesc *d); /* 0..1 fuer den Balken */
+float gd_param_pos(const gd_app *a, const gd_pdesc *d, float v);      /* Reglerkurve: Rohwert -> Position */
+float gd_param_from_pos(const gd_app *a, const gd_pdesc *d, float p); /* Position -> Rohwert */
 #endif

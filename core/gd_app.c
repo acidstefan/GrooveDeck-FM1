@@ -102,7 +102,9 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
-    if (d->kind == PK_CONT || d->kind == PK_PCT) v = gd_clampf(v + 0.01f * (float)delta, gd_pdesc_lo(d), gd_pdesc_hi(d));
+    if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
+        v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(gd_param_pos(a, d, v) + 0.01f * (float)delta, 0.0f, 1.0f)),
+                      gd_pdesc_lo(d), gd_pdesc_hi(d));
     else if (d->kind == PK_TEMPO) v = gd_clampf((float)gd_roundi(v) + (float)delta, (float)d->lo, (float)d->hi);
     else if (d->scope == SC_CHAN) v = (float)gd_clampi(gd_roundi(v) + delta, 0, gd_chan_preset_count(a->part) - 1);
     else v = (float)gd_clampi(gd_roundi(v) + delta, d->lo, d->hi);

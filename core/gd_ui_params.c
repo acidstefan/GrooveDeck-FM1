@@ -25,6 +25,7 @@ static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 static const char *const N_PMTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG", "NOISE", "SINUS" };
 static const char *const N_MUFF[] = { "AUS", "5 kHz", "2.2 kHz" };
 static const char *const N_AMPEG[] = { "HALTEN", "AUSKLINGEN" };
+static const char *const N_GLIDE[] = { "ZEIT", "INTERVALL" };
 
 /* lo/hi: stufenlose Werte (PK_CONT, PK_PCT) in Tausendsteln, sonst ganzzahlig (gd_pdesc_lo/hi) */
 #define P(l, f, k, lo, hi, n) { l, SC_PART, k, f, lo, hi, n, 0 }
@@ -55,7 +56,7 @@ static const gd_ppage P_KLANG2 = { "KLANG 2", { CH("QUELLE", PF_SRC, 2, N_SRC), 
 static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };
 static const gd_ppage P_OSZ2 = { "OSZILLATOR 2", { CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_AKZENT = { "AKZENT", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), NONE } };
-static const gd_ppage P_HUELLE = { "HUELLE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), NONE, NONE } };
+static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), NONE } };
 static const gd_ppage P_LFO = { "LFO", { CH("MOD TYP", PF_MODTYPE, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, 3, N_MDEST) } };
 static const gd_ppage P_LFO2 = { "LFO 2", { SW("LFO SINUS", PF_MODSINE, N_ONOFF), SW("NOISE", PF_MODNOISE, N_ONOFF), SW("BPM SYNC", PF_MODSYNC, N_ONOFF), SW("TAKT-LFO", PF_MODBAR, N_ONOFF) } };
 static const gd_ppage P_LFO3 = { "LFO 3", { SW("LFO LOOP", PF_MODLOOP, N_ONOFF), SW("PMOD TAKT", PF_PMBAR, N_ONOFF), SW("PMOD LOOP", PF_PMLOOP, N_ONOFF), NONE } };
@@ -288,9 +289,54 @@ GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int 
     }
 }
 
+/* Reglerkurven: der Regler bewegt eine Position 0..1, gespeichert bleibt der Rohwert wie bisher
+   (1 LEVEL in dB-Schritten, 2 bipolar fein um 0, 3 fein am oberen Ende, 4 fein am unteren Ende, 5 GLIDE exponentiell) */
+static int curve_of(const gd_app *a, const gd_pdesc *d)
+{
+    if (d->kind != PK_CONT) return 0;
+    switch (d->unit) {
+        case U_DB: return 1;
+        case U_BIP: return 2;
+        case U_GLIDE: return 5;
+        case U_FX: {
+            int e;
+            const int t = gd_roundi(a->eng.g[GP_FX1_TYPE + 3 * fx_of(d, &e)]);
+            return (e == 1 && t == 0) || (e == 2 && (t == 1 || t == 2 || t == 6)) ? 3 : 0;   /* Raum, Feedback */
+        }
+        default: break;
+    }
+    if (d->scope != SC_PART) return d->field == GP_TUBEMASTER ? 4 : 0;
+    return d->field == PF_RESO ? 3 : (d->field == PF_OVERDRIVE || d->field == PF_TUBE) ? 4 : 0;
+}
+
+GD_COLD float gd_param_pos(const gd_app *a, const gd_pdesc *d, float v)
+{
+    switch (curve_of(a, d)) {
+        case 1: return v <= 0.001f ? 0.0f : gd_clampf(1.0f + 6.0206f * gd_log2(v) / 60.0f, 0.0f, 1.0f);
+        case 2: { const float x = (v - 0.5f) * 2.0f; return 0.5f + 0.5f * (x < 0.0f ? -gd_sqrt(-x) : gd_sqrt(x)); }
+        case 3: return 1.0f - gd_sqrt(gd_maxf(0.0f, 1.0f - v));
+        case 4: return gd_sqrt(gd_maxf(0.0f, v));
+        case 5: return v <= 0.002f ? 0.0f : gd_clampf(gd_log2(v * 500.0f) / 8.9657843f, 0.0f, 1.0f);
+        default: return v;
+    }
+}
+
+GD_COLD float gd_param_from_pos(const gd_app *a, const gd_pdesc *d, float p)
+{
+    switch (curve_of(a, d)) {
+        case 1: return p <= 0.0f ? 0.0f : gd_exp2((p - 1.0f) * 60.0f / 6.0206f);
+        case 2: { const float y = (p - 0.5f) * 2.0f; return 0.5f + 0.5f * y * gd_absf(y); }
+        case 3: return 1.0f - (1.0f - p) * (1.0f - p);
+        case 4: return p * p;
+        case 5: return p <= 0.0f ? 0.0f : pw(500.0f, p) / 500.0f;
+        default: return p;
+    }
+}
+
 GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
 {
     float v = gd_param_value(a, d), lo = gd_pdesc_lo(d), hi = gd_pdesc_hi(d);
+    if (curve_of(a, d)) return gd_param_pos(a, d, v);
     if (d->kind == PK_CHAN) { hi = (float)(gd_chan_preset_count(a->part) - 1); if (v < 0.0f) return 0.0f; }
     if (hi <= lo) return 0.0f;
     return gd_clampf((v - lo) / (hi - lo), 0.0f, 1.0f);

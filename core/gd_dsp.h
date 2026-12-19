@@ -31,6 +31,8 @@ enum {
     PF_CHORD_ON, PF_CHORD_FORM, PF_CHORD_VOICING, PF_CHORD_LEN, PF_SLOT0,
     PF_COUNT = PF_SLOT0 + 8
 };
+/* GLIDE ART auf dem frei gewordenen Platz PF_WAVE (Plugin-Wellenform, in keinem Preset gesetzt): 0 Zeit, 1 Intervall */
+#define PF_GLIDEMODE PF_WAVE
 
 /* globale Parameter */
 enum {
@@ -74,7 +76,7 @@ typedef struct {
     unsigned ageCtr;
     float p[PF_COUNT];
     /* abgeleitete Koeffizienten (gd_part_update) */
-    float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, menvCoef, ampCoef, pmCoef, lbA, lbG;
+    float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, menvCoef, ampCoef, pmCoef, lbA, lbG;
     float lfoRate, plfoRate, cutBase, erBase, osc2Ratio, pitchRatio;
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
     uint32_t rng;

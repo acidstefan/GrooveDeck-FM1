@@ -679,6 +679,8 @@ GD_COLD static void part_update(gd_engine *e, int part)
     if (part < 13) P->natCoef = gd_exp(-6.9f / (sdef(part)->decay * sr));
     glideT = gd_is_kbd(part) ? q[PF_PITCH] * 0.5f : 0.0f;
     P->glideCoef = glideT > 0.001f ? 1.0f - gd_exp(-1.0f / (glideT * sr)) : 1.0f;
+    /* GLIDE ART Intervall: gleichmaessige Geschwindigkeit, GLIDE = Zeit fuer eine Oktave (grosse Spruenge dauern laenger) */
+    P->glideRate = q[PF_GLIDEMODE] > 0.5f && glideT > 0.001f ? 12.0f / (glideT * sr) : 0.0f;
 
     /* Raten der beiden LFOs (freilaufend) */
     if (q[PF_MODSYNC] > 0.5f) {
@@ -1051,7 +1053,10 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
         if (kbd) {
             float d1, o1, o2;
             int wrap;
-            if (P->glideCoef < 1.0f) v->semis += (semisTgt - v->semis) * P->glideCoef;
+            if (P->glideRate > 0.0f) {
+                const float d = semisTgt - v->semis;
+                v->semis = d > P->glideRate ? v->semis + P->glideRate : (d < -P->glideRate ? v->semis - P->glideRate : semisTgt);
+            } else if (P->glideCoef < 1.0f) v->semis += (semisTgt - v->semis) * P->glideCoef;
             else v->semis = semisTgt;
             if ((i & 3) == 0 && v->semis + modPitch != lastPitch) {   /* exp2 nur bei Tonhoehenaenderung, hoechstens alle 4 Samples */
                 lastPitch = v->semis + modPitch;
