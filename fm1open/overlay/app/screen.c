@@ -24,10 +24,15 @@ __attribute__((noinline, used, aligned(4))) void gd_emu_tramp(void)
 {
     __asm__ volatile(".balign 4\n\t.fill 160, 4, 0x52544447");
 }
+/* dasselbe fuer Code im internen RAM (GD_HOT): ein weiter Sprung reicht nicht vom RAM in den Flash */
+__attribute__((noinline, used, aligned(4), section(".volatile_ram_code"))) void gd_emu_tramp_ram(void)
+{
+    __asm__ volatile(".balign 4\n\t.fill 48, 4, 0x52544447");
+}
 #endif
 static const void *const volatile keep_runtime[] = {
 #if GD_EMU
-    (const void *)gd_emu_tramp,
+    (const void *)gd_emu_tramp, (const void *)gd_emu_tramp_ram,
 #endif
     (const void *)fm1_ble_set_role, (const void *)fm1_ble_scan, (const void *)fm1_ble_connect,
     (const void *)fm1_ble_disconnect, (const void *)fm1_ble_get_status, (const void *)fm1_ble_get_device,
