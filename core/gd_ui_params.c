@@ -22,67 +22,69 @@ static const char *const N_ROLL[] = { "AUS", "1/32", "1/16", "1/24", "1/48", "1/
 static const char *const N_STEREO[] = { "STEREO", "MONO", "NUR LINKS", "NUR RECHTS" };
 static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 
-#define P(l, f, k, lo, hi, n) { l, SC_PART, k, f, lo, hi, n }
-#define G(l, f, k, lo, hi, n) { l, SC_GLOBAL, k, f, lo, hi, n }
+#define P(l, f, k, lo, hi, n) { l, SC_PART, k, f, lo, hi, n, 0 }
+#define G(l, f, k, lo, hi, n) { l, SC_GLOBAL, k, f, lo, hi, n, 0 }
 #define C(l, f) P(l, f, PK_CONT, 0.0f, 1.0f, 0)
+#define U(l, f, u) { l, SC_PART, PK_CONT, f, 0.0f, 1.0f, 0, u }
+#define GU(l, f, lo, hi, u) { l, SC_GLOBAL, PK_CONT, f, lo, hi, 0, u }
 
 /* Seiten: jede Taste schaltet bei erneutem Druck durch ihre Unterseiten (Anzahl je Taste unterschiedlich).
    HOME: die vier wichtigsten Kanalregler. SEL: alle Einstellungen des gewaehlten Kanals, thematisch gruppiert
    (ENV und EDIT springen in diese Folge). FX: nur die drei globalen Effekte. GLO: alles Globale. */
 typedef struct { const char *title; gd_pdesc k[4]; } gd_ppage;
-#define NONE { 0, SC_NONE, 0, 0, 0, 0, 0 }
+#define NONE { 0, SC_NONE, 0, 0, 0, 0, 0, 0 }
 
-#define MIXER { "MIXER", { C("LEVEL", PF_LEVEL), C("PAN", PF_PAN), P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), \
+#define MIXER { "MIXER", { U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN), P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), \
                          P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL) } }
 static const gd_ppage pg_home_drum[2] = {
-    { "SPUREN", { C("LEVEL", PF_LEVEL), C("PITCH", PF_PITCH), C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } }, MIXER };
+    { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), U("PITCH", PF_PITCH, U_PITCH), U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } }, MIXER };
 static const gd_ppage pg_home_kbd[2] = {
-    { "SPUREN", { C("LEVEL", PF_LEVEL), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -12, 12, 0 }, C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } }, MIXER };
+    { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -12, 12, 0, U_ST }, U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } }, MIXER };
 static const gd_ppage pg_home_none[2] = { { "SPUREN", { NONE, NONE, NONE, NONE } }, { "MIXER", { NONE, NONE, NONE, NONE } } };
 static const gd_ppage pg_sel_drum[6] = {
-    { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF }, C("LEVEL", PF_LEVEL), C("PAN", PF_PAN) } },
-    { "FILTER", { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("EG TIME", PF_EGTIME) } },
+    { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF, 0 }, U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN) } },
+    { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } },
     { "FILTER 2", { P("FLT TYP", PF_FTYPE, PK_CHOICE, 0, 3, N_FTYPE), P("MODELL", PF_FLTMODEL, PK_CHOICE, 0, 2, N_FMODEL),
-                    C("ACC SWEEP", PF_ACCSWEEP), C("OVERDRIVE", PF_OVERDRIVE) } },
-    { "KLANG", { C("PITCH", PF_PITCH), C("AMP DECAY", PF_AMPDECAY), C("LOW BOOST", PF_LOWBOOST), C("PMOD TIEFE", PF_PMDEPTH) } },
-    { "KLANG 2", { P("QUELLE", PF_SRC, PK_CHOICE, 1, 2, N_SRC), P("ROLL", PF_ROLL, PK_CHOICE, 0, 9, N_ROLL), C("TUBE", PF_TUBE),
+                    U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("OVERDRIVE", PF_OVERDRIVE, U_PCT) } },
+    { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), U("PMOD TIEFE", PF_PMDEPTH, U_BIP) } },
+    { "KLANG 2", { P("QUELLE", PF_SRC, PK_CHOICE, 1, 2, N_SRC), P("ROLL", PF_ROLL, PK_CHOICE, 0, 9, N_ROLL), U("TUBE", PF_TUBE, U_PCT),
                    P("SWEEP TEMPO", PF_SWEEPSPD, PK_CHOICE, 0, 2, N_SWEEP) } },
     { "EFFEKT", { P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL), NONE, NONE } } };
 static const gd_ppage pg_sel_kbd[6] = {
-    { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF }, C("LEVEL", PF_LEVEL), C("PAN", PF_PAN) } },
-    { "FILTER", { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("EG TIME", PF_EGTIME) } },
+    { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF, 0 }, U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN) } },
+    { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } },
     { "FILTER 2", { P("FLT TYP", PF_FTYPE, PK_CHOICE, 0, 3, N_FTYPE), P("MODELL", PF_FLTMODEL, PK_CHOICE, 0, 2, N_FMODEL),
-                    C("ACC SWEEP", PF_ACCSWEEP), C("OVERDRIVE", PF_OVERDRIVE) } },
-    { "OSZILLATOR", { P("OSC1", PF_OSC1, PK_CHOICE, 0, 2, N_WAVE), P("OSC2", PF_OSC2, PK_CHOICE, 0, 2, N_WAVE), C("OSC2 PITCH", PF_OSC2P),
-                      C("OSC BAL", PF_OSCBAL) } },
-    { "OSZILLATOR 2", { P("OSC MOD", PF_OSCMOD, PK_CHOICE, 0, 3, N_OSCMOD), C("GLIDE", PF_PITCH), P("DIST", PF_DIST, PK_SWITCH, 0, 1, N_ONOFF),
-                        C("TRACKING", PF_FLTTRACK) } },
-    { "EFFEKT", { P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL), C("TUBE", PF_TUBE),
+                    U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("OVERDRIVE", PF_OVERDRIVE, U_PCT) } },
+    { "OSZILLATOR", { P("OSC1", PF_OSC1, PK_CHOICE, 0, 2, N_WAVE), P("OSC2", PF_OSC2, PK_CHOICE, 0, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2),
+                      U("OSC BAL", PF_OSCBAL, U_BAL) } },
+    { "OSZILLATOR 2", { P("OSC MOD", PF_OSCMOD, PK_CHOICE, 0, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), P("DIST", PF_DIST, PK_SWITCH, 0, 1, N_ONOFF),
+                        U("TRACKING", PF_FLTTRACK, U_PCT) } },
+    { "EFFEKT", { P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL), U("TUBE", PF_TUBE, U_PCT),
                   P("SWEEP TEMPO", PF_SWEEPSPD, PK_CHOICE, 0, 2, N_SWEEP) } } };
 static const gd_ppage pg_lfo[2] = {
-    { "LFO", { P("MOD TYP", PF_MODTYPE, PK_CHOICE, 0, 4, N_MTYPE), C("MOD TIEFE", PF_MODDEPTH), C("MOD TEMPO", PF_MODSPEED),
+    { "LFO", { P("MOD TYP", PF_MODTYPE, PK_CHOICE, 0, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD),
                P("MOD ZIEL", PF_MODDEST, PK_CHOICE, 0, 3, N_MDEST) } },
     { "LFO 2", { P("LFO SINUS", PF_MODSINE, PK_SWITCH, 0, 1, N_ONOFF), P("NOISE", PF_MODNOISE, PK_SWITCH, 0, 1, N_ONOFF),
                  P("BPM SYNC", PF_MODSYNC, PK_SWITCH, 0, 1, N_ONOFF), P("TAKT-LFO", PF_MODBAR, PK_SWITCH, 0, 1, N_ONOFF) } } };
 static const gd_ppage pg_fx[3] = {
-    { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX1 EDIT1", GP_FX1_E1, PK_CONT, 0, 1, 0),
-                    G("FX1 EDIT2", GP_FX1_E2, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
-    { "EFFEKT 2", { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX2 EDIT1", GP_FX2_E1, PK_CONT, 0, 1, 0),
-                    G("FX2 EDIT2", GP_FX2_E2, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
-    { "EFFEKT 3", { G("FX3 TYP", GP_FX3_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX3 EDIT1", GP_FX3_E1, PK_CONT, 0, 1, 0),
-                    G("FX3 EDIT2", GP_FX3_E2, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } } };
+    { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX1 EDIT1", GP_FX1_E1, 0, 1, U_PCT),
+                    GU("FX1 EDIT2", GP_FX1_E2, 0, 1, U_PCT), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
+    { "EFFEKT 2", { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX2 EDIT1", GP_FX2_E1, 0, 1, U_PCT),
+                    GU("FX2 EDIT2", GP_FX2_E2, 0, 1, U_PCT), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
+    { "EFFEKT 3", { G("FX3 TYP", GP_FX3_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX3 EDIT1", GP_FX3_E1, 0, 1, U_PCT),
+                    GU("FX3 EDIT2", GP_FX3_E2, 0, 1, U_PCT), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } } };
 static const gd_ppage pg_glo[3] = {
-    { "GLOBAL", { G("TEMPO", GP_TEMPO, PK_TEMPO, 20, 300, 0), { "LAENGE", SC_PATLEN, PK_INT, 0, 1, 64, 0 },
-                  G("GATE", GP_GATE, PK_CONT, 0.05f, 0.95f, 0), G("GOODIZER", GP_GOODAMT, PK_CONT, 0, 1, 0) } },
+    { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_TEMPO, 20, 300, 0, U_BPM }, { "LAENGE", SC_PATLEN, PK_INT, 0, 1, 64, 0, U_STEPS },
+                  GU("GATE", GP_GATE, 0.05f, 0.95f, U_PCT), GU("GOODIZER", GP_GOODAMT, 0, 1, U_PCT) } },
     { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
-                    G("MASTER TUBE", GP_TUBEMASTER, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
-    { "PEGEL", { G("KANAL 100 =", GP_LEVELMAX, PK_PCT, 0.1f, 1.0f, 0), G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } } };
+                    GU("MASTER TUBE", GP_TUBEMASTER, 0, 1, U_PCT), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
+    { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, 0.1f, 1.0f, 0, U_HEAD }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } } };
 static const gd_ppage pg_arp[3] = {
     { "ARP", { P("ARP", PF_ARP_ON, PK_SWITCH, 0, 1, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0),
                P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } },
     { "CHORD", { P("CHORD", PF_CHORD_ON, PK_SWITCH, 0, 1, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0),
-                 P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), C("ARP GATE", PF_ARP_GATE) } },
-    { "ARP 2", { P("ARP AUF", PF_ARP_HOLD, PK_CHOICE, 0, 2, N_ARPSRC), C("SHUFFLE", PF_ARP_SHUFFLE), C("AKZENT", PF_ARP_ACCENT), NONE } } };
+                 P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), U("ARP GATE", PF_ARP_GATE, U_PCT) } },
+    { "ARP 2", { P("ARP AUF", PF_ARP_HOLD, PK_CHOICE, 0, 2, N_ARPSRC), U("SHUFFLE", PF_ARP_SHUFFLE, U_PCT), U("AKZENT", PF_ARP_ACCENT, U_PCT), NONE } } };
 
 static const gd_ppage *pages_of(int page, int part, int *n)
 {
@@ -136,10 +138,74 @@ const char *gd_part_short(int part)
     return part >= 0 && part < GD_PARTS ? n[part] : "?";
 }
 
+GD_COLD /* Werte mit Einheit: Umrechnung wie in der Engine (gd_dsp.c part_update / render) */
+static void fmt_time(char *b, int cap, float s)
+{
+    if (s < 1.0f) gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(s * 1000.0f));
+    else gd_snprintf(b, (size_t)cap, "%.2f s", (double)s);
+}
+static void fmt_hz(char *b, int cap, float hz)
+{
+    if (hz < 10.0f) gd_snprintf(b, (size_t)cap, "%.1f Hz", (double)hz);
+    else if (hz < 1000.0f) gd_snprintf(b, (size_t)cap, "%d Hz", gd_roundi(hz));
+    else gd_snprintf(b, (size_t)cap, "%.1f kHz", (double)(hz / 1000.0f));
+}
+static void fmt_db(char *b, int cap, float g)
+{
+    if (g < 0.0001f) gd_snprintf(b, (size_t)cap, "-inf dB");
+    else gd_snprintf(b, (size_t)cap, "%.1f dB", (double)(6.0206f * gd_log2(g)));
+}
+static int fmt_unit(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
+{
+    const float *q = a->eng.parts[a->part].p;
+    switch (d->unit) {
+        case U_PCT: gd_snprintf(b, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); return 1;
+        case U_DB: fmt_db(b, cap, v); return 1;
+        case U_HEAD: fmt_db(b, cap, v); return 1;
+        case U_PAN: {
+            const int p = gd_roundi((v - 0.5f) * 100.0f);
+            if (p == 0) gd_snprintf(b, (size_t)cap, "C");
+            else gd_snprintf(b, (size_t)cap, "%c%d", p < 0 ? 'L' : 'R', p < 0 ? -p : p);
+            return 1;
+        }
+        case U_HZ: fmt_hz(b, cap, 20.0f * gd_powf(1000.0f, v)); return 1;
+        case U_BIP: {
+            const int p = gd_roundi((v - 0.5f) * 200.0f);
+            gd_snprintf(b, (size_t)cap, p ? "%+d %%" : "0 %%", p);
+            return 1;
+        }
+        case U_TIME: fmt_time(b, cap, 0.02f * gd_powf(200.0f, v)); return 1;
+        case U_PITCH:   /* BD/SD/TM/PC: Grundton in Hz; sonst Verstimmung in Halbtoenen */
+            if (a->part <= 3) fmt_hz(b, cap, 20.0f * gd_powf(600.0f, v));
+            else { const int st = gd_roundi((v - 0.5f) * 48.0f); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); }
+            return 1;
+        case U_OSC2: { const int st = gd_roundi(12.0f * (-1.0f + 5.0f * v)); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return 1; }
+        case U_GLIDE: gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(v * 500.0f)); return 1;
+        case U_BAL: { const int x = gd_roundi(v * 100.0f); gd_snprintf(b, (size_t)cap, "%d/%d", 100 - x, x); return 1; }
+        case U_MODSPD:
+            if (q[PF_MODBAR] > 0.5f) {   /* Takt-LFO */
+                static const int bars[7] = { 1, 2, 4, 8, 16, 32, 64 };
+                const int n = bars[gd_clampi((int)(v * 7.0f), 0, 6)];
+                gd_snprintf(b, (size_t)cap, n == 1 ? "1 Takt" : "%d Takte", n);
+            } else if (q[PF_MODSYNC] > 0.5f) {
+                static const char *const nv[6] = { "1 Takt", "1/2", "1/4", "1/8", "1/16", "1/32" };
+                gd_snprintf(b, (size_t)cap, "%s", nv[gd_clampi((int)(v * 5.999f), 0, 5)]);
+            } else if (gd_roundi(q[PF_MODTYPE]) >= 4 && q[PF_MODSINE] <= 0.5f && q[PF_MODNOISE] <= 0.5f) {
+                fmt_time(b, cap, 0.005f * gd_powf(400.0f, v));   /* Huellkurve */
+            } else fmt_hz(b, cap, a->part <= 8 ? 0.1f * gd_powf(50000.0f, v) : 0.05f * gd_powf(600.0f, v));
+            return 1;
+        case U_BPM: gd_snprintf(b, (size_t)cap, "%.1f BPM", (double)v); return 1;
+        case U_STEPS: gd_snprintf(b, (size_t)cap, "%d Steps", gd_roundi(v)); return 1;
+        case U_ST: gd_snprintf(b, (size_t)cap, gd_roundi(v) ? "%+d st" : "0 st", gd_roundi(v)); return 1;
+        default: return 0;
+    }
+}
+
 GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap)
 {
     const float v = gd_param_value(a, d);
     const int iv = gd_roundi(v);
+    if (fmt_unit(a, d, v, buf, cap)) return;
     switch (d->kind) {
         case PK_CONT: gd_snprintf(buf, (size_t)cap, "%d", gd_roundi(v * 100.0f)); break;
         case PK_TEMPO: gd_snprintf(buf, (size_t)cap, "%.1f", (double)v); break;

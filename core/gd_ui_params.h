@@ -4,6 +4,7 @@
 #include "gd_app.h"
 
 enum { SC_NONE = 0, SC_GLOBAL, SC_PART, SC_PATLEN, SC_CHAN, SC_MUTE, SC_TRANSP };
+enum { U_NONE = 0, U_PCT, U_DB, U_PAN, U_HZ, U_BIP, U_TIME, U_PITCH, U_OSC2, U_GLIDE, U_BAL, U_MODSPD, U_HEAD, U_BPM, U_STEPS, U_ST };
 enum { PK_CONT = 0, PK_CHOICE, PK_SWITCH, PK_INT, PK_TEMPO, PK_STYLE, PK_FORM, PK_GRID, PK_VOICING, PK_CHAN, PK_PCT };
 
 typedef struct {
@@ -12,6 +13,7 @@ typedef struct {
     int16_t field;
     float lo, hi;
     const char *const *names; /* PK_CHOICE: Namen je Wert (Index = Wert) */
+    uint8_t unit;             /* Anzeige mit Einheit (U_*), intern bleibt der Wert 0..1 */
 } gd_pdesc;
 
 const gd_pdesc *gd_page_param(int page, int sub, int part, int knob);
