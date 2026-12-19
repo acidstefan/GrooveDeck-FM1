@@ -717,7 +717,23 @@ void gd_engine_all_off(gd_engine *e)
     }
 }
 
-static float roll_interval(const gd_engine *e) { return e->sr * 60.0f / e->bpm / 8.0f; }
+/* ROLL-Typen: 0 aus, 1 1/32 (frueher "an"), 2 1/16, 3 1/24, 4 1/48, 5 1/64, 6 schneller werdend, 7 langsamer werdend,
+   8 Echo (1/16, leiser werdend, auch nach dem Gate), 9 Flam (ein leiser Nachschlag nach 25 ms) */
+static float roll_interval_n(const gd_engine *e, int type, int n)
+{
+    static const float div[6] = { 8.0f, 8.0f, 4.0f, 6.0f, 12.0f, 16.0f };
+    const float q = e->sr * 60.0f / e->bpm;
+    float t;
+    int i;
+    switch (type) {
+        case 6: t = q / 4.0f; for (i = 0; i < n; ++i) t *= 0.8f; return gd_maxf(t, q / 16.0f);
+        case 7: t = q / 16.0f; for (i = 0; i < n; ++i) t *= 1.25f; return gd_minf(t, q / 4.0f);
+        case 8: return q / 4.0f;
+        case 9: return 0.025f * e->sr;
+        default: return q / div[gd_clampi(type, 0, 5)];
+    }
+}
+static int roll_type(const gd_part *P) { return gd_clampi(gd_roundi(P->p[PF_ROLL]), 0, 9); }
 
 void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
 {
@@ -757,10 +773,13 @@ void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
         const float hp = sdef(part)->hp;
         v->hpA = hp > 0.0f ? 1.0f - gd_exp(-GD_TWO_PI * hp / e->sr) : 0.0f;
     }
-    P->rolling = 1;
-    P->rollNote = note;
-    P->rollVel = v->vel;
-    P->rollCnt = roll_interval(e);
+    if (!e->rollTrig) {   /* echte Note (keine Roll-Wiederholung): Roll neu starten */
+        P->rolling = 1;
+        P->rollNote = note;
+        P->rollVel = P->rollVel0 = v->vel;
+        P->rollIdx = 0;
+        P->rollCnt = roll_interval_n(e, roll_type(P), 0);
+    }
     if (P->p[PF_MODBAR] < 0.5f) { P->lfoPh = 0.0f; P->lfoSh = gd_rnd(&P->rng); }
     if (P->p[PF_PMBAR] < 0.5f) P->plfoPh = 0.0f;
     e->activity |= 1u << part;
@@ -782,7 +801,7 @@ void gd_engine_note_off(gd_engine *e, int part, int note)
         if (!kbd) break;
     }
     for (k = 0; k < GD_MAX_VOICES; ++k) if (P->v[k].active && P->v[k].held) any = 1;
-    P->rolling = (uint8_t)any;
+    if (roll_type(P) < 8) P->rolling = (uint8_t)any;   /* ECHO und FLAM laufen ueber das Gate hinaus */
 }
 
 typedef struct { float g, tb, is; } tube_k;
@@ -1210,8 +1229,21 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
             continue;
         }
-        if (P->rolling && P->p[PF_ROLL] > 0.5f && (P->rollCnt -= (float)c) <= 0.0f)
-            gd_engine_note_on(e, part, P->rollNote, gd_roundi(P->rollVel * 127.0f));
+        if (P->rolling && roll_type(P) > 0 && (P->rollCnt -= (float)c) <= 0.0f) {
+            const int rt = roll_type(P), n = P->rollIdx + 1;
+            float vel = P->rollVel;
+            if (rt == 8) { vel = P->rollVel0; for (i = 0; i < n; ++i) vel *= 0.65f; }
+            else if (rt == 9) vel = P->rollVel0 * 0.55f;
+            if (vel < 0.06f || (rt == 9 && n > 1)) P->rolling = 0;
+            else {
+                e->rollTrig = 1;
+                gd_engine_note_on(e, part, P->rollNote, gd_roundi(vel * 127.0f) < 1 ? 1 : gd_roundi(vel * 127.0f));
+                e->rollTrig = 0;
+                P->rollIdx = n;
+                P->rollCnt = roll_interval_n(e, rt, n);
+                if (rt == 9) P->rolling = 0;
+            }
+        }
         if (e->shed > 0) shed_part(e, P, part, nv);
         if (lfo_needed(P, part)) lfo_run(e, P, e->beatPos, binc, c, &L);
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
@@ -1241,6 +1273,7 @@ void gd_engine_render_master(gd_engine *e, const gd_bus *bus, float *l, float *r
     const float mgTarget = gd_master_gain(e->g[GP_MASTERVOL]);
     const int chain = gd_clampi(gd_roundi(e->g[GP_FXCHAIN]), 0, 3);
     const tube_k mtk = tube_coef(master);
+    const int mono = e->g[GP_MONO] > 0.5f;
     float pkL = 0.0f, pkR = 0.0f;
     int i, k, inZero = 1;
     for (k = 0; k < 4 && inZero; ++k)
@@ -1273,6 +1306,7 @@ void gd_engine_render_master(gd_engine *e, const gd_bus *bus, float *l, float *r
         mixR *= e->mGain;
         if (gd_absf(mixL) > pkL) pkL = gd_absf(mixL);
         if (gd_absf(mixR) > pkR) pkR = gd_absf(mixR);
+        if (mono) mixL = mixR = 0.5f * (mixL + mixR);
         l[i] += mixL;
         r[i] += mixR;
     }

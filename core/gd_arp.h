@@ -12,6 +12,7 @@ enum { GA_STYLES = 24, GA_FACTORY = 16, GA_USER_STYLES = 8, GA_STEPS = 16, GA_SL
 
 typedef struct {
     int arpOn, hold, chordOn;
+    int stepLatch;   /* ARP AUF = STEPS: gesetzte Noten bleiben gehalten bis zur naechsten gesetzten Note */
     int style, grid, octs, voicing, slotLen;
     float gate, shuffle, accent;
     int slots[GA_SLOTS];

@@ -39,7 +39,8 @@ void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
     const int kp = part - GD_KBD1;
     int i;
     P->arpOn = q[PF_ARP_ON] > 0.5f;
-    P->hold = q[PF_ARP_HOLD] > 0.5f;
+    P->hold = gd_roundi(q[PF_ARP_HOLD]) == 1;          /* ARP AUF: 0 Tasten, 1 Halten, 2 Steps */
+    P->stepLatch = gd_roundi(q[PF_ARP_HOLD]) == 2;
     P->style = clampi(gd_roundi(q[PF_ARP_STYLE]), 0, GA_STYLES - 1);
     P->grid = clampi(gd_roundi(q[PF_ARP_GRID]), 0, 5);
     P->octs = clampi(gd_roundi(q[PF_ARP_OCT]) + 1, 1, 4);
@@ -83,7 +84,7 @@ static void release_route(gd_seq *s, gd_arp_rt *R, int part, int note)
     }
 }
 
-static void kbd_in(gd_seq *s, int part, int note, int vel, int on)
+static void kbd_in(gd_seq *s, int part, int note, int vel, int on, int fromSeq)
 {
     gd_arp_rt *R;
     gd_arp_params A;
@@ -93,6 +94,18 @@ static void kbd_in(gd_seq *s, int part, int note, int vel, int on)
     vel = clampi(vel, 1, 127);
     R = &s->arp[part - GD_KBD1];
     gd_seq_read_arp(s, part, &A);
+    if (A.arpOn && A.stepLatch && fromSeq) {
+        /* gesetzte Note: ersetzt den gehaltenen Satz und klingt als Arpeggio weiter, bis die naechste gesetzte Note
+           kommt (Note-aus der Steps wird ignoriert); STOP beendet es */
+        if (!on || is_muted(s, part)) return;
+        if (!R->seqLatch || R->down == 0) { R->nHeld = 0; R->seqLatch = 1; }
+        for (i = 0; i < R->nHeld; ++i) if (R->held[i] == note) return;
+        if (R->nHeld >= 16) return;
+        R->held[R->nHeld++] = note;
+        R->lastVel = vel;
+        return;
+    }
+    if (on && A.arpOn && A.stepLatch && R->seqLatch) { R->nHeld = 0; R->seqLatch = 0; }   /* Taste: Steps abloesen */
     if (on) {
         int fresh;
         if (is_muted(s, part)) return;
@@ -131,14 +144,14 @@ static void kbd_in(gd_seq *s, int part, int note, int vel, int on)
 void gd_seq_key(gd_seq *s, int part, int note, int vel, int on)
 {
     if (part < 0 || part >= GD_PARTS || part == GD_ACCENT) return;
-    if (gd_is_kbd(part)) kbd_in(s, part, note, vel, on);
+    if (gd_is_kbd(part)) kbd_in(s, part, note, vel, on, 0);
     else if (on) { if (!is_muted(s, part)) emit(s, part, note, vel, 1); }
     else emit(s, part, note, 0, 0);
 }
 
 static void fire_off(gd_seq *s, const gd_pending *p)
 {
-    if (gd_is_kbd(p->part)) kbd_in(s, p->part, p->note, 0, 0);
+    if (gd_is_kbd(p->part)) kbd_in(s, p->part, p->note, 0, 0, 1);
     else emit(s, p->part, p->note, 0, 0);
 }
 
@@ -148,7 +161,7 @@ void gd_seq_panic(gd_seq *s)
     s->nPending = 0;
     for (k = 0; k < 2; ++k) {
         gd_arp_rt *R = &s->arp[k];
-        R->nHeld = 0; R->down = 0; R->nOffs = 0; R->wasOn = 0;
+        R->nHeld = 0; R->down = 0; R->nOffs = 0; R->wasOn = 0; R->seqLatch = 0;
         memset(R->phys, 0, sizeof R->phys);
         memset(R->route, 0, sizeof R->route);
         memset(R->cnN, 0, sizeof R->cnN);
@@ -180,7 +193,8 @@ static void process_arp(gd_seq *s, float b0, float b1)
             continue;
         }
         R->wasOn = 1;
-        if (!A.hold && R->down == 0) R->nHeld = 0;
+        if (!s->playing && R->seqLatch) { R->nHeld = 0; R->seqLatch = 0; }   /* STOP beendet gehaltene Steps */
+        if (!A.hold && !R->seqLatch && R->down == 0) R->nHeld = 0;
         if (R->nHeld > 0 && !is_muted(s, part)) {
             gd_arp_pool pool;
             const float g = gd_arp_grid_beats(A.grid);
@@ -256,7 +270,7 @@ void gd_seq_tick(gd_seq *s, float b0, float b1)
                 if (gd_is_kbd(p)) {
                     note = s->pat.kbdNote[p - GD_KBD1][step];
                     lenSteps = (float)clampi(s->pat.kbdLen[p - GD_KBD1][step], 1, 16);
-                    kbd_in(s, p, note, vel, 1);
+                    kbd_in(s, p, note, vel, 1, 1);
                 } else emit(s, p, note, vel, 1);
                 add_pending(s, p, note, stepBeat + ((lenSteps - 1.0f) + gate) * 0.25f);
             }

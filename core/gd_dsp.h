@@ -37,6 +37,7 @@ enum {
     GP_TEMPO = 0, GP_GATE, GP_FXCHAIN, GP_TUBEMASTER, GP_GOODON, GP_GOODAMT, GP_GOODSTYLE, GP_GOODAUTO, GP_MASTERVOL,
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
+    GP_MONO,       /* 1: Summe mono (L = R) */
     GP_COUNT
 };
 
@@ -80,6 +81,8 @@ typedef struct {
     uint8_t rolling;
     int rollNote;
     float rollVel, rollCnt, lastNote;
+    float rollVel0;   /* Anschlag der ausloesenden Note (ECHO/FLAM) */
+    int rollIdx;      /* Wiederholungen seit der Note (SCHNELLER/LANGSAMER/ECHO/FLAM) */
     float xl, yl, xr, yr;
 } gd_part;
 
@@ -115,6 +118,7 @@ typedef struct {
     const struct gd_kit_entry *kitE;
     const int16_t *kitPcm;
     int kitN, baking;
+    int rollTrig;   /* intern: note_on kommt aus einer Roll-Wiederholung */
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
     gd_part parts[GD_PARTS];

@@ -24,6 +24,7 @@ typedef struct {
     uint8_t phys[128], route[128], cnN[128];
     uint8_t cn[128][GA_MAXCHORD];
     int held[16], nHeld, down, lastVel, wasOn;
+    int seqLatch;    /* held[] stammt aus gesetzten Noten (ARP AUF = STEPS) */
     uint32_t rng;
     gd_arp_off offs[64];
     int nOffs;
