@@ -501,10 +501,6 @@ void groove_screen_control(void)
     gd_midi_poll();
     gd_flash_poll();
     gd_pack_poll();
-    {   /* Bluetooth (Audio-Empfang und BLE-MIDI) wird nicht genutzt: abschalten, bis die Bibliothek annimmt (-2 = spaeter) */
-        static int bt_off;
-        if (!bt_off && fm1_bluetooth_configure(0) != -2) bt_off = 1;
-    }
 
     if (now - last_led >= 5u) { last_led = now; update_leds(now); }
     /* Mixer (HOME Seite 2): Pegelanzeige laufend neu zeichnen (~15 Bilder/s) */
