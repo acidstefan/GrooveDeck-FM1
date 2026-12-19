@@ -28,6 +28,7 @@
   <select id="min" hidden></select>
   <button id="mlearn" hidden>Lernen</button>
   <button id="mclear" hidden>Zuordnungen löschen</button>
+  <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1 – mit vorgerechneten Drums, die das Gerät nur noch abspielt">Klang aufs FM-1 senden</button>
   <span id="mstat">Hardware-Regler und -Tasten steuern dieses Bedienfeld (Chrome/Edge).</span>
   <span id="mlog" hidden></span>
 </div>
@@ -65,7 +66,7 @@ function controlForCode(code) {
 
 async function boot() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  audio = new AC({ latencyHint: "interactive" });       /* noch im Klick erzeugen, sonst bleibt der Ton stumm */
+  audio = new AC({ latencyHint: "interactive", sampleRate: 44100 });   /* wie das FM-1: Voraussetzung fuer vorgerechnete Drums */       /* noch im Klick erzeugen, sonst bleibt der Ton stumm */
   const { instance } = await WebAssembly.instantiate(WASM, {});
   ex = instance.exports;
   ex.web_init(audio.sampleRate);
@@ -262,6 +263,82 @@ document.getElementById("mconn").onclick = async () => {
     document.getElementById("mconn").hidden = true;
     midiPorts();
   } catch (err) { mstat("MIDI-Zugriff nicht erlaubt (" + err.name + ")."); }
+};
+/* ---------- Klang-Satz senden: Preset + vorgerechnete Drums (SysEx 0x11..0x14, siehe fm1open/overlay/app/gd_presetpack.c) */
+const SX = [0xF0, 0x7D, 0x47, 0x44], SX_CHUNK = 224;
+let sxAccess = null, sxWait = null;
+const sxU35 = v => { const r = []; for (let i = 0; i < 5; i++) { r.push(v & 0x7F); v = Math.floor(v / 128); } return r; };
+const sxD35 = a => { let v = 0; for (let i = 4; i >= 0; i--) v = v * 128 + (a[i] & 0x7F); return v; };
+function sxPack7(b) {
+  const r = [];
+  for (let i = 0; i < b.length; i += 7) {
+    const g = b.subarray(i, i + 7); let m = 0;
+    g.forEach((x, k) => { if (x & 0x80) m |= 1 << k; });
+    r.push(m); g.forEach(x => r.push(x & 0x7F));
+  }
+  return r;
+}
+function sxOnMsg(e) {
+  const d = e.data;
+  if (d.length >= 13 && d[0] === 0xF0 && d[1] === 0x7D && d[2] === 0x47 && d[3] === 0x44 && d[4] === 0x7F && sxWait) {
+    const w = sxWait; sxWait = null; w({ cmd: d[5], st: d[6], val: sxD35(d.slice(7, 12)) });
+  }
+}
+function sxOut() {
+  const outs = [...sxAccess.outputs.values()];
+  return outs.find(p => /fm-?1|m-?vave|groove/i.test(p.name)) || outs[0];
+}
+function sxRequest(bytes, ms) {
+  const out = sxOut();
+  if (!out) return Promise.reject(new Error("kein MIDI-Ausgang – FM-1 per USB anschließen"));
+  return new Promise((ok, fail) => {
+    const t = setTimeout(() => { sxWait = null; fail(new Error("keine Antwort vom FM-1 (GrooveDeck-Firmware drauf?)")); }, ms);
+    sxWait = r => { clearTimeout(t); ok(r); };
+    out.send([...SX, ...bytes, 0xF7]);
+  });
+}
+async function sxRetry(bytes, ms) {
+  let err;
+  for (let i = 0; i < 4; i++) { try { return await sxRequest(bytes, ms); } catch (e) { err = e; } }
+  throw err;
+}
+document.getElementById("msend").onclick = async ev => {
+  const btn = ev.currentTarget;
+  if (!ex) { mstat("Erst oben auf Start klicken und den Klang wählen."); return; }
+  if (!navigator.requestMIDIAccess) { mstat("Dieser Browser kann kein Web-MIDI – bitte Chrome oder Edge."); return; }
+  btn.disabled = true;
+  try {
+    if (!sxAccess) {
+      sxAccess = await navigator.requestMIDIAccess({ sysex: true });
+      const hook = () => [...sxAccess.inputs.values()].forEach(p => { p.removeEventListener("midimessage", sxOnMsg); p.addEventListener("midimessage", sxOnMsg); });
+      sxAccess.addEventListener("statechange", hook); hook();
+    }
+    let r = await sxRetry([0x14], 1500);
+    const space = r.val;
+    if (!space) throw new Error("auf dem FM-1 ist kein Platz frei (Nutzerspeicher zu klein)");
+    const total = ex.web_set_build(space);
+    if (total <= 0) throw new Error("Stand konnte nicht gepackt werden");
+    const kits = ex.web_set_kit_count();
+    const data = new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), total).slice();
+    r = await sxRetry([0x11, ...sxU35(total)], 3000);
+    if (r.st === 3) throw new Error("am FM-1 erst STOP drücken");
+    if (r.st) throw new Error("FM-1 lehnt ab (" + total + " Byte, Platz " + r.val + ")");
+    let off = 0;
+    const t0 = performance.now();
+    while (off < total) {
+      const chunk = data.subarray(off, Math.min(off + SX_CHUNK, total));
+      r = await sxRetry([0x12, ...sxU35(off), ...sxPack7(chunk)], 4000);
+      if (r.st === 0) off += chunk.length;
+      else if (r.st === 2) off = r.val;
+      else throw new Error("Schreibfehler im Flash bei Byte " + off);
+      mstat(`Sende Klang … ${Math.round(100 * off / total)} %`, true);
+    }
+    r = await sxRetry([0x13], 15000);
+    if (r.st) throw new Error("Prüfung auf dem FM-1 fehlgeschlagen – bitte erneut senden");
+    mstat(`Fertig (${((performance.now() - t0) / 1000).toFixed(0)} s): Klang geladen, ${r.val} vorgerechnete Drum-Stimmen` +
+          (kits ? "" : " – dieser Browser rechnet nicht mit 44,1 kHz, Drums bleiben live") + ". Am FM-1 per SEL + SAVE wieder ladbar.");
+  } catch (e) { mstat("Senden fehlgeschlagen: " + e.message); }
+  btn.disabled = false;
 };
 document.getElementById("mlearn").onclick = ev => {
   learnArmed = !learnArmed; learnTarget = null;

@@ -57,6 +57,9 @@ typedef struct {
     float ph1, ph2;
     uint32_t mph[6];   /* Metall-Oszillatoren als Festkomma-Phasen (Vorzeichenbit = Rechteck) */
     float kf;          /* >0: Stimme wird wegen Ueberlast schnell ausgeblendet (Faktor) */
+    const int16_t *smp;   /* Drum-Sample aus dem Kit (statt Synthese), NULL: live */
+    uint32_t spos, slen;
+    float sg;
     float amp, nat, fenv, menv, pmenv, semis, nlp, hpA, lbLp, lbLp2, o2, fmOut, mufLp;
     uint32_t rng;
     int fcnt;
@@ -106,6 +109,11 @@ typedef struct {
 
 typedef struct {
     float sr, bpm, beatPos, relCoef;
+    /* Drum-Kit: von der Webseite vorgerechnete Drum-Stimmen (gd_kit.h); werden abgespielt, solange die Part-Parameter
+       exakt dem gerenderten Stand entsprechen (Schluessel), sonst wird live synthetisiert */
+    const struct gd_kit_entry *kitE;
+    const int16_t *kitPcm;
+    int kitN, baking;
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
     gd_part parts[GD_PARTS];
@@ -124,7 +132,26 @@ typedef struct {
 #define GD_BLK 32
 #endif
 #endif
-typedef struct { float b[4][2][GD_BLK]; int c; } gd_bus; /* Bus 0 trocken, 1-3 FX-Sends */
+typedef struct { float b[4][2][GD_BLK]; int c; } gd_bus;
+
+/* ---------------------------------------------------------------- Drum-Kit (vorgerechnete Drum-Stimmen)
+   Kit im Speicher: gd_kit_head, dann count Eintraege, dann int16-Samples (Skala 2.0 = 32768, mono, vor Pan/Level).
+   Erstellt von gd_kit_build (Webseite), geprueft und benutzt von gd_engine_set_kit (Geraet). */
+#define GD_KIT_MAGIC 0x3154494Bu   /* "KIT1" */
+#define GD_KIT_MAX 24
+#define GD_KIT_SECONDS 2
+typedef struct gd_kit_entry { uint32_t key, off, len; uint8_t part, vel, pad[2]; } gd_kit_entry;
+typedef struct { uint32_t magic, count, bytes, sum; } gd_kit_head;
+uint32_t gd_part_bake_key(const gd_engine *e, int part);
+int gd_part_bakeable(const gd_engine *e, int part);
+/* rendert eine Drum-Stimme (Part 0..11, Anschlag vel127) nach out; tmp: Arbeitskopie der Engine.
+   Rueckgabe: Laenge in Samples, 0 nicht vorrechenbar oder zu lang */
+int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, int16_t *out, int maxLen);
+/* baut ein Kit fuer alle vorrechenbaren Drum-Parts (Anschlag 100 und 127) in buf; Rueckgabe Bytes, <0 Fehler */
+int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap);
+/* prueft ein Kit (Kopf, Pruefsumme) und haengt es an die Engine; NULL/ungueltig: Kit aus. Rueckgabe Eintraege */
+int gd_engine_set_kit(gd_engine *e, const uint8_t *kit, uint32_t bytes);
+uint32_t gd_kit_sum(const uint8_t *p, uint32_t n); /* Bus 0 trocken, 1-3 FX-Sends */
 
 /* Standardwerte wie GrooveDeckProcessor::resetPatch (masterVol bleibt erhalten) */
 void gd_engine_init(gd_engine *e, float sampleRate);

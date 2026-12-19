@@ -2,6 +2,8 @@
    die Firmware; Zeichnen und Bedienung aus host/gd_panel_draw.c. Die Webseite (web/index.template.html)
    ruft die exportierten Funktionen auf: Ton blockweise, Bild als ARGB-Puffer, Eingaben als Ereignisse. */
 #include "gd_panel_draw.h"
+#include "gd_preset.h"
+#include <string.h>
 
 #define EXPORT __attribute__((visibility("default")))
 
@@ -47,3 +49,30 @@ EXPORT int web_find_button(int b) { return find(C_BTN, b); }
 static gd_midi midiIn;
 EXPORT int web_find(int kind, int id) { return find(kind, id); }
 EXPORT void web_midi_byte(int b) { gd_midi_byte(&midiIn, &app, (uint8_t)b); }
+
+/* ---------------------------------------------------------------- Klang-Satz fuers Geraet
+   Preset (wie SAVE) plus vorgerechnete Drum-Stimmen (gd_kit_build). Vorher wird das Preset hier neu geladen,
+   damit die Parameter genau denen entsprechen, die das Geraet nach dem Laden hat (Schluessel des Kits).
+   Format: 5 x u32 (magic "GDS1", total, presetLen, kitOff, kitLen), Preset ab 20, Kit ab kitOff. */
+static gd_engine bakeTmp;
+static uint8_t setBuf[1u << 21];
+EXPORT uint8_t *web_set_ptr(void) { return setBuf; }
+EXPORT int web_set_build(int cap)
+{
+    uint32_t h[5];
+    int plen, koff, klen = 0;
+    if (cap > (int)sizeof setBuf) cap = (int)sizeof setBuf;
+    plen = gd_preset_save(&app.seq, setBuf + 20, 4096);
+    if (plen <= 0 || 20 + plen + 4 > cap) return -1;
+    if (gd_preset_load_data(&app.seq, setBuf + 20, plen) != 0) return -2;
+    gd_engine_update(&app.eng);
+    koff = (20 + plen + 3) & ~3;
+    if (app.eng.sr == 44100.0f) {   /* das Geraet rechnet mit 44,1 kHz */
+        klen = gd_kit_build(&bakeTmp, &app.eng, setBuf + koff, cap - koff);
+        if (klen < 0) klen = 0;
+    }
+    h[0] = 0x31534447u; h[1] = (uint32_t)(koff + klen); h[2] = (uint32_t)plen; h[3] = (uint32_t)koff; h[4] = (uint32_t)klen;
+    memcpy(setBuf, h, sizeof h);
+    return koff + klen;
+}
+EXPORT int web_set_kit_count(void) { const uint32_t *h = (const uint32_t *)setBuf; return h[4] ? (int)((const gd_kit_head *)(setBuf + h[3]))->count : 0; }

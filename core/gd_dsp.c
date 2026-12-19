@@ -3,6 +3,8 @@
 #include "gd_math.h"
 #include <string.h>
 
+static void kit_attach(gd_engine *e, int part, gd_voice *v);
+
 /* ------------------------------------------------------------------ Filter */
 static void svf_set(gd_svf *f, float fc, float res, float sr)
 {
@@ -743,6 +745,7 @@ void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
     v->nat = v->fenv = v->menv = v->pmenv = 1.0f;
     if (v->accent && P->p[PF_ACCSWEEP] > 0.001f) P->sweep = gd_minf(1.5f, P->sweep + 0.6f);
     v->rng = ((uint32_t)note * 2654435761u + P->ageCtr * 97u + 1u) | 1u;
+    if (e->kitN > 0 && !kbd && part < 12) kit_attach(e, part, v);
     v->semis = (kbd && P->glideCoef < 1.0f) ? P->lastNote : (float)note;
     P->lastNote = (float)note;
     sample = part <= 8 ? gd_roundi(P->p[PF_SRC]) == 0 : gd_roundi(P->p[PF_SRC]) == 1;
@@ -839,6 +842,98 @@ static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lf
 }
 
 /* Eine Stimme fuer c Samples; addiert auf pl/pr. Alle blockkonstanten Werte werden vorab bestimmt. */
+/* ---------------------------------------------------------------- Drum-Kit */
+/* Schluessel ueber alle Part-Parameter (auf 1/65536 gerundet, damit Web und Geraet trotz unterschiedlicher
+   Compiler denselben Wert ergeben), Part und Abtastrate */
+uint32_t gd_part_bake_key(const gd_engine *e, int part)
+{
+    const float *q = e->parts[part].p;
+    uint32_t h = 2166136261u;
+    int i;
+    for (i = 0; i <= PF_COUNT; ++i) {
+        const float x = i < PF_COUNT ? q[i] : e->sr;
+        const int32_t v = (int32_t)(x * 65536.0f + (x >= 0.0f ? 0.5f : -0.5f));
+        int b;
+        for (b = 0; b < 4; ++b) { h ^= (uint32_t)(v >> (8 * b)) & 255u; h *= 16777619u; }
+    }
+    h ^= (uint32_t)part; h *= 16777619u;
+    return h;
+}
+
+/* vorrechenbar: eine Drum-Stimme haengt nur von ihren Parametern und dem Anschlag ab (kein freilaufender LFO,
+   kein Akzent-Sweep, keine Pan-Modulation) */
+int gd_part_bakeable(const gd_engine *e, int part)
+{
+    const float *q;
+    int er, modOn, pmOn, mtype, pmtype, dest;
+    if (part < 0 || part >= 12) return 0;
+    q = e->parts[part].p;
+    er = part <= 8;
+    modOn = gd_absf((q[PF_MODDEPTH] - 0.5f) * 2.0f) > 0.001f;
+    pmOn = gd_absf((q[PF_PMDEPTH] - 0.5f) * 2.0f) > 0.001f;
+    mtype = gd_roundi(q[PF_MODTYPE]);
+    pmtype = gd_roundi(q[PF_PMTYPE]);
+    dest = gd_clampi(gd_roundi(q[PF_MODDEST]), 0, 3);
+    if (modOn) {
+        const int noise = q[PF_MODNOISE] > 0.5f, sine = q[PF_MODSINE] > 0.5f;
+        if (dest == 3) return 0;
+        if (noise ? !er : (sine || mtype < 4)) return 0;
+    }
+    if (pmOn && (pmtype <= 3 || pmtype == 6)) return 0;
+    if (q[PF_ACCSWEEP] > 0.001f) return 0;
+    return 1;
+}
+
+static int kit_linear(const float *q)
+{
+    return gd_clampf(q[PF_LOWBOOST], 0.0f, 1.0f) <= 0.001f && gd_minf(q[PF_OVERDRIVE], 1.0f) <= 0.001f;
+}
+
+static void kit_attach(gd_engine *e, int part, gd_voice *v)
+{
+    const gd_part *P = &e->parts[part];
+    const int vel = gd_roundi(v->vel * 127.0f), acc = v->accent;
+    const gd_kit_entry *best = 0;
+    uint32_t key;
+    int i;
+    if (!gd_part_bakeable(e, part)) return;
+    key = gd_part_bake_key(e, part);
+    for (i = 0; i < e->kitN; ++i) {
+        const gd_kit_entry *k = &e->kitE[i];
+        if (k->part != part || k->key != key) continue;
+        if (k->vel == vel) { best = k; break; }
+        if ((k->vel >= 107) == acc && kit_linear(P->p)) best = k;   /* gleiche Akzentstufe, linear skalierbar */
+    }
+    if (!best) return;
+    v->smp = e->kitPcm + best->off;
+    v->slen = best->len;
+    v->spos = 0;
+    v->sg = (2.0f / 32768.0f) * (float)vel / (float)best->vel;
+}
+
+GD_HOT static void play_sample(const gd_part *P, gd_voice *v, float *pl, float *pr, int c)
+{
+    const float *q = P->p;
+    const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f, pan = gd_clampf(q[PF_PAN], 0.0f, 1.0f);
+    const float gl = gain * gd_cos01(pan * 0.25f) * v->sg, gr = gain * gd_sin01(pan * 0.25f) * v->sg;
+    const int16_t *s = v->smp + v->spos;
+    int n = (int)(v->slen - v->spos), i;
+    if (n > c) n = c;
+    if (v->kf > 0.0f) {
+        for (i = 0; i < n; ++i) {
+            const float x = (float)s[i] * v->kf;
+            v->kf *= 0.85f;
+            pl[i] += x * gl; pr[i] += x * gr;
+        }
+        if (v->kf < 0.001f) n = (int)(v->slen - v->spos);
+    } else {
+        for (i = 0; i < n; ++i) { const float x = (float)s[i]; pl[i] += x * gl; pr[i] += x * gr; }
+    }
+    v->spos += (uint32_t)n;
+    v->t += (float)n / 44100.0f;
+    if (v->spos >= v->slen) v->active = 0;
+}
+
 GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
 {
     const float *q = P->p;
@@ -862,7 +957,9 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const int muffler = q[PF_MUFFLER] > 0.5f;
     const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f;
     const float pan0 = q[PF_PAN];
-    const float gL0 = gain * gd_cos01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f), gR0 = gain * gd_sin01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f);
+    /* beim Vorrechnen (Kit) kommt die Stimme ohne Level/Pan nach pl */
+    const float gL0 = e->baking ? 1.0f : gain * gd_cos01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f);
+    const float gR0 = e->baking ? 0.0f : gain * gd_sin01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f);
     const float fcoef = v->accent ? P->accCoef : P->decayCoef;
     const float trk = kbd ? q[PF_FLTTRACK] : 0.0f;
     const float egIntB = (q[PF_EGINT] - 0.5f) * 2.0f * (1.0f - 0.6f * trk) * (v->accent ? 1.0f + 0.5f * q[PF_ACCSWEEP] : 1.0f);
@@ -1071,8 +1168,8 @@ static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
         }
     } else if (e->shed >= 2 && part <= 12) {
         gd_voice *v = &P->v[0];
-        const float lvl = part > 8 ? v->nat : v->amp;
-        if (v->active && v->kf <= 0.0f && v->t > 0.05f && lvl < 0.05f) v->kf = 1.0f;
+        const float lvl = v->smp ? 0.0f : (part > 8 ? v->nat : v->amp);
+        if (v->active && v->kf <= 0.0f && v->t > (v->smp ? 0.3f : 0.05f) && lvl < 0.05f) v->kf = 1.0f;
     }
 }
 
@@ -1102,7 +1199,10 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (e->shed > 0) shed_part(e, P, part, nv);
         lfo_run(e, P, e->beatPos, binc, c, &L);
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
-        for (k = 0; k < nv; ++k) if (P->v[k].active) render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
+        for (k = 0; k < nv; ++k) if (P->v[k].active) {
+            if (P->v[k].smp) play_sample(P, &P->v[k], pl, pr, c);
+            else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
+        }
         for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
         if (P->p[PF_TUBE] > 0.001f) {
             const tube_k tk = tube_coef(P->p[PF_TUBE]);
@@ -1176,4 +1276,104 @@ void gd_engine_render(gd_engine *e, float *l, float *r, int n)
         gd_engine_render_master(e, &bus, l + done, r + done);
         done += c;
     }
+}
+
+/* ---------------------------------------------------------------- Kit vorrechnen (Webseite) und anhaengen (Geraet) */
+uint32_t gd_kit_sum(const uint8_t *p, uint32_t n)
+{
+    uint32_t h = 2166136261u, i;
+    for (i = 0; i < n; ++i) { h ^= p[i]; h *= 16777619u; }
+    return h;
+}
+
+int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, int16_t *out, int maxLen)
+{
+    gd_part *P;
+    gd_voice *v;
+    lfo_blk L;
+    float pl[GD_BLK], pr[GD_BLK];
+    int n = 0, i;
+    if (!gd_part_bakeable(src, part)) return 0;
+    *tmp = *src;
+    gd_engine_all_off(tmp);
+    tmp->kitN = 0; tmp->shed = 0; tmp->baking = 1;
+    P = &tmp->parts[part];
+    P->sweep = 0.0f;
+    gd_engine_note_on(tmp, part, 60, vel127);
+    v = &P->v[0];
+    memset(&L, 0, sizeof L);
+    while (v->active) {
+        const int c = maxLen - n < GD_BLK ? maxLen - n : GD_BLK;
+        if (c <= 0) return 0;   /* klingt laenger als erlaubt: live lassen */
+        for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
+        render_voice_block(tmp, P, part, v, &L, pl, pr, c);
+        for (i = 0; i < c; ++i) {
+            const float x = pl[i] * 16384.0f;
+            if (x > 32767.0f || x < -32768.0f) return 0;   /* ausserhalb der Skala */
+            out[n + i] = (int16_t)(x >= 0.0f ? x + 0.5f : x - 0.5f);
+        }
+        n += c;
+    }
+    return n;
+}
+
+int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap)
+{
+    static const uint8_t vels[2] = { 100, 127 };
+    gd_kit_head *h = (gd_kit_head *)buf;
+    gd_kit_entry *ent = (gd_kit_entry *)(buf + sizeof *h);
+    const int hdr = (int)(sizeof *h + GD_KIT_MAX * sizeof *ent);
+    int16_t *pcm = (int16_t *)(buf + hdr);
+    int used = 0, count = 0, part, k;
+    const int maxLen = (int)src->sr * GD_KIT_SECONDS;
+    if (cap < hdr) return -1;
+    memset(buf, 0, (size_t)hdr);
+    /* Reihenfolge nach Rechenaufwand der Live-Synthese, erst alle normalen Anschlaege, dann die Akzente:
+       reicht der Platz nicht, bleiben die billigsten Stimmen live */
+    static const uint8_t order[12] = { 5, 6, 7, 8, 4, 1, 0, 3, 2, 9, 10, 11 };
+    int o;
+    for (o = 0; o < 24; ++o) {
+        const int room = (cap - hdr) / 2 - used;
+        int len;
+        part = order[o % 12]; k = o / 12;
+        if (count >= GD_KIT_MAX || room <= 0) break;
+        len = gd_engine_bake(tmp, src, part, vels[k], pcm + used, room < maxLen ? room : maxLen);
+        if (len <= 0) continue;
+        ent[count].key = gd_part_bake_key(src, part);
+        ent[count].off = (uint32_t)used;
+        ent[count].len = (uint32_t)len;
+        ent[count].part = (uint8_t)part;
+        ent[count].vel = vels[k];
+        used += (len + 1) & ~1;
+        ++count;
+    }
+    h->magic = GD_KIT_MAGIC;
+    h->count = (uint32_t)count;
+    h->bytes = (uint32_t)(hdr + used * 2);
+    h->sum = 0;
+    h->sum = gd_kit_sum(buf + sizeof *h, h->bytes - (uint32_t)sizeof *h);
+    return (int)h->bytes;
+}
+
+int gd_engine_set_kit(gd_engine *e, const uint8_t *kit, uint32_t bytes)
+{
+    const gd_kit_head *h = (const gd_kit_head *)kit;
+    const uint32_t hdr = (uint32_t)(sizeof *h + GD_KIT_MAX * sizeof(gd_kit_entry));
+    const gd_kit_entry *ent;
+    uint32_t i;
+    int p, k;
+    e->kitN = 0;
+    for (p = 0; p < GD_PARTS; ++p)   /* Stimmen, die noch aus dem alten Kit spielen, enden */
+        for (k = 0; k < GD_MAX_VOICES; ++k)
+            if (e->parts[p].v[k].smp) { e->parts[p].v[k].smp = 0; e->parts[p].v[k].active = 0; }
+    if (!kit || bytes < hdr || h->magic != GD_KIT_MAGIC || h->count > GD_KIT_MAX || h->bytes > bytes || h->bytes < hdr)
+        return 0;
+    if (gd_kit_sum(kit + sizeof *h, h->bytes - (uint32_t)sizeof *h) != h->sum) return 0;
+    ent = (const gd_kit_entry *)(kit + sizeof *h);
+    for (i = 0; i < h->count; ++i)
+        if (ent[i].part >= 12 || hdr + 2u * (ent[i].off + ent[i].len) > h->bytes) return 0;
+    e->kitE = ent;
+    e->kitPcm = (const int16_t *)(kit + hdr);
+    e->kitN = (int)h->count;
+    return e->kitN;
 }
