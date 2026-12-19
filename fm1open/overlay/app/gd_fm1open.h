@@ -18,6 +18,10 @@ extern volatile uint32_t gd_underruns;
 void gd_core1_render(void);
 /* Kern 0 (Audio-Interrupt, owner 0): Master/FX der Zwei-Kern-Pipeline (GD_SPLIT) */
 void gd_core0_render(void);
+/* Pausenschalter des DSP-Workers der Bibliothek (gesetzt waehrend Flash-Zugriffen), 0 = unbekannt */
+extern volatile uint32_t *volatile gd_dsp_pause;
+/* Kern 0 im Audio-Interrupt: Master/FX eines Blocks (GD_SPLIT); nur aufrufen, wenn *gd_dsp_pause == 0 */
+void gd_irq_master(void);
 extern volatile uint32_t gd_core1_blocks;
 /* Kern 0: Klangerzeugung anhalten (1) / weiterlaufen lassen (0), um gd_state zu aendern */
 void gd_render_hold(int on);

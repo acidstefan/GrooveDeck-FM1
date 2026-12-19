@@ -55,6 +55,9 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
 #endif
     half = fm1_audio_free_half();
     (void)fm1_engine_render(engine_out, FM1_BLOCK_FRAMES);   /* Kern 1 anstossen */
+    /* GrooveDeck-Master (Flash-Code) nur, wenn die Bibliothek gerade keinen Flash-Zugriff faehrt: dann haelt sie
+       ihren DSP an (gd_dsp_pause, beim Start aus ihrem Code ermittelt, screen.c). Unbekannt: Master im Control-Task. */
+    if (gd_dsp_pause && *gd_dsp_pause == 0u) gd_irq_master();
     /* GrooveDeck-Block aus dem Ring (auf Kern 1 gerechnet); APP mischt USB/Bluetooth dazu. */
     if (gd_render_block(rendered) != 0) {
         ++statistics.overruns;

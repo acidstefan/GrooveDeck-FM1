@@ -188,37 +188,76 @@ void gd_core1_render(void)
 static volatile uint32_t gd_posts;
 void gd_core0_render(void) { ++gd_posts; }
 
-/* Kern 0, Control-Task: aus fertigen Stimmen Ausgabebloecke rechnen (hoechstens 8 ms je Aufruf) */
+/* Ein Ausgabeblock aus fertigen Stimmen: Master, Effekte, Soundgoodizer (Kern 0) */
+static void master_block(void)
+{
+    const uint32_t t0 = gd_audio_now();
+    int32_t *dst = ring[ring_w % GD_RING];
+    unsigned k, i;
+    uint32_t used;
+    for (k = 0; k < GD_VPB; ++k) {
+        float *l = m_l + k * GD_BLK, *r = m_r + k * GD_BLK;
+        for (i = 0; i < GD_BLK; ++i) l[i] = r[i] = 0.0f;
+        gd_engine_render_master(&gd_state.eng, &vq[vq_r % GD_VQ], l, r);
+        __asm__ volatile("csync" ::: "memory");
+        vq_r = vq_r + 1u;
+    }
+    for (i = 0; i < FM1_BLOCK_FRAMES; ++i) {
+        dst[2 * i] = (int32_t)(gd_clampf(soft_clip(m_l[i]), -1.0f, 1.0f) * 8388607.0f);
+        dst[2 * i + 1] = (int32_t)(gd_clampf(soft_clip(m_r[i]), -1.0f, 1.0f) * 8388607.0f);
+    }
+    __asm__ volatile("csync" ::: "memory");
+    ring_w = ring_w + 1u;
+    used = gd_audio_since(t0);
+    gd_c0_sum += used; ++gd_c0_n;
+    if (used > gd_c0_max) gd_c0_max = used;
+}
+
+/* Wie Felucca/SLOOP: der Master laeuft im Audio-Interrupt, jeden Block zur festen Zeit - kein Task-Raster, kein
+   Zeichnen dazwischen. Normal ein Block (der Ring haelt einen in Reserve), zwei nur wenn er leer ist. */
+#define GD_IRQ_FILL 2u
+volatile uint32_t *volatile gd_dsp_pause;
+void gd_irq_master(void)
+{
+    unsigned b = 0;
+    if (!gd_ready || gd_hold) return;
+    while (ring_w - ring_r < GD_IRQ_FILL && b < (ring_w == ring_r ? 2u : 1u)) {
+        if (vq_w - vq_r < GD_VPB) { ++gd_vstall; break; }   /* Diagnose V: Stimmen fehlen */
+        master_block();
+        ++b;
+    }
+}
+
+/* Adresse des Pausenschalters aus dem Code der Bibliothek (festgenagelte SDK-Version): fm1_engine_render ruft eine
+   Funktion, die als Erstes  csync; r11 = <basis>; r1 = [r11+336]  ausfuehrt (= control_hold). Nur wenn das Muster
+   genau passt; sonst bleibt der Master im Control-Task. */
+static volatile uint32_t *find_dsp_pause(void)
+{
+    const uint8_t *p = (const uint8_t *)(uintptr_t)&fm1_engine_render, *q;
+    uint32_t rel, base, addr;
+    if (p[14] != 0x80 || p[15] != 0xff) return 0;
+    rel = p[16] | (uint32_t)p[17] << 8 | (uint32_t)p[18] << 16 | (uint32_t)p[19] << 24;
+    q = p + 14 + 6 + (int32_t)rel;
+    if (q[0] != 0x7b || q[1] != 0x04 || q[2] != 0x20 || q[3] != 0x00 || q[4] != 0xcb || q[5] != 0xff ||
+        q[10] != 0xd1 || q[11] != 0xec || q[12] != 0xb0 || q[13] != 0x15) return 0;
+    base = q[6] | (uint32_t)q[7] << 8 | (uint32_t)q[8] << 16 | (uint32_t)q[9] << 24;
+    addr = base + 336u;
+    if (addr < 0x01c00000u || addr >= 0x01c80000u || (addr & 3u)) return 0;
+    return (volatile uint32_t *)(uintptr_t)addr;
+}
+
+/* Kern 0, Control-Task: nur wenn der Pausenschalter unbekannt ist (hoechstens 8 ms je Aufruf) */
 static void master_pump(void)
 {
     const uint32_t ms0 = fm1_millis();
-    if (!gd_ready || gd_hold) return;
+    if (!gd_ready || gd_hold || gd_dsp_pause) return;
     if (ring_w - ring_r < GD_OUT_FILL && vq_w - vq_r < GD_VPB) ++gd_vstall;   /* Diagnose V: Stimmen fehlen */
-    while (ring_w - ring_r < GD_OUT_FILL && vq_w - vq_r >= GD_VPB && fm1_millis() - ms0 < 8u) {
-        const uint32_t t0 = gd_audio_now();
-        int32_t *dst = ring[ring_w % GD_RING];
-        unsigned k, i;
-        uint32_t used;
-        for (k = 0; k < GD_VPB; ++k) {
-            float *l = m_l + k * GD_BLK, *r = m_r + k * GD_BLK;
-            for (i = 0; i < GD_BLK; ++i) l[i] = r[i] = 0.0f;
-            gd_engine_render_master(&gd_state.eng, &vq[vq_r % GD_VQ], l, r);
-            __asm__ volatile("csync" ::: "memory");
-            vq_r = vq_r + 1u;
-        }
-        for (i = 0; i < FM1_BLOCK_FRAMES; ++i) {
-            dst[2 * i] = (int32_t)(gd_clampf(soft_clip(m_l[i]), -1.0f, 1.0f) * 8388607.0f);
-            dst[2 * i + 1] = (int32_t)(gd_clampf(soft_clip(m_r[i]), -1.0f, 1.0f) * 8388607.0f);
-        }
-        __asm__ volatile("csync" ::: "memory");
-        ring_w = ring_w + 1u;
-        used = gd_audio_since(t0);
-        gd_c0_sum += used; ++gd_c0_n;
-        if (used > gd_c0_max) gd_c0_max = used;
-    }
+    while (ring_w - ring_r < GD_OUT_FILL && vq_w - vq_r >= GD_VPB && fm1_millis() - ms0 < 8u) master_block();
 }
 #else
 void gd_core0_render(void) {}
+volatile uint32_t *volatile gd_dsp_pause;
+void gd_irq_master(void) {}
 static void master_pump(void) {}
 /* Kern 1, einmal je Audioblock. Normal ein Block; nach dem Start oder einer Pause bis zu zwei (Ring auffuellen). */
 void gd_core1_render(void)
@@ -337,6 +376,9 @@ void groove_screen_init(void)
     last_ms = last_draw = last_bat = last_led = fm1_millis();
     strips_valid = 0;
     ring_w = ring_r = 0;
+#if GD_SPLIT
+    gd_dsp_pause = find_dsp_pause();
+#endif
     __asm__ volatile("csync" ::: "memory");
     gd_ready = 1;
 }
@@ -421,9 +463,10 @@ void groove_screen_control(void)
                 /* V Kern 0 wartet auf Stimmen (Kern 1 zu langsam), Z Kern 1 ohne Arbeit (Kern 0 zu langsam),
                    J laengster Durchlauf von Kern 1 in ms */
                 (void)lmax;
-                gd_snprintf(m, sizeof m, "U%d C%d V%d Z%d L%d M%d J%d",
+                gd_snprintf(m, sizeof m, "U%d C%d V%d Z%d L%d M%d J%d %s",
                             (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)vs, (int)zi, lavg,
-                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u), (int)jm);
+                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u), (int)jm,
+                            gd_dsp_pause ? "IRQ" : "TASK");
 #else
                 gd_snprintf(m, sizeof m, "U%d C%d I%d O%d S%d L%d/%d", (int)(gd_underruns - d_u),
                             (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b), (int)(st.overruns - d_o),
