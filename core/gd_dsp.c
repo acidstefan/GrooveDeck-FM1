@@ -841,6 +841,21 @@ static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lf
     }
 }
 
+/* braucht eine Stimme des Parts die LFO-Bloecke? (sonst entfaellt lfo_run: spart ~4 % auf Kern 1) */
+static int lfo_needed(const gd_part *P, int part)
+{
+    const float *q = P->p;
+    if (gd_absf((q[PF_MODDEPTH] - 0.5f) * 2.0f) > 0.001f) {
+        const int noise = q[PF_MODNOISE] > 0.5f;
+        if (q[PF_MODSINE] > 0.5f || (noise ? part > 8 : gd_roundi(q[PF_MODTYPE]) <= 3)) return 1;
+    }
+    if (gd_absf((q[PF_PMDEPTH] - 0.5f) * 2.0f) > 0.001f) {
+        const int t = gd_roundi(q[PF_PMTYPE]);
+        if (t <= 3 || t == 6) return 1;
+    }
+    return 0;
+}
+
 /* Eine Stimme fuer c Samples; addiert auf pl/pr. Alle blockkonstanten Werte werden vorab bestimmt. */
 /* ---------------------------------------------------------------- Drum-Kit */
 /* Schluessel ueber alle Part-Parameter (auf 1/65536 gerundet, damit Web und Geraet trotz unterschiedlicher
@@ -1018,7 +1033,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
             int wrap;
             if (P->glideCoef < 1.0f) v->semis += (semisTgt - v->semis) * P->glideCoef;
             else v->semis = semisTgt;
-            if (v->semis + modPitch != lastPitch) {   /* exp2 nur bei Tonhoehenaenderung */
+            if ((i & 3) == 0 && v->semis + modPitch != lastPitch) {   /* exp2 nur bei Tonhoehenaenderung, hoechstens alle 4 Samples */
                 lastPitch = v->semis + modPitch;
                 f = 440.0f * gd_exp2((lastPitch - 69.0f) * (1.0f / 12.0f));
                 f2 = f * P->osc2Ratio;
@@ -1197,7 +1212,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (P->rolling && P->p[PF_ROLL] > 0.5f && (P->rollCnt -= (float)c) <= 0.0f)
             gd_engine_note_on(e, part, P->rollNote, gd_roundi(P->rollVel * 127.0f));
         if (e->shed > 0) shed_part(e, P, part, nv);
-        lfo_run(e, P, e->beatPos, binc, c, &L);
+        if (lfo_needed(P, part)) lfo_run(e, P, e->beatPos, binc, c, &L);
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
         for (k = 0; k < nv; ++k) if (P->v[k].active) {
             if (P->v[k].smp) play_sample(P, &P->v[k], pl, pr, c);
