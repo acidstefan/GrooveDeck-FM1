@@ -172,7 +172,8 @@ void gd_core1_render(void)
             ++n;
         }
         if (n) {   /* Diagnose: Takte je Audioblock */
-            const uint32_t used = gd_audio_since(t0) * GD_VPB / n;
+            const uint32_t all = gd_audio_since(t0), used = all * GD_VPB / n;
+            if (all > gd_job_max) gd_job_max = all;
             gd_c1_sum += used; ++gd_c1_n;
             if (used > gd_c1_max) gd_c1_max = used;
         }
@@ -182,7 +183,9 @@ void gd_core1_render(void)
     gd_in_render = 0;
 }
 
-void gd_core0_render(void) {}
+/* owner 0 kommt direkt nach jedem neuen Auftrag an Kern 1: zaehlt die Auftraege (Diagnose P) */
+static volatile uint32_t gd_posts, gd_job_max;
+void gd_core0_render(void) { ++gd_posts; }
 
 /* Kern 0, Control-Task: aus fertigen Stimmen Ausgabebloecke rechnen (hoechstens 8 ms je Aufruf) */
 static void master_pump(void)
@@ -391,25 +394,27 @@ void groove_screen_control(void)
             fm1_audio_stats_read(&st);
             gd_c1_sum = gd_c1_n = gd_c1_max = 0;
 #if GD_SPLIT
-            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, x0 = gd_c0_max;
-            gd_c0_sum = gd_c0_n = gd_c0_max = 0;
+            static uint32_t d_p;
+            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, x0 = gd_c0_max, jm = gd_job_max, posts = gd_posts - d_p;
+            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; d_p = gd_posts;
 #endif
-            gd_snprintf(m, sizeof m,
+            {
+                const int lavg = (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u);
+                const int lmax = (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u);
 #if GD_SPLIT
-                        "U%d C%d I%d O%d S%d L%d/%d M%d/%d",
+                /* P Auftraege an Kern 1 je Sekunde, J laengster Durchlauf von Kern 1 in % eines Blocks */
+                gd_snprintf(m, sizeof m, "U%d C%d P%d I%d L%d/%d J%d M%d/%d",
+                            (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)posts,
+                            (int)(st.blocks - d_b), lavg, lmax,
+                            (int)(bt ? (uint32_t)((uint64_t)jm * 100u / bt) : 0u),
+                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u),
+                            (int)(bt ? (uint32_t)((uint64_t)x0 * 100u / bt) : 0u));
 #else
-                        "U%d C%d I%d O%d S%d L%d/%d",
+                gd_snprintf(m, sizeof m, "U%d C%d I%d O%d S%d L%d/%d", (int)(gd_underruns - d_u),
+                            (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b), (int)(st.overruns - d_o),
+                            (int)(st.short_intervals - d_s), lavg, lmax);
 #endif
-                        (int)(gd_underruns - d_u),
-                        (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b),
-                        (int)(st.overruns - d_o), (int)(st.short_intervals - d_s),
-                        (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u),
-                        (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u)
-#if GD_SPLIT
-                        , (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u),
-                        (int)(bt ? (uint32_t)((uint64_t)x0 * 100u / bt) : 0u)
-#endif
-                        );
+            }
             gd_app_message(&gd_state, m);
             d_ms = now; d_u = gd_underruns; d_c = gd_core1_blocks; d_b = st.blocks; d_o = st.overruns; d_s = st.short_intervals;
         }
