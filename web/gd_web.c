@@ -68,7 +68,18 @@ EXPORT int web_set_build(int cap)
     gd_engine_update(&app.eng);
     koff = (20 + plen + 3) & ~3;
     if (app.eng.sr == 44100.0f) {   /* das Geraet rechnet mit 44,1 kHz */
-        klen = gd_kit_build(&bakeTmp, &app.eng, setBuf + koff, cap - koff);
+        /* nur Parts und Anschlaege, die das Pattern spielt (Akzent-Spur), damit der Satz in den Nutzerspeicher passt */
+        const gd_pattern *pt = &app.seq.pat;
+        const int len = pt->patLen < 1 ? 1 : (pt->patLen > GD_MAX_STEPS ? GD_MAX_STEPS : pt->patLen);
+        const uint64_t lm = len >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << len) - 1u), acc = pt->stepMask[GD_ACCENT] & lm;
+        uint32_t used = 0;
+        int p;
+        for (p = 0; p < 12; ++p) {
+            const uint64_t st = pt->stepMask[p] & lm;
+            if (st & ~acc) used |= 1u << (2 * p);
+            if (st & acc) used |= 2u << (2 * p);
+        }
+        klen = gd_kit_build(&bakeTmp, &app.eng, setBuf + koff, cap - koff, used);
         if (klen < 0) klen = 0;
     }
     h[0] = 0x31534447u; h[1] = (uint32_t)(koff + klen); h[2] = (uint32_t)plen; h[3] = (uint32_t)koff; h[4] = (uint32_t)klen;

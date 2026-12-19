@@ -147,8 +147,9 @@ int gd_part_bakeable(const gd_engine *e, int part);
 /* rendert eine Drum-Stimme (Part 0..11, Anschlag vel127) nach out; tmp: Arbeitskopie der Engine.
    Rueckgabe: Laenge in Samples, 0 nicht vorrechenbar oder zu lang */
 int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, int16_t *out, int maxLen);
-/* baut ein Kit fuer alle vorrechenbaren Drum-Parts (Anschlag 100 und 127) in buf; Rueckgabe Bytes, <0 Fehler */
-int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap);
+/* baut ein Kit fuer die vorrechenbaren Drum-Parts in buf; used: Bit 2*part (Anschlag 100) / 2*part+1 (Akzent 127).
+   Reicht cap nicht, bleiben die billigsten Stimmen live. Rueckgabe Bytes, <0 Fehler */
+int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap, uint32_t used);
 /* prueft ein Kit (Kopf, Pruefsumme) und haengt es an die Engine; NULL/ungueltig: Kit aus. Rueckgabe Eintraege */
 int gd_engine_set_kit(gd_engine *e, const uint8_t *kit, uint32_t bytes);
 uint32_t gd_kit_sum(const uint8_t *p, uint32_t n); /* Bus 0 trocken, 1-3 FX-Sends */

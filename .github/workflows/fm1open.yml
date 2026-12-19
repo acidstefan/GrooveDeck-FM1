@@ -1,6 +1,6 @@
 # Baut die FM1-Open-Fassung von GrooveDeck auf einem Windows-Rechner von GitHub (kein lokaler Windows-Bau noetig),
 # dazu eine Installationsseite (M-VAVEs Web-Updater mit eingebetteter GrooveDeck-Firmware) und das Browser-
-# Bedienfeld, und stellt alles auf GitHub Pages: /  (Bedienfeld), /installer.html, /presets.html (Preset-Paket).
+# Bedienfeld, und stellt alles auf GitHub Pages: /  (Bedienfeld), /installer.html, /presets.html (Hinweis: Presets jetzt ueber das Bedienfeld).
 # Ergebnis ausserdem als Download ("Artifacts") am Lauf.
 name: FM1 Open Firmware
 
@@ -235,7 +235,7 @@ jobs:
           name: groovedeck-fm1open
           path: art
       - name: Installationsseite dazu
-        run: cp "$(find art -name installer.html | head -1)" site/installer.html && cp "$(find art -name installer-test.html | head -1)" site/installer-test.html && cp fm1open/uploader/index.html site/presets.html && ls -l site
+        run: cp "$(find art -name installer.html | head -1)" site/installer.html && cp "$(find art -name installer-test.html | head -1)" site/installer-test.html && printf '%s' '<!DOCTYPE html><meta charset="utf-8"><title>GrooveDeck Presets</title><meta http-equiv="refresh" content="4; url=./"><p style="font:16px sans-serif">Das Preset-Paket gibt es nicht mehr: Presets im <a href="./">Bedienfeld</a> w&auml;hlen und mit &bdquo;Klang aufs FM-1 senden&ldquo; aufspielen (mit vorgerechneten Drums).</p>' > site/presets.html && ls -l site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -1301,6 +1301,7 @@ uint32_t gd_kit_sum(const uint8_t *p, uint32_t n)
     return h;
 }
 
+#if !defined(GD_FM1OPEN) || !GD_FM1OPEN   /* Vorrechnen nur auf der Webseite/am PC: spart Flash im Geraet */
 int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, int16_t *out, int maxLen)
 {
     gd_part *P;
@@ -1332,7 +1333,7 @@ int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, i
     return n;
 }
 
-int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap)
+int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap, uint32_t want)
 {
     static const uint8_t vels[2] = { 100, 127 };
     gd_kit_head *h = (gd_kit_head *)buf;
@@ -1352,6 +1353,7 @@ int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap)
         int len;
         part = order[o % 12]; k = o / 12;
         if (count >= GD_KIT_MAX || room <= 0) break;
+        if (!((want >> (2 * part + k)) & 1u)) continue;
         len = gd_engine_bake(tmp, src, part, vels[k], pcm + used, room < maxLen ? room : maxLen);
         if (len <= 0) continue;
         ent[count].key = gd_part_bake_key(src, part);
@@ -1369,6 +1371,7 @@ int gd_kit_build(gd_engine *tmp, const gd_engine *src, uint8_t *buf, int cap)
     h->sum = gd_kit_sum(buf + sizeof *h, h->bytes - (uint32_t)sizeof *h);
     return (int)h->bytes;
 }
+#endif
 
 int gd_engine_set_kit(gd_engine *e, const uint8_t *kit, uint32_t bytes)
 {
