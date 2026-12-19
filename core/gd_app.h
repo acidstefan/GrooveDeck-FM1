@@ -68,7 +68,7 @@ typedef struct {
     gd_evt q[GD_EVQ];
     volatile unsigned qw, qr;
     /* Benutzerspeicher: zuletzt gesicherter Stand (die Plattform schreibt ihn in den Flash) */
-    uint8_t user[4096];
+    uint8_t user[4096] __attribute__((aligned(4)));   /* FM-1: wird direkt in den Flash geschrieben */
     int userLen, userValid;
     int (*save_hook)(const uint8_t *data, int len); /* optional: Plattform speichert dauerhaft, 0 = ok */
     /* Zeit im Audio-Task (ms), Halte-Funktionen, Aenderungsmerker */

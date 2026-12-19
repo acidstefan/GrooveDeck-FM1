@@ -173,7 +173,7 @@ void gd_core1_render(void)
         while (vq_w - vq_r < GD_VQ) {
             const uint32_t c0 = gd_audio_now();
             /* will die Bibliothek den Flash beschreiben, sofort raus: sie wartet, bis dieser Durchlauf endet */
-            if (gd_dsp_pause && *gd_dsp_pause) break;
+            if ((gd_dsp_pause && *gd_dsp_pause) || gd_hold) break;
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
