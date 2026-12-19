@@ -140,7 +140,7 @@ void gd_core1_render(void)
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold)
         while (ring_w - ring_r < GD_FILL && n++ < 2u) {
-            const uint32_t t0 = gd_audio_now(), used;
+            const uint32_t t0 = gd_audio_now(); uint32_t used;
             render_one_block();
             used = gd_audio_since(t0);
             gd_c1_sum += used; ++gd_c1_n;
