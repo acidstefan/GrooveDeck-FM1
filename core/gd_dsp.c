@@ -754,7 +754,7 @@ static float roll_interval_n(const gd_engine *e, int type, int n)
 }
 static int roll_type(const gd_part *P) { return gd_clampi(gd_roundi(P->p[PF_ROLL]), 0, 9); }
 
-void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
+GD_COLD void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
 {
     gd_part *P;
     gd_voice *v;
@@ -804,7 +804,7 @@ void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
     e->activity |= 1u << part;
 }
 
-void gd_engine_note_off(gd_engine *e, int part, int note)
+GD_COLD void gd_engine_note_off(gd_engine *e, int part, int note)
 {
     gd_part *P;
     int k, kbd, any = 0;
@@ -943,7 +943,7 @@ static int kit_linear(const float *q)
     return gd_clampf(q[PF_LOWBOOST], 0.0f, 1.0f) <= 0.001f && gd_minf(q[PF_OVERDRIVE], 1.0f) <= 0.001f;
 }
 
-static void kit_attach(gd_engine *e, int part, gd_voice *v)
+GD_COLD static void kit_attach(gd_engine *e, int part, gd_voice *v)
 {
     const gd_part *P = &e->parts[part];
     const int vel = gd_roundi(v->vel * 127.0f), acc = v->accent;
@@ -1184,8 +1184,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 v->lad.open = lp + u;
                 s = ftype == 1 ? s - lp : lp;
             } else if (extra >= 2) {
-                s = svf_stage(&x2, &v->lad.s[0], &v->lad.s[1], s, ftype);
-                if (extra == 3) s = svf_stage(&x2, &v->lad.s[2], &v->lad.s[3], s, ftype);
+                int st;
+                for (st = 0; st < extra - 1; ++st) s = svf_stage(&x2, &v->lad.s[2 * st], &v->lad.s[2 * st + 1], s, ftype);
             }
         }
         v->fmOut = s;

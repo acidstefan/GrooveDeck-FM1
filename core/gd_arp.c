@@ -1,5 +1,6 @@
 /* GrooveDeck FM-1 - Arpeggiator und Chord Variator, Portierung von GrooveDeck Source/Arp.h nach C99. */
 #include "gd_arp.h"
+#include "gd_config.h"
 
 enum { M_TABLE = 0, M_UP, M_DOWN, M_UPDOWN, M_DOWNUP, M_RANDOM, M_PLAYED, M_CHORD };
 enum { T_TOP = 253, T_ALL = 254 };
@@ -80,7 +81,7 @@ static int parse_token(const char *t, int len)
     return (acc ? 0x400 : 0) | (oct << 8) | (tone & 0xFF);
 }
 
-int gd_arp_style_code(int style, int step)
+GD_COLD int gd_arp_style_code(int style, int step)
 {
     const char *p = k_styles[clampi(style, 0, GA_FACTORY - 1)].dsl;
     int n = 0;
@@ -131,7 +132,7 @@ static int voice_interval(const gd_arp_params *P, int i)
     return iv;
 }
 
-int gd_arp_chord_notes(const gd_arp_params *P, int key, int *out, int inSlotOrder)
+GD_COLD int gd_arp_chord_notes(const gd_arp_params *P, int key, int *out, int inSlotOrder)
 {
     const int len = clampi(P->slotLen, 1, GA_SLOTS);
     int n = 0, i, k;
@@ -146,7 +147,7 @@ int gd_arp_chord_notes(const gd_arp_params *P, int key, int *out, int inSlotOrde
     return n;
 }
 
-void gd_arp_build_pool(const gd_arp_params *P, const int *held, int nHeld, gd_arp_pool *pool, int sorted)
+GD_COLD void gd_arp_build_pool(const gd_arp_params *P, const int *held, int nHeld, gd_arp_pool *pool, int sorted)
 {
     int base[GA_MAXPOOL], nb = 0, h, i, k, o, octs;
     for (h = 0; h < nHeld; ++h) {
@@ -171,7 +172,7 @@ void gd_arp_build_pool(const gd_arp_params *P, const int *held, int nHeld, gd_ar
 
 static int pos_mod(long a, int m) { const int r = (int)(a % m); return r < 0 ? r + m : r; }
 
-gd_arp_out gd_arp_pick(long k, const gd_arp_pool *pool, const gd_arp_params *P, uint32_t *rng)
+GD_COLD gd_arp_out gd_arp_pick(long k, const gd_arp_pool *pool, const gd_arp_params *P, uint32_t *rng)
 {
     gd_arp_out o;
     const int N = pool->n;

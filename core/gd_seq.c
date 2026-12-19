@@ -33,7 +33,7 @@ void gd_seq_init(gd_seq *s, gd_engine *e)
     }
 }
 
-void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
+GD_COLD void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
 {
     const float *q = s->eng->parts[part].p;
     const int kp = part - GD_KBD1;
