@@ -11,11 +11,13 @@ typedef struct {
     const char *label;
     uint8_t scope, kind;
     int16_t field;
-    float lo, hi;
+    int16_t lo, hi;           /* PK_CONT/PK_PCT: Tausendstel, sonst ganzzahlig */
     const char *const *names; /* PK_CHOICE: Namen je Wert (Index = Wert) */
     uint8_t unit;             /* Anzeige mit Einheit (U_*), intern bleibt der Wert 0..1 */
 } gd_pdesc;
 
+static inline float gd_pdesc_lo(const gd_pdesc *d) { return (d->kind == PK_CONT || d->kind == PK_PCT) ? (float)d->lo * 0.001f : (float)d->lo; }
+static inline float gd_pdesc_hi(const gd_pdesc *d) { return (d->kind == PK_CONT || d->kind == PK_PCT) ? (float)d->hi * 0.001f : (float)d->hi; }
 const gd_pdesc *gd_page_param(int page, int sub, int part, int knob);
 const char *gd_page_name(int page);
 int gd_page_count(int page, int part);                 /* Unterseiten (erneutes Druecken der Taste) */
