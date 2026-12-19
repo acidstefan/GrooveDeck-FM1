@@ -22,6 +22,8 @@
 #include "gd/gd_fmt.h"
 #include <string.h>
 
+#if !(defined(GD_EMU) && GD_EMU)
+
 #define GD_SET_BASE 8192u
 #define GD_SET_MAGIC 0x31534447u   /* "GDS1" */
 
@@ -163,3 +165,9 @@ void gd_pack_poll(void)
     barrier();
     in.length = 0;
 }
+#else
+/* Emulator: kein Nutzerspeicher - Empfang entfaellt (spart Platz fuer die Emulator-Umwege) */
+void gd_pack_init(void) { }
+void gd_pack_sysex(const uint8_t *m, size_t n) { (void)m; (void)n; }
+void gd_pack_poll(void) { }
+#endif

@@ -528,7 +528,7 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
     }
 }
 
-static void apply_events(gd_app *a)
+GD_COLD static void apply_events(gd_app *a)
 {
     while (a->qr != a->qw) {
         const gd_evt e = a->q[a->qr];
