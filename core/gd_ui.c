@@ -235,6 +235,11 @@ GD_COLD static void draw_tracks(const gd_app *a, gd_canvas *c)
             uint16_t col = st >= pl ? C_BG : (on ? (muted ? C_LINE : pc) : ((i & 3) == 0 ? C_BEAT : C_STEP_OFF));
             if (cur && st < pl) { fill(c, x - 1, y - 1, 14, h + 1, C_CURSOR); }
             fill(c, x, y, 12, h - 1, col);
+            if (!on && gd_is_kbd(p) && st < pl) {   /* Fortsetzung einer laengeren Note: schmaler Balken */
+                int b;
+                for (b = st - 1; b >= 0 && b > st - 16; --b)
+                    if ((pt->stepMask[p] >> b) & 1u) { if (b + pt->kbdLen[p - GD_KBD1][b] > st) fill(c, x - 2, y + 6, 14, h - 13, muted ? C_LINE : pc); break; }
+            }
             if (on && gd_is_kbd(p)) {   /* Notenname, Oktave als kleine Ziffer darunter nicht: Zeile zu niedrig */
                 char nn[6];
                 note_name(pt->kbdNote[p - GD_KBD1][st], nn, sizeof nn);

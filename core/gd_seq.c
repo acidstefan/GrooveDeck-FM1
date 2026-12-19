@@ -19,7 +19,7 @@ void gd_pattern_clear(gd_pattern *p)
 
 void gd_seq_init(gd_seq *s, gd_engine *e)
 {
-    int k, u, i;
+    int k;
     memset(s, 0, sizeof *s);
     s->eng = e;
     s->seqOn = 1;
@@ -28,9 +28,17 @@ void gd_seq_init(gd_seq *s, gd_engine *e)
     for (k = 0; k < 2; ++k) {
         s->arp[k].rng = 0x1234567u + (uint32_t)k;
         s->arp[k].lastVel = 100;
-        for (u = 0; u < GA_USER_STYLES; ++u)
-            for (i = 0; i < GA_STEPS; ++i) s->arp[k].user[u][i] = (int16_t)gd_arp_style_code(12, i); /* Voreinstellung "Rise" */
     }
+    gd_seq_arp_user_reset(s);
+}
+
+/* eigene Arp-Muster (User 1-8 je BS/LD) auf die Voreinstellung "Rise" */
+void gd_seq_arp_user_reset(gd_seq *s)
+{
+    int k, u, i;
+    for (k = 0; k < 2; ++k)
+        for (u = 0; u < GA_USER_STYLES; ++u)
+            for (i = 0; i < GA_STEPS; ++i) s->arp[k].user[u][i] = (int16_t)gd_arp_style_code(12, i);
 }
 
 GD_COLD void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)

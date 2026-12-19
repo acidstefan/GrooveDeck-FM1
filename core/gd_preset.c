@@ -88,6 +88,14 @@ static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, int chanPa
                 set_field(e, chanPart, (int)a, dec_val(b | (rd8(data, pos + 3) << 8)));
                 pos += 4;
                 break;
+            case 8: {   /* eigenes Arp-Muster: a = Kanal * 8 + Muster, b = Anzahl Steps, je 2 Byte */
+                const int kp = (int)(a >> 3) & 1, st = (int)(a & 7u);
+                if (pos + 3 + 2u * b > len) return -1;
+                for (i = 0; i < (int)b && i < GA_STEPS; ++i)
+                    s->arp[kp].user[st][i] = (int16_t)(rd8(data, pos + 3 + 2u * (unsigned)i) | (rd8(data, pos + 4 + 2u * (unsigned)i) << 8));
+                pos += 3 + 2u * b;
+                break;
+            }
             default: return -1; /* defekte Daten */
         }
     }
@@ -191,6 +199,7 @@ int gd_preset_load(gd_seq *s, int index)
     gd_seq_panic(s);
     gd_engine_reset_patch(s->eng);
     gd_pattern_clear(&s->pat);
+    gd_seq_arp_user_reset(s);
     r = decode(s, pbuf, pbuf + n, -1);
     gd_engine_update(s->eng);
     return r;
@@ -306,6 +315,17 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
                 if (put_param(buf, cap, &n, 64 + p * PF_COUNT + PF_SLOT0 + i, e->parts[p].p[PF_SLOT0 + i])) return -1;
         }
     }
+    for (k = 0; k < 2; ++k) {   /* eigene Arp-Muster, nur wenn von der Voreinstellung abweichend */
+        int u;
+        for (u = 0; u < GA_USER_STYLES; ++u) {
+            int diff = 0;
+            for (i = 0; i < GA_STEPS; ++i) if (s->arp[k].user[u][i] != gd_arp_style_code(12, i)) diff = 1;
+            if (!diff) continue;
+            r[0] = 8; r[1] = (uint8_t)(k * 8 + u); r[2] = GA_STEPS;
+            for (i = 0; i < GA_STEPS; ++i) { r[3 + 2 * i] = (uint8_t)(s->arp[k].user[u][i] & 255); r[4 + 2 * i] = (uint8_t)((uint16_t)s->arp[k].user[u][i] >> 8); }
+            if (put(buf, cap, &n, r, 3 + 2 * GA_STEPS)) return -1;
+        }
+    }
     if (n + 1 > cap) return -1;
     buf[n++] = 0;
     return n;
@@ -318,6 +338,7 @@ GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
     gd_seq_panic(s);
     gd_engine_reset_patch(s->eng);
     gd_pattern_clear(&s->pat);
+    gd_seq_arp_user_reset(s);
     r = decode(s, data, data + len, -1);
     gd_engine_update(s->eng);
     return r;

@@ -13,7 +13,7 @@ const char *gd_arp_form_name(int i)
         "Dur", "Moll", "Dom7", "Min7", "Sus4", "Sus2", "Maj7", "Dim", "Aug", "Power", "Add9", "Min9", "Dom9", "Maj9", "6", "Min6",
         "Dim7", "m7b5", "7sus4", "7#9", "13", "Quartal", "Cluster", "Oktaven", "Trance Stack", "Techno Stab", "Deep House", "Rave Stack",
         "Acid Fifth", "Lydian", "Phrygian", "Whole Tone",
-        "User 1", "User 2", "User 3", "User 4", "User 5", "User 6", "User 7", "User 8" };
+        "Eigen", "User 2", "User 3", "User 4", "User 5", "User 6", "User 7", "User 8" };
     return n[clampi(i, 0, GA_FORM_CHOICES - 1)];
 }
 

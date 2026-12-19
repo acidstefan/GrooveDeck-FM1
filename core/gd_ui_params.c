@@ -57,7 +57,7 @@ static const gd_ppage P_AKZ_D = { "AKZENT/ROLL", { U("ACC SWEEP", PF_ACCSWEEP, U
 static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };
 static const gd_ppage P_OSZ2 = { "OSZILLATOR 2", { CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_AKZENT = { "AKZENT", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), NONE } };
-static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), NONE } };
+static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), U("LOW BOOST", PF_LOWBOOST, U_PCT) } };
 static const gd_ppage P_LFO = { "LFO", { CH("MOD TYP", PF_MODTYPE, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, 3, N_MDEST) } };
 static const gd_ppage P_LFO2 = { "LFO 2", { SW("LFO SINUS", PF_MODSINE, N_ONOFF), SW("NOISE", PF_MODNOISE, N_ONOFF), SW("BPM SYNC", PF_MODSYNC, N_ONOFF),
                                            { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 3, N_LMODE, 0 } } };
@@ -71,8 +71,8 @@ static const gd_ppage P_GLO = { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_T
 static const gd_ppage P_GLO2 = { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                                                GU("MASTER TUBE", GP_TUBEMASTER, 0, 1000, U_PCT), G("GOODIZER AN", GP_GOODON, PK_SWITCH, 0, 1, N_ONOFF) } };
 static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, 100, 1000, 0, U_HEAD }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } };
-static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
-static const gd_ppage P_CHORD = { "CHORD", { SW("CHORD", PF_CHORD_ON, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0),
+static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
+static const gd_ppage P_CHORD = { "CHORD", { SW("CHORD", PF_CHORD_ON, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS, 0),
                                              P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), U("ARP GATE", PF_ARP_GATE, U_PCT) } };
 static const gd_ppage P_ARP2 = { "ARP 2", { CH("ARP AUF", PF_ARP_HOLD, 2, N_ARPSRC), U("SHUFFLE", PF_ARP_SHUFFLE, U_PCT), U("AKZENT", PF_ARP_ACCENT, U_PCT),
                                             P("AKKORD-SCHR.", PF_CHORD_LEN, PK_INT, 0, 7, 0) } };

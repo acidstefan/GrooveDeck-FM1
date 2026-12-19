@@ -87,3 +87,24 @@ EXPORT int web_set_build(int cap)
     return koff + klen;
 }
 EXPORT int web_set_kit_count(void) { const uint32_t *h = (const uint32_t *)setBuf; return h[4] ? (int)((const gd_kit_head *)(setBuf + h[3]))->count : 0; }
+
+/* ---------------------------------------------------------------- Editor fuer eigene Arp-Muster und Akkorde
+   (werden mit "Klang aufs FM-1 senden" uebertragen: Muster als Preset-Datensatz 8, Akkord als Kanalwerte) */
+EXPORT int web_arp_user_get(int kp, int st, int i) { return app.seq.arp[kp & 1].user[st & 7][i & 15]; }
+EXPORT void web_arp_user_set(int kp, int st, int i, int code) { app.seq.arp[kp & 1].user[st & 7][i & 15] = (int16_t)code; app.dirty = 1; }
+EXPORT float web_part_get(int part, int f) { return part >= 0 && part < GD_PARTS && f >= 0 && f < PF_COUNT ? app.eng.parts[part].p[f] : 0.0f; }
+EXPORT void web_part_set(int part, int f, float v)
+{
+    if (part < 0 || part >= GD_PARTS || f < 0 || f >= PF_COUNT) return;
+    app.eng.parts[part].p[f] = v;
+    app.dirty = 1;
+    gd_engine_update(&app.eng);
+    ++app.uiStamp;
+}
+/* Konstanten fuer die Seite: 0 PF_SLOT0, 1 PF_CHORD_LEN, 2 PF_CHORD_FORM, 3 PF_ARP_STYLE, 4 GA_FORMS (= Eigen),
+   5 GD_KBD1, 6 PF_ARP_ON, 7 PF_CHORD_ON, 8 GA_FACTORY (erstes User-Muster) */
+EXPORT int web_const(int id)
+{
+    static const int c[9] = { PF_SLOT0, PF_CHORD_LEN, PF_CHORD_FORM, PF_ARP_STYLE, GA_FORMS, GD_KBD1, PF_ARP_ON, PF_CHORD_ON, GA_FACTORY };
+    return id >= 0 && id < 9 ? c[id] : -1;
+}

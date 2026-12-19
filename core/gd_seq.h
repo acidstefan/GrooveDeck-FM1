@@ -59,5 +59,6 @@ void gd_seq_wrap(gd_seq *s);
 #ifdef __cplusplus
 }
 #endif
-int gd_seq_muted(const gd_seq *s, int part);   /* stumm durch Mute oder durch Solo anderer Kanaele */
+int gd_seq_muted(const gd_seq *s, int part);
+void gd_seq_arp_user_reset(gd_seq *s);   /* stumm durch Mute oder durch Solo anderer Kanaele */
 #endif

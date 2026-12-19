@@ -61,6 +61,7 @@ GD_COLD void gd_app_init(gd_app *a, float sampleRate)
     a->lastNote[1] = 60;
     a->part = 0;
     a->stepMode = 1;
+    a->heldStep = -1;
     a->battery = -1;
     load_preset(a, 0);
     a->msgMs = 0;
@@ -223,7 +224,12 @@ GD_COLD static void step_key(gd_app *a, int key)
         const int step = a->stepPage * 16 + w;
         if (step < a->seq.pat.patLen) {
             const int on = !((a->seq.pat.stepMask[part] >> step) & 1u);
-            set_step(a, part, step, on, gd_is_kbd(part) ? a->lastNote[part - GD_KBD1] : 60);
+            if (gd_is_kbd(part)) {
+                /* BS/LD: Step halten = Ton (Knob 1) und Laenge (Knob 2) einstellen; ein gesetzter Step wird erst beim
+                   Loslassen geloescht, und nur wenn nicht gedreht wurde */
+                a->heldStep = step; a->heldWasOn = !on; a->heldEdited = 0;
+                if (on) set_step(a, part, step, 1, a->lastNote[part - GD_KBD1]);
+            } else set_step(a, part, step, on, 60);
         }
         return;
     }
@@ -253,8 +259,12 @@ GD_COLD static void key_event(gd_app *a, int key, int down)
 {
     const int part = a->part;
     if (key < 0 || key >= GD_KEYS) return;
-    if (a->stepMode) {                                  /* STEP: nur Druecken zaehlt, nichts klingt */
+    if (a->stepMode) {                                  /* STEP: Druecken setzt, Loslassen beendet das Halten */
         if (down) step_key(a, key);
+        else if (a->heldStep >= 0 && gd_key_white(key) >= 0 && a->stepPage * 16 + gd_key_white(key) == a->heldStep) {
+            if (a->heldWasOn && !a->heldEdited && gd_is_kbd(part)) set_step(a, part, a->heldStep, 0, 0);
+            a->heldStep = -1;
+        }
         return;
     }
     if (down) {
@@ -567,6 +577,19 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
         delta *= dt < 25u ? 5 : (dt < 60u ? 2 : 1);
         a->eng.g[GP_TEMPO] = gd_clampf((float)gd_roundi(a->eng.g[GP_TEMPO]) + (float)delta, 20.0f, 300.0f);
         gd_engine_update(&a->eng);
+        return;
+    }
+    if (a->stepMode && a->heldStep >= 0 && gd_is_kbd(a->part) && (enc == GE_K1 || enc == GE_K2)) {
+        /* gehaltener Step: Knob 1 = Ton, Knob 2 = Laenge in Steps */
+        static const char *const nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int kp = a->part - GD_KBD1, st = a->heldStep;
+        char m[32];
+        uint8_t *note = &a->seq.pat.kbdNote[kp][st], *len = &a->seq.pat.kbdLen[kp][st];
+        if (enc == GE_K1) { *note = (uint8_t)gd_clampi(*note + delta, 0, 127); a->lastNote[kp] = *note; }
+        else *len = (uint8_t)gd_clampi(*len + delta, 1, 16);
+        a->heldEdited = 1; a->dirty = 1;
+        gd_snprintf(m, sizeof m, "Step %d: %s%d, %d Step%s", st + 1, nn[*note % 12], *note / 12 - 1, *len, *len > 1 ? "s" : "");
+        message(a, m);
         return;
     }
     if (enc >= GE_K1 && enc <= GE_K4) {

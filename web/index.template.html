@@ -19,6 +19,15 @@
   #mstat { color: #f1f2f5; background: #23252c; border-radius: 6px; padding: 6px 12px; min-width: 320px; }
   #mstat.learn { background: #e8742c; color: #111; font-weight: 600; }
   #mlog { font: 13px ui-monospace, monospace; color: #9fe0b0; min-width: 200px; }
+  #ed { max-width: 1100px; width: calc(100% - 32px); margin: 4px 16px 24px; padding: 10px 14px; background: #1c1e24; border-radius: 10px; font-size: 13px; }
+  #ed h3 { margin: 4px 0 8px; font-size: 15px; font-weight: 600; color: #e3e5ea; }
+  #ed select, #ed input, #ed button { font: inherit; padding: 3px 6px; border-radius: 5px; border: 1px solid #3a3d46; background: #23252c; color: #e3e5ea; }
+  #ed button { cursor: pointer; } #ed button.go { background: #e8742c; color: #111; border-color: #e8742c; }
+  #ed .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  #arpgrid { display: grid; grid-template-columns: 64px repeat(16, minmax(44px, 1fr)); gap: 3px; margin: 6px 0; }
+  #arpgrid div { color: #8d929c; text-align: center; }
+  #arpgrid select { width: 100%; padding: 2px; }
+  #ed .hint { color: #8d929c; }
   kbd { background: #23252c; border: 1px solid #353841; border-radius: 4px; padding: 0 4px; font: 12px ui-monospace, monospace; color: #d6d8de; }
 </style>
 </head>
@@ -42,6 +51,19 @@
   <b>Tastatur:</b> weiße Tasten <kbd>Y X C V B N M , . -</kbd> <kbd>Q W E R T Z</kbd>, schwarze <kbd>S D F H J L Ö Ä 3 4 6</kbd>,
   <kbd>Leertaste</kbd> PLAY, <kbd>F1</kbd>–<kbd>F10</kbd> FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ, <kbd>Enter</kbd> REC,
   <kbd>Ü</kbd>/<kbd>+</kbd> OCT−/OCT+, <kbd>↑</kbd><kbd>↓</kbd> SELECT, <kbd>←</kbd><kbd>→</kbd> PRESETS. Zoom: Browser-Zoom (Strg +/−).
+</div>
+<div id="ed">
+  <h3>Eigene Arp-Muster und eigener Akkord (BS/LD)</h3>
+  <div class="row">Kanal <select id="edPart"><option value="0">BS</option><option value="1">LD</option></select>
+    <span class="hint">Änderungen klingen sofort hier im Bedienfeld; aufs Gerät kommen sie mit „Klang aufs FM-1 senden“.</span></div>
+  <div class="row"><b>Arp-Muster</b> <select id="edStyle"></select>
+    <button id="edUse" class="go">Muster am Kanal einschalten</button>
+    <button id="edClear">Muster leeren</button>
+    <span class="hint">Ton = Nummer der gehaltenen Note (1 = tiefste), H = höchste, A = alle; Pause = Lücke.</span></div>
+  <div id="arpgrid"></div>
+  <div class="row"><b>Eigener Akkord</b> Stufen (Halbtöne über der Taste):
+    <span id="slots"></span> Anzahl <select id="edLen"></select>
+    <button id="edChord" class="go">Als Akkord „Eigen“ übernehmen</button></div>
 </div>
 <script>
 const WASM = Uint8Array.from(atob("@@WASM_B64@@"), c => c.charCodeAt(0));
@@ -347,9 +369,82 @@ document.getElementById("mlearn").onclick = ev => {
 };
 document.getElementById("mclear").onclick = () => { maps = {}; saveMaps(); mstat("Alle gelernten Zuordnungen gelöscht."); };
 
+/* ---------- Editor: eigene Arp-Muster (Code: Bits 0-7 Ton, 8-9 Oktave 1=+1 2=-1, Bit 10 Akzent, Bit 11 Pause) und Akkord */
+const $e = id => document.getElementById(id);
+const T_TOP = 253, T_ALL = 254;
+function edPart() { return ex.web_const(5) + Number($e("edPart").value); }
+function edBuild() {
+  const st = $e("edStyle"); st.innerHTML = "";
+  for (let u = 0; u < 8; u++) st.add(new Option("User " + (u + 1), u));
+  const g = $e("arpgrid"); g.innerHTML = "<div></div>";
+  for (let i = 0; i < 16; i++) g.innerHTML += `<div>${i + 1}</div>`;
+  const rows = [["Ton", "t"], ["Oktave", "o"], ["Akzent", "a"]];
+  for (const [label, k] of rows) {
+    g.innerHTML += `<div>${label}</div>`;
+    for (let i = 0; i < 16; i++) {
+      let opts = "";
+      if (k === "t") opts = `<option value="p">Pause</option>` + [1,2,3,4,5,6,7,8].map(n => `<option value="${n - 1}">${n}</option>`).join("") + `<option value="${T_TOP}">H</option><option value="${T_ALL}">A</option>`;
+      if (k === "o") opts = `<option value="2">-1</option><option value="0">0</option><option value="1">+1</option>`;
+      if (k === "a") opts = `<option value="0">–</option><option value="1">!</option>`;
+      g.innerHTML += `<select data-k="${k}" data-i="${i}">${opts}</select>`;
+    }
+  }
+  const sl = $e("slots"); sl.innerHTML = "";
+  for (let i = 0; i < 8; i++) sl.innerHTML += `<input type="number" min="-12" max="24" step="1" style="width:52px" data-s="${i}"> `;
+  const ln = $e("edLen"); ln.innerHTML = "";
+  for (let n = 1; n <= 8; n++) ln.add(new Option(n, n - 1));
+  g.onchange = edWrite;
+  $e("edPart").onchange = $e("edStyle").onchange = edRead;
+}
+function edRead() {
+  if (!ex) return;
+  const kp = Number($e("edPart").value), u = Number($e("edStyle").value);
+  for (let i = 0; i < 16; i++) {
+    const c = ex.web_arp_user_get(kp, u, i) & 0xFFFF;
+    const q = k => document.querySelector(`#arpgrid select[data-k="${k}"][data-i="${i}"]`);
+    q("t").value = (c & 0x800) ? "p" : String(c & 0xFF);
+    q("o").value = String((c >> 8) & 3);
+    q("a").value = (c & 0x400) ? "1" : "0";
+  }
+  const p = edPart(), s0 = ex.web_const(0);
+  document.querySelectorAll("#slots input").forEach((el, i) => { el.value = Math.round(ex.web_part_get(p, s0 + i)); });
+  $e("edLen").value = String(Math.round(ex.web_part_get(p, ex.web_const(1))));
+}
+function edWrite() {
+  const kp = Number($e("edPart").value), u = Number($e("edStyle").value);
+  for (let i = 0; i < 16; i++) {
+    const q = k => document.querySelector(`#arpgrid select[data-k="${k}"][data-i="${i}"]`);
+    const t = q("t").value;
+    const code = t === "p" ? 0x800 : (Number(t) | (Number(q("o").value) << 8) | (q("a").value === "1" ? 0x400 : 0));
+    ex.web_arp_user_set(kp, u, i, code);
+  }
+}
+$e("edUse").onclick = () => {
+  if (!ex) return;
+  const p = edPart();
+  ex.web_part_set(p, ex.web_const(3), ex.web_const(8) + Number($e("edStyle").value));
+  ex.web_part_set(p, ex.web_const(6), 1);
+};
+$e("edClear").onclick = () => {
+  if (!ex) return;
+  document.querySelectorAll('#arpgrid select[data-k="t"]').forEach(el => { el.value = "p"; });
+  edWrite();
+};
+$e("edChord").onclick = () => {
+  if (!ex) return;
+  const p = edPart(), s0 = ex.web_const(0);
+  document.querySelectorAll("#slots input").forEach((el, i) => {
+    ex.web_part_set(p, s0 + i, Math.max(-12, Math.min(24, Math.round(Number(el.value) || 0))));
+  });
+  ex.web_part_set(p, ex.web_const(1), Number($e("edLen").value));
+  ex.web_part_set(p, ex.web_const(2), ex.web_const(4));   /* Akkord "Eigen": Stufen bleiben, wie eingegeben */
+  ex.web_part_set(p, ex.web_const(7), 1);
+};
+edBuild();
+
 document.getElementById("start").addEventListener("click", async ev => {
   ev.currentTarget.remove();
-  try { await boot(); } catch (err) { document.getElementById("help").textContent = "Fehler beim Start: " + err; }
+  try { await boot(); edRead(); } catch (err) { document.getElementById("help").textContent = "Fehler beim Start: " + err; }
 });
 </script>
 </body>

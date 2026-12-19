@@ -82,6 +82,7 @@ typedef struct {
     uint32_t encMs[GE_COUNT];      /* letzte Rastung je Drehregler (Beschleunigung) */
     int dirty, transpose;
     int octMuteUsed;              /* OCT- + OCT+ gehalten: schon eine Mute-Taste benutzt */
+    int heldStep, heldWasOn, heldEdited;   /* STEP-Modus BS/LD: gehaltener Step (Knob 1 Ton, Knob 2 Laenge), -1 keiner */
     int flashMs[GD_PARTS];        /* Aufblitzen der Tasten-LEDs beim Ausloesen eines Drums */
     /* MIDI-Eingang (TRS-Buchse, USB): externe Clock */
     int extClock, clockCount;
