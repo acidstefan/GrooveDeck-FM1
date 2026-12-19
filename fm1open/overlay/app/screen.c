@@ -145,13 +145,13 @@ __attribute__((unused)) static void render_one_block(void)
    (gd_engine_render_master). Ergebnis gleich wie gd_app_audio. Waehrend Flash-Zugriffen ruft die Bibliothek keinen
    der beiden Hooks auf. */
 #define GD_VPB (FM1_BLOCK_FRAMES / GD_BLK)   /* Bus-Bloecke je Audioblock */
-#define GD_VQ (2u * GD_VPB)                   /* Vorlauf der Stimmen: 2 Audiobloecke */
+#define GD_VQ (3u * GD_VPB)                   /* Vorlauf der Stimmen: 3 Audiobloecke (Schwankungen auffangen) */
 static gd_bus vq[GD_VQ];
 static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
 static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max;
 
-/* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen, hoechstens zwei Audiobloecke je Aufruf */
+/* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen */
 void gd_core1_render(void)
 {
     unsigned n = 0;
@@ -160,7 +160,11 @@ void gd_core1_render(void)
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold) {
         const uint32_t t0 = gd_audio_now();
-        while (vq_w - vq_r < GD_VQ && n < 2u * GD_VPB) {
+        /* Normal genau ein Audioblock je Aufruf: so bleibt der Durchlauf unter einer Blockzeit und die Bibliothek
+           stoesst jeden Block an (dauert er laenger, laesst sie Bloecke aus und Kern 0 rechnet dann auch nicht).
+           Nur wenn der Vorlauf unter einen Block faellt, zwei zum Aufholen. */
+        const unsigned limit = (vq_w - vq_r < GD_VPB) ? 2u * GD_VPB : GD_VPB;
+        while (vq_w - vq_r < GD_VQ && n < limit) {
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
@@ -182,7 +186,7 @@ void gd_core0_render(void)
 {
     unsigned b = 0;
     if (!gd_ready || gd_hold) return;
-    while (ring_w - ring_r < GD_FILL && vq_w - vq_r >= GD_VPB && b++ < 2u) {
+    while (ring_w - ring_r < GD_FILL && vq_w - vq_r >= GD_VPB && b++ < 3u) {
         const uint32_t t0 = gd_audio_now();
         int32_t *dst = ring[ring_w % GD_RING];
         unsigned k, i;
