@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char *const N_FTYPE[] = { "LPF", "HPF", "BPF", "BPF+" };
-static const char *const N_FMODEL[] = { "SVF", "303", "LADDER" };
+static const char *const N_FMODEL[] = { "12 dB", "18 dB", "24 dB", "36 dB" };
 static const char *const N_MTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG" };
 static const char *const N_MDEST[] = { "PITCH", "CUTOFF", "AMP", "PAN" };
 static const char *const N_WAVE[] = { "SAW", "SQR", "TRI" };
@@ -23,7 +23,7 @@ static const char *const N_STEREO[] = { "STEREO", "MONO", "NUR LINKS", "NUR RECH
 static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 
 static const char *const N_PMTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG", "NOISE", "SINUS" };
-static const char *const N_MUFF[] = { "AUS", "5 kHz", "2.2 kHz" };
+static const char *const N_MUFF[] = { "AUS", "5k 6dB", "2.2k 6dB", "8k 6dB", "3.5k 6dB", "1.2k 6dB", "8k 12dB", "5k 12dB", "3.5k 12dB", "2.2k 12dB", "1.2k 12dB" };
 static const char *const N_AMPEG[] = { "HALTEN", "AUSKLINGEN" };
 static const char *const N_GLIDE[] = { "ZEIT", "INTERVALL" };
 
@@ -49,8 +49,8 @@ static const gd_ppage P_MIXER_0 = { "MIXER", { NONE, NONE, NONE, NONE } };
 static const gd_ppage P_KANAL = { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF, 0 },
                                              U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT) } };
 static const gd_ppage P_FILTER = { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } };
-static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_FTYPE), CH("MODELL", PF_FLTMODEL, 2, N_FMODEL), U("OVERDRIVE", PF_OVERDRIVE, U_PCT),
-                                                  CH("MUFFLER", PF_MUFFLER, 2, N_MUFF) } };
+static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_FTYPE), CH("STEILHEIT", PF_FLTMODEL, 3, N_FMODEL), U("OVERDRIVE", PF_OVERDRIVE, U_PCT),
+                                                  CH("MUFFLER", PF_MUFFLER, 10, N_MUFF) } };
 static const gd_ppage P_KLANG = { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), U("PMOD TIEFE", PF_PMDEPTH, U_BIP) } };
 static const gd_ppage P_KLANG2 = { "KLANG 2", { CH("QUELLE", PF_SRC, 2, N_SRC), CH("ROLL", PF_ROLL, 9, N_ROLL), CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD) } };
 static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };

@@ -33,6 +33,16 @@ static inline float svf_process(gd_svf *f, float x, int type)
 }
 static void svf_copy(gd_svf *d, const gd_svf *s) { d->a1 = s->a1; d->a2 = s->a2; d->a3 = s->a3; d->k = s->k; }
 static void svf_reset(gd_svf *f) { f->ic1 = f->ic2 = 0.0f; }
+/* weitere Filterstufe mit den Koeffizienten von c und eigenem Zustand */
+static inline float svf_stage(const gd_svf *c, float *ic1, float *ic2, float x, int type)
+{
+    const float v3 = x - *ic2;
+    const float v1 = c->a1 * *ic1 + c->a2 * v3;
+    const float v2 = *ic2 + c->a2 * *ic1 + c->a3 * v3;
+    *ic1 = 2.0f * v1 - *ic1;
+    *ic2 = 2.0f * v2 - *ic2;
+    return type == 0 ? v2 : type == 1 ? x - c->k * v1 - v2 : type == 2 ? c->k * v1 : v1;
+}
 
 static float ladder_critical(int model, float fw)
 {
@@ -223,7 +233,7 @@ static void fx_clear(gd_fx *f)
         for (j = 0; j < 4; ++j) { f->ai[i][j] = 0; f->phZ[i][j] = 0.0f; }
         f->phFb[i] = 0.0f;
         f->bqZ[i][0] = f->bqZ[i][1] = 0.0f;
-        svf_reset(&f->svfA[i]); svf_reset(&f->svfB[i]); svf_reset(&f->svfF[i]);
+        svf_reset(&f->svfA[i]); svf_reset(&f->svfB[i]); svf_reset(&f->svfF[i]); svf_reset(&f->svfF2[i]);
     }
     f->eqE1 = f->eqE2 = -1.0f;
     f->env = 0.0f; f->decCnt = 0; f->decL = f->decR = 0.0f;
@@ -475,11 +485,14 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         case 15: { /* LPF / HPF */
             if (++f->fcnt >= 8) {
                 f->fcnt = 0;
-                svf_set(&f->filt, 20.0f * gd_powf(1000.0f, f->type == 14 ? f->e1 : f->e1 * 0.9f), f->e2, sr);
+                const float fc = 20.0f * gd_powf(1000.0f, f->type == 14 ? f->e1 : f->e1 * 0.9f);
+                svf_set(&f->filt, fc, f->e2, sr);
+                svf_set(&f->filt2, fc, 0.0f, sr);   /* zweite Stufe ohne Resonanz: zusammen 24 dB/Oktave */
             }
             for (ch = 0; ch < 2; ++ch) {
                 svf_copy(&f->svfF[ch], &f->filt);
-                out[ch] = svf_process(&f->svfF[ch], in[ch], f->type == 14 ? 0 : 1);
+                svf_copy(&f->svfF2[ch], &f->filt2);
+                out[ch] = svf_process(&f->svfF2[ch], svf_process(&f->svfF[ch], in[ch], f->type == 14 ? 0 : 1), f->type == 14 ? 0 : 1);
             }
             break;
         }
@@ -668,8 +681,12 @@ GD_COLD static void part_update(gd_engine *e, int part)
     rel = (gd_clampf(q[PF_ACCDECAY], 0.0f, 1.0f) - 0.5f) * 2.0f;
     P->accCoef = gd_exp(-6.9f / (decayT * gd_exp2(2.0f * rel) * sr));
     P->sweepCoef = gd_exp(-6.9f / (swT[gd_clampi(gd_roundi(q[PF_SWEEPSPD]), 0, 2)] * sr));
-    mf = gd_clampi(gd_roundi(q[PF_MUFFLER]), 0, 2);
-    P->mufA = 1.0f - gd_exp(-GD_TWO_PI * (mf == 1 ? 5000.0f : 2200.0f) / sr);
+    {   /* MUFFLER: 1, 2 wie bisher (5 kHz, 2,2 kHz, 6 dB); 3-5 weitere 6 dB; 6-10 mit 12 dB (zwei Stufen) */
+        static const float mfHz[11] = { 2200.0f, 5000.0f, 2200.0f, 8000.0f, 3500.0f, 1200.0f, 8000.0f, 5000.0f, 3500.0f, 2200.0f, 1200.0f };
+        mf = gd_clampi(gd_roundi(q[PF_MUFFLER]), 0, 10);
+        P->mufA = 1.0f - gd_exp(-GD_TWO_PI * mfHz[mf] / sr);
+        P->mufTwo = mf >= 6 ? 1.0f : 0.0f;
+    }
     ampT = 0.02f * gd_powf(200.0f, gd_clampf(q[PF_AMPDECAY], 0.0f, 1.0f));
     P->ampCoef = gd_exp(-6.9f / (ampT * sr));
     pmT = 0.005f * gd_powf(400.0f, gd_clampf(q[PF_PMSPEED], 0.0f, 1.0f));
@@ -985,7 +1002,15 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const int pmOn = gd_absf(pd) > 0.001f, pmtype = gd_roundi(q[PF_PMTYPE]);
     const float pscale = er ? 48.0f : 12.0f;
     const int ftype = gd_clampi(gd_roundi(q[PF_FTYPE]), 0, 3);
-    const int fmodel = ftype == 0 ? gd_clampi(gd_roundi(q[PF_FLTMODEL]), 0, 2) : 0;
+    /* STEILHEIT (PF_FLTMODEL): 12/18/24/36 dB fuer alle Filtertypen. Tiefpass 18/24 dB rechnet wie bisher mit dem
+       303- bzw. Ladder-Modell (Presets unveraendert); sonst SVF plus weitere Stufen ohne Resonanz: 18 dB = ein Pol,
+       24 dB = zweiter SVF, 36 dB = drei SVF. Deren Zustand liegt im dann ungenutzten Ladder-Speicher der Stimme. */
+    const int slope = gd_clampi(gd_roundi(q[PF_FLTMODEL]), 0, 3);
+    const int fmodel = ftype == 0 && (slope == 1 || slope == 2) ? slope : 0;
+    const int extra = fmodel ? 0 : slope;
+    gd_svf x2;
+    float opG = 0.0f;
+    int fFirst = 1;
     const int ampEg = q[PF_AMPEG] > 0.5f || part <= 8;
     const float lb = gd_clampf(q[PF_LOWBOOST], 0.0f, 1.0f);
     const int dist = kbd && q[PF_DIST] > 0.5f;
@@ -1132,7 +1157,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
         v->t += dt;
 
         v->fenv *= fcoef;
-        if (v->fcnt-- <= 0) {
+        if (v->fcnt-- <= 0 || (fFirst && extra)) {
+            fFirst = 0;
             const float sw = sweep * accSw;
             float oct = egIntB * v->fenv * 6.0f, res, fc;
             v->fcnt = 7;
@@ -1142,9 +1168,26 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
             res = gd_minf(1.0f, reso + 0.35f * sw);
             fc = P->cutBase * gd_exp2(oct);
             if (fmodel > 0) ladder_set(&v->lad, fc, res, sr, fmodel);
-            else svf_set(&v->svf, fc, res, sr);
+            else {
+                svf_set(&v->svf, fc, res, sr);
+                if (extra) {
+                    svf_set(&x2, fc, 0.0f, sr);
+                    opG = (x2.a2 / x2.a1) / (1.0f + x2.a2 / x2.a1);   /* Ein-Pol (TPT): g / (1 + g) */
+                }
+            }
         }
-        s = fmodel > 0 ? ladder_process(&v->lad, s, fmodel) : svf_process(&v->svf, s, ftype);
+        if (fmodel > 0) s = ladder_process(&v->lad, s, fmodel);
+        else {
+            s = svf_process(&v->svf, s, ftype);
+            if (extra == 1) {
+                const float u = (s - v->lad.open) * opG, lp = u + v->lad.open;
+                v->lad.open = lp + u;
+                s = ftype == 1 ? s - lp : lp;
+            } else if (extra >= 2) {
+                s = svf_stage(&x2, &v->lad.s[0], &v->lad.s[1], s, ftype);
+                if (extra == 3) s = svf_stage(&x2, &v->lad.s[2], &v->lad.s[3], s, ftype);
+            }
+        }
         v->fmOut = s;
 
         if (ampEg || kbd) {
@@ -1168,7 +1211,13 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
         if (dist) pre = gd_tanh(5.0f * pre) * 0.5f;
         if (od > 0.001f) {
             pre = gd_tanh(pre * odD) * odG;
-            if (muffler) { v->mufLp += P->mufA * (pre - v->mufLp); pre += mufMix * (v->mufLp - pre); }
+            if (muffler) {
+                float m;
+                v->mufLp += P->mufA * (pre - v->mufLp);
+                m = v->mufLp;
+                if (P->mufTwo > 0.5f) { v->mufLp2 += P->mufA * (m - v->mufLp2); m = v->mufLp2; }
+                pre += mufMix * (m - pre);
+            }
         }
         if (v->kf > 0.0f) { pre *= v->kf; v->kf *= 0.85f; if (v->kf < 0.001f) ended = 1; }   /* ~1 ms Ausblenden */
         if (dest == 3) {

@@ -64,7 +64,7 @@ typedef struct {
     const int16_t *smp;   /* Drum-Sample aus dem Kit (statt Synthese), NULL: live */
     uint32_t spos, slen;
     float sg;
-    float amp, nat, fenv, menv, pmenv, semis, nlp, hpA, lbLp, lbLp2, o2, fmOut, mufLp;
+    float amp, nat, fenv, menv, pmenv, semis, nlp, hpA, lbLp, lbLp2, o2, fmOut, mufLp, mufLp2;
     uint32_t rng;
     int fcnt;
     gd_svf svf;
@@ -76,7 +76,7 @@ typedef struct {
     unsigned ageCtr;
     float p[PF_COUNT];
     /* abgeleitete Koeffizienten (gd_part_update) */
-    float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, menvCoef, ampCoef, pmCoef, lbA, lbG;
+    float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, mufTwo, menvCoef, ampCoef, pmCoef, lbA, lbG;
     float lfoRate, plfoRate, cutBase, erBase, osc2Ratio, pitchRatio;
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
     uint32_t rng;
@@ -99,7 +99,7 @@ struct gd_fx {
     uint32_t rng;
     float phZ[2][4], phFb[2];
     float bq[5], bqZ[2][2];
-    gd_svf formA, formB, filt, svfA[2], svfB[2], svfF[2];
+    gd_svf formA, formB, filt, filt2, svfA[2], svfB[2], svfF[2], svfF2[2];   /* LPF/HPF: zwei Stufen = 24 dB */
 };
 
 typedef struct {
