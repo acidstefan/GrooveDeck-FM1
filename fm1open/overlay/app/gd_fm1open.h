@@ -19,6 +19,10 @@ void gd_core1_render(void);
 extern volatile uint32_t gd_core1_blocks;
 /* Kern 0: Klangerzeugung anhalten (1) / weiterlaufen lassen (0), um gd_state zu aendern */
 void gd_render_hold(int on);
+/* Diagnose (audio.c) */
+uint32_t gd_audio_block_ticks(void);
+uint32_t gd_audio_now(void);
+uint32_t gd_audio_since(uint32_t start);
 
 /* board/panel.c */
 void gd_led_level(unsigned key, unsigned level);

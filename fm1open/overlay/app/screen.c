@@ -9,6 +9,7 @@
 #include "instrument.h"
 #include "gd_fm1open.h"
 #include "gd/gd_math.h"
+#include "gd/gd_fmt.h"
 #include <string.h>
 
 gd_app gd_state;
@@ -108,6 +109,8 @@ static inline float soft_clip(float x)
    (dann laeuft der Ring leer - deshalb wird beim Abspielen nicht gespeichert, siehe project.c). */
 static volatile int gd_hold, gd_in_render;
 volatile uint32_t gd_core1_blocks;
+/* Diagnose: Rechenzeit je Block auf Kern 1 (Audio-Timer-Takte) */
+static volatile uint32_t gd_c1_sum, gd_c1_n, gd_c1_max;
 
 static void render_one_block(void)
 {
@@ -136,7 +139,13 @@ void gd_core1_render(void)
     gd_in_render = 1;
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold)
-        while (ring_w - ring_r < GD_FILL && n++ < 2u) render_one_block();
+        while (ring_w - ring_r < GD_FILL && n++ < 2u) {
+            const uint32_t t0 = gd_audio_now(), used;
+            render_one_block();
+            used = gd_audio_since(t0);
+            gd_c1_sum += used; ++gd_c1_n;
+            if (used > gd_c1_max) gd_c1_max = used;
+        }
     ++gd_core1_blocks;
     __asm__ volatile("csync" ::: "memory");
     gd_in_render = 0;
@@ -284,6 +293,25 @@ void groove_screen_control(void)
 
     gd_app_tick(&gd_state, (int)(now - last_ms));
     last_ms = now;
+#if GD_DIAG
+    {   /* jede Sekunde: U Aussetzer, C Kern-1-Aufrufe, I Audio-Interrupts mit Block, O/S Ueberlauf/zu kurz,
+           L mittlere/hoechste Last von Kern 1 in % eines Blocks */
+        static uint32_t d_ms, d_u, d_c, d_b, d_o, d_s;
+        if (now - d_ms >= 1000u) {
+            struct fm1_audio_stats st; char m[48];
+            const uint32_t bt = gd_audio_block_ticks(), n = gd_c1_n, sum = gd_c1_sum, mx = gd_c1_max;
+            fm1_audio_stats_read(&st);
+            gd_c1_sum = gd_c1_n = gd_c1_max = 0;
+            gd_snprintf(m, sizeof m, "U%d C%d I%d O%d S%d L%d/%d", (int)(gd_underruns - d_u),
+                        (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b),
+                        (int)(st.overruns - d_o), (int)(st.short_intervals - d_s),
+                        (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u),
+                        (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u));
+            gd_app_message(&gd_state, m);
+            d_ms = now; d_u = gd_underruns; d_c = gd_core1_blocks; d_b = st.blocks; d_o = st.overruns; d_s = st.short_intervals;
+        }
+    }
+#endif
     gd_midi_poll();
     gd_flash_poll();
     gd_pack_poll();

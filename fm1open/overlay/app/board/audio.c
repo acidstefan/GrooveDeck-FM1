@@ -23,6 +23,10 @@ static inline __attribute__((always_inline)) uint32_t elapsed(uint32_t start, ui
 {
     return end >= start ? end - start : end + FM1_AUDIO_TIMER_PERIOD + 1U - start;
 }
+/* Diagnose (screen.c): Takte je Block und vergangene Takte */
+uint32_t gd_audio_block_ticks(void) { return block_ticks; }
+FM1_AUDIO_CODE uint32_t gd_audio_now(void) { return FM1_AUDIO_TIMER_COUNT; }
+FM1_AUDIO_CODE uint32_t gd_audio_since(uint32_t start) { return elapsed(start, FM1_AUDIO_TIMER_COUNT); }
 /* No libc calls in the DMA commit window, including during Flash writes. */
 static FM1_AUDIO_CODE void fm1_audio_copy(volatile int32_t *out, const int32_t *in)
 {
