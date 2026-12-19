@@ -152,7 +152,7 @@ __attribute__((unused)) static void render_one_block(void)
 static gd_bus vq[GD_VQ];
 static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
-static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max;
+static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max;
 
 /* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen */
 void gd_core1_render(void)
@@ -184,7 +184,7 @@ void gd_core1_render(void)
 }
 
 /* owner 0 kommt direkt nach jedem neuen Auftrag an Kern 1: zaehlt die Auftraege (Diagnose P) */
-static volatile uint32_t gd_posts, gd_job_max;
+static volatile uint32_t gd_posts;
 void gd_core0_render(void) { ++gd_posts; }
 
 /* Kern 0, Control-Task: aus fertigen Stimmen Ausgabebloecke rechnen (hoechstens 8 ms je Aufruf) */
