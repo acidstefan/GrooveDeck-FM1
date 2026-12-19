@@ -138,24 +138,26 @@ const char *gd_part_short(int part)
     return part >= 0 && part < GD_PARTS ? n[part] : "?";
 }
 
-GD_COLD /* Werte mit Einheit: Umrechnung wie in der Engine (gd_dsp.c part_update / render) */
-static void fmt_time(char *b, int cap, float s)
+GD_COLD /* Werte mit Einheit: Umrechnung wie in der Engine (gd_dsp.c part_update / render). Hilfsfunktionen bewusst nicht
+   eingebettet: spart Platz im FM1-Abbild. */
+__attribute__((noinline)) static float pw(float b, float e) { return gd_powf(b, e); }
+__attribute__((noinline)) static void fmt_time(char *b, int cap, float s)
 {
     if (s < 1.0f) gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(s * 1000.0f));
     else gd_snprintf(b, (size_t)cap, "%.2f s", (double)s);
 }
-static void fmt_hz(char *b, int cap, float hz)
+__attribute__((noinline)) static void fmt_hz(char *b, int cap, float hz)
 {
     if (hz < 10.0f) gd_snprintf(b, (size_t)cap, "%.1f Hz", (double)hz);
     else if (hz < 1000.0f) gd_snprintf(b, (size_t)cap, "%d Hz", gd_roundi(hz));
     else gd_snprintf(b, (size_t)cap, "%.1f kHz", (double)(hz / 1000.0f));
 }
-static void fmt_db(char *b, int cap, float g)
+__attribute__((noinline)) static void fmt_db(char *b, int cap, float g)
 {
     if (g < 0.0001f) gd_snprintf(b, (size_t)cap, "-inf dB");
     else gd_snprintf(b, (size_t)cap, "%.1f dB", (double)(6.0206f * gd_log2(g)));
 }
-static int fmt_unit(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
+__attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
 {
     const float *q = a->eng.parts[a->part].p;
     switch (d->unit) {
@@ -168,15 +170,15 @@ static int fmt_unit(const gd_app *a, const gd_pdesc *d, float v, char *b, int ca
             else gd_snprintf(b, (size_t)cap, "%c%d", p < 0 ? 'L' : 'R', p < 0 ? -p : p);
             return 1;
         }
-        case U_HZ: fmt_hz(b, cap, 20.0f * gd_powf(1000.0f, v)); return 1;
+        case U_HZ: fmt_hz(b, cap, 20.0f * pw(1000.0f, v)); return 1;
         case U_BIP: {
             const int p = gd_roundi((v - 0.5f) * 200.0f);
             gd_snprintf(b, (size_t)cap, p ? "%+d %%" : "0 %%", p);
             return 1;
         }
-        case U_TIME: fmt_time(b, cap, 0.02f * gd_powf(200.0f, v)); return 1;
+        case U_TIME: fmt_time(b, cap, 0.02f * pw(200.0f, v)); return 1;
         case U_PITCH:   /* BD/SD/TM/PC: Grundton in Hz; sonst Verstimmung in Halbtoenen */
-            if (a->part <= 3) fmt_hz(b, cap, 20.0f * gd_powf(600.0f, v));
+            if (a->part <= 3) fmt_hz(b, cap, 20.0f * pw(600.0f, v));
             else { const int st = gd_roundi((v - 0.5f) * 48.0f); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); }
             return 1;
         case U_OSC2: { const int st = gd_roundi(12.0f * (-1.0f + 5.0f * v)); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return 1; }
@@ -191,8 +193,8 @@ static int fmt_unit(const gd_app *a, const gd_pdesc *d, float v, char *b, int ca
                 static const char *const nv[6] = { "1 Takt", "1/2", "1/4", "1/8", "1/16", "1/32" };
                 gd_snprintf(b, (size_t)cap, "%s", nv[gd_clampi((int)(v * 5.999f), 0, 5)]);
             } else if (gd_roundi(q[PF_MODTYPE]) >= 4 && q[PF_MODSINE] <= 0.5f && q[PF_MODNOISE] <= 0.5f) {
-                fmt_time(b, cap, 0.005f * gd_powf(400.0f, v));   /* Huellkurve */
-            } else fmt_hz(b, cap, a->part <= 8 ? 0.1f * gd_powf(50000.0f, v) : 0.05f * gd_powf(600.0f, v));
+                fmt_time(b, cap, 0.005f * pw(400.0f, v));   /* Huellkurve */
+            } else fmt_hz(b, cap, a->part <= 8 ? 0.1f * pw(50000.0f, v) : 0.05f * pw(600.0f, v));
             return 1;
         case U_BPM: gd_snprintf(b, (size_t)cap, "%.1f BPM", (double)v); return 1;
         case U_STEPS: gd_snprintf(b, (size_t)cap, "%d Steps", gd_roundi(v)); return 1;
