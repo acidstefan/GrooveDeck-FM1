@@ -46,10 +46,10 @@ static const gd_ppage P_MIXER = { "MIXER", { U("LEVEL", PF_LEVEL, U_DB), U("PAN"
 static const gd_ppage P_SPUR_0 = { "SPUREN", { NONE, NONE, NONE, NONE } };
 static const gd_ppage P_MIXER_0 = { "MIXER", { NONE, NONE, NONE, NONE } };
 static const gd_ppage P_KANAL = { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF, 0 },
-                                             U("TUBE", PF_TUBE, U_PCT), CH("MUFFLER", PF_MUFFLER, 2, N_MUFF) } };
+                                             U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT) } };
 static const gd_ppage P_FILTER = { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } };
 static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_FTYPE), CH("MODELL", PF_FLTMODEL, 2, N_FMODEL), U("OVERDRIVE", PF_OVERDRIVE, U_PCT),
-                                                  U("FLT FM", PF_FLTFM, U_PCT) } };
+                                                  CH("MUFFLER", PF_MUFFLER, 2, N_MUFF) } };
 static const gd_ppage P_KLANG = { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), U("PMOD TIEFE", PF_PMDEPTH, U_BIP) } };
 static const gd_ppage P_KLANG2 = { "KLANG 2", { CH("QUELLE", PF_SRC, 2, N_SRC), CH("ROLL", PF_ROLL, 9, N_ROLL), CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD) } };
 static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };
