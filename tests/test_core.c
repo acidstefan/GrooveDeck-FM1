@@ -221,15 +221,20 @@ static void test_step_keys(void)
         run_audio(&app, 1);
         CHECK(app.seq.pat.stepMask[0] == (before ^ ((uint64_t)1 << 5)), "STEP: weisse Taste 6 schaltet Step 6 nicht");
     }
-    /* schwarze Taste 10 = Bass waehlen; OCT- + OCT+ gehalten + schwarze Taste 1 = BD stumm */
+    /* schwarze Taste 10 = Bass waehlen; OCT- gehalten + schwarze Taste 1 = BD stumm; OCT+ + Taste 2 = SD solo */
     gd_app_post_key(&app, gd_black_key(9), 1);
-    gd_app_post_button(&app, GB_OCTDN, 1); gd_app_post_button(&app, GB_OCTUP, 1);
+    gd_app_post_button(&app, GB_OCTDN, 1);
     gd_app_post_key(&app, gd_black_key(0), 1);
-    gd_app_post_button(&app, GB_OCTUP, 0); gd_app_post_button(&app, GB_OCTDN, 0);
+    gd_app_post_button(&app, GB_OCTDN, 0);
+    gd_app_post_button(&app, GB_OCTUP, 1);
+    gd_app_post_key(&app, gd_black_key(1), 1);
+    gd_app_post_button(&app, GB_OCTUP, 0);
     run_audio(&app, 1);
     CHECK(app.part == GD_KBD1, "STEP: schwarze Taste 10 waehlt Bass nicht");
-    CHECK((app.seq.muteMask & 1u) != 0, "STEP: OCT-+OCT+ + schwarze Taste 1 schaltet BD nicht stumm");
-    CHECK(app.octave == 0 && app.part == GD_KBD1, "STEP: Mute-Kombination hat anderes veraendert");
+    CHECK((app.seq.muteMask & 1u) != 0, "STEP: OCT- + schwarze Taste 1 schaltet BD nicht stumm");
+    CHECK(app.seq.soloMask == 2u && gd_seq_muted(&app.seq, GD_KBD1) && !gd_seq_muted(&app.seq, 1), "STEP: OCT+ + schwarze Taste 2 setzt SD nicht solo");
+    CHECK(app.octave == 0 && app.stepPage == 0 && app.part == GD_KBD1, "STEP: Mute/Solo-Kombination hat anderes veraendert");
+    app.seq.soloMask = 0; app.seq.muteMask = 0;
 }
 
 /* Zwei-Kern-Pfad (Stimmen in 16er-Bus-Bloecken, Master getrennt) muss genau gd_app_audio entsprechen */
