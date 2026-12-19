@@ -94,6 +94,7 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
         case SC_CHAN: return (float)a->chanSel[a->part];
         case SC_MUTE: return (float)((a->seq.muteMask >> a->part) & 1u);
         case SC_TRANSP: return (float)a->transpose;
+        case SC_MODE: { const float *q = a->eng.parts[a->part].p; return (float)((q[d->field] > 0.5f) * 2 + (q[d->field + 1] > 0.5f)); }
         default: return 0.0f;
     }
 }
@@ -142,6 +143,13 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
         case SC_TRANSP:
             a->transpose = gd_roundi(v);
             break;
+        case SC_MODE: {   /* LFO/PMOD MODUS: TAKT und LOOP in einem Regler */
+            float *q = a->eng.parts[a->part].p;
+            q[d->field] = (gd_roundi(v) & 2) ? 1.0f : 0.0f;
+            q[d->field + 1] = (gd_roundi(v) & 1) ? 1.0f : 0.0f;
+            gd_engine_update(&a->eng);
+            break;
+        }
         case SC_MUTE:
             if (gd_roundi(v)) a->seq.muteMask |= (uint16_t)(1u << a->part);
             else a->seq.muteMask &= (uint16_t)~(1u << a->part);

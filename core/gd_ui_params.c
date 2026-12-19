@@ -26,6 +26,7 @@ static const char *const N_PMTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG", "NOISE
 static const char *const N_MUFF[] = { "AUS", "5k 6dB", "2.2k 6dB", "8k 6dB", "3.5k 6dB", "1.2k 6dB", "8k 12dB", "5k 12dB", "3.5k 12dB", "2.2k 12dB", "1.2k 12dB" };
 static const char *const N_AMPEG[] = { "HALTEN", "AUSKLINGEN" };
 static const char *const N_GLIDE[] = { "ZEIT", "INTERVALL" };
+static const char *const N_LMODE[] = { "EINMAL", "LOOP", "TAKT", "TAKT+LOOP" };
 
 /* lo/hi: stufenlose Werte (PK_CONT, PK_PCT) in Tausendsteln, sonst ganzzahlig (gd_pdesc_lo/hi) */
 #define P(l, f, k, lo, hi, n) { l, SC_PART, k, f, lo, hi, n, 0 }
@@ -51,15 +52,17 @@ static const gd_ppage P_KANAL = { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN,
 static const gd_ppage P_FILTER = { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } };
 static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_FTYPE), CH("STEILHEIT", PF_FLTMODEL, 3, N_FMODEL), U("OVERDRIVE", PF_OVERDRIVE, U_PCT),
                                                   CH("MUFFLER", PF_MUFFLER, 10, N_MUFF) } };
-static const gd_ppage P_KLANG = { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), U("PMOD TIEFE", PF_PMDEPTH, U_BIP) } };
-static const gd_ppage P_KLANG2 = { "KLANG 2", { CH("QUELLE", PF_SRC, 2, N_SRC), CH("ROLL", PF_ROLL, 9, N_ROLL), CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD) } };
+static const gd_ppage P_KLANG = { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), CH("QUELLE", PF_SRC, 2, N_SRC) } };
+static const gd_ppage P_AKZ_D = { "AKZENT/ROLL", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), CH("ROLL", PF_ROLL, 9, N_ROLL) } };
 static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };
 static const gd_ppage P_OSZ2 = { "OSZILLATOR 2", { CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_AKZENT = { "AKZENT", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), NONE } };
 static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), NONE } };
 static const gd_ppage P_LFO = { "LFO", { CH("MOD TYP", PF_MODTYPE, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, 3, N_MDEST) } };
-static const gd_ppage P_LFO2 = { "LFO 2", { SW("LFO SINUS", PF_MODSINE, N_ONOFF), SW("NOISE", PF_MODNOISE, N_ONOFF), SW("BPM SYNC", PF_MODSYNC, N_ONOFF), SW("TAKT-LFO", PF_MODBAR, N_ONOFF) } };
-static const gd_ppage P_LFO3 = { "LFO 3", { SW("LFO LOOP", PF_MODLOOP, N_ONOFF), SW("PMOD TAKT", PF_PMBAR, N_ONOFF), SW("PMOD LOOP", PF_PMLOOP, N_ONOFF), NONE } };
+static const gd_ppage P_LFO2 = { "LFO 2", { SW("LFO SINUS", PF_MODSINE, N_ONOFF), SW("NOISE", PF_MODNOISE, N_ONOFF), SW("BPM SYNC", PF_MODSYNC, N_ONOFF),
+                                           { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 3, N_LMODE, 0 } } };
+static const gd_ppage P_PMOD = { "PMOD (TONHOEHE)", { CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TIEFE", PF_PMDEPTH, U_BIP), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD),
+                                                      { "PMOD MODUS", SC_MODE, PK_CHOICE, PF_PMBAR, 0, 3, N_LMODE, 0 } } };
 static const gd_ppage P_FX1 = { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX1 EDIT1", GP_FX1_E1, 0, 1000, U_FX), GU("FX1 EDIT2", GP_FX1_E2, 0, 1000, U_FX), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } };
 static const gd_ppage P_FX2 = { "EFFEKT 2", { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX2 EDIT1", GP_FX2_E1, 0, 1000, U_FX), GU("FX2 EDIT2", GP_FX2_E2, 0, 1000, U_FX), NONE } };
 static const gd_ppage P_FX3 = { "EFFEKT 3", { G("FX3 TYP", GP_FX3_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX3 EDIT1", GP_FX3_E1, 0, 1000, U_FX), GU("FX3 EDIT2", GP_FX3_E2, 0, 1000, U_FX), NONE } };
@@ -77,9 +80,9 @@ static const gd_ppage P_ARP2 = { "ARP 2", { CH("ARP AUF", PF_ARP_HOLD, 2, N_ARPS
 static const gd_ppage *const L_HOME_D[] = { &P_SPUR_D, &P_MIXER };
 static const gd_ppage *const L_HOME_K[] = { &P_SPUR_K, &P_MIXER };
 static const gd_ppage *const L_HOME_0[] = { &P_SPUR_0, &P_MIXER_0 };
-static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_FILTER, &P_FILTER2, &P_KLANG, &P_KLANG2, &P_AKZENT };
+static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_FILTER, &P_FILTER2, &P_KLANG, &P_AKZ_D };
 static const gd_ppage *const L_SEL_K[] = { &P_KANAL, &P_FILTER, &P_FILTER2, &P_OSZ, &P_OSZ2, &P_AKZENT, &P_HUELLE };
-static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2, &P_LFO3 };
+static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2, &P_PMOD };
 static const gd_ppage *const L_FX[] = { &P_FX1, &P_FX2, &P_FX3 };
 static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3 };
 static const gd_ppage *const L_ARP[] = { &P_ARP, &P_CHORD, &P_ARP2 };
@@ -92,7 +95,7 @@ static const gd_ppage *const *pages_of(int page, int part, int *n)
     if (part == GD_ACCENT && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
     switch (page) {
         case PG_HOME: *n = 2; return kbd ? L_HOME_K : L_HOME_D;
-        case PG_SEL: *n = kbd ? 7 : 6; return kbd ? L_SEL_K : L_SEL_D;
+        case PG_SEL: *n = kbd ? 7 : 5; return kbd ? L_SEL_K : L_SEL_D;
         case PG_LFO: *n = 3; return L_LFO;
         case PG_FX: *n = 3; return L_FX;
         case PG_GLO: *n = 3; return L_GLO;
