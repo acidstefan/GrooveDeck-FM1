@@ -100,7 +100,7 @@ def fnv(b):
     return h
 
 
-MINI_GENRES = 10   # Firmware: nur die ersten zehn Richtungen (Platz im FM1-Abbild); alle Presets im Bedienfeld
+MINI_GENRES = (0, 1, 5)   # Firmware: Techno, House, Drum & Bass (Platz im FM1-Abbild); alle Presets im Bedienfeld
 
 def main():
     genres, subs, pres, chans, blob = parse(ROOT / "core" / "gd_presets_data.c")
@@ -109,7 +109,7 @@ def main():
 
     # ---- kleiner Satz: je Richtung das erste Preset (Untergruppe 0), dazu alle Kanal-Presets
     pick = []
-    for g in range(min(len(genres), MINI_GENRES)):
+    for g in [g for g in MINI_GENRES if g < len(genres)]:
         cand = [k for k, p in enumerate(pres) if p[0] == g and p[1] == 0] or [k for k, p in enumerate(pres) if p[0] == g]
         if cand:
             pick.append(cand[0])
