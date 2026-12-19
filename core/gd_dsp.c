@@ -149,6 +149,7 @@ float gd_global_default(int id)
         case GP_GOODAMT: return 0.3f;
         case GP_GOODAUTO: return 1.0f;
         case GP_MASTERVOL: return 0.8f;
+        case GP_LEVELMAX: return 0.5f;
         default: return 0.0f;
     }
 }
@@ -926,10 +927,10 @@ static void kit_attach(gd_engine *e, int part, gd_voice *v)
     v->sg = (2.0f / 32768.0f) * (float)vel / (float)best->vel;
 }
 
-GD_HOT static void play_sample(const gd_part *P, gd_voice *v, float *pl, float *pr, int c)
+GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v, float *pl, float *pr, int c)
 {
     const float *q = P->p;
-    const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f, pan = gd_clampf(q[PF_PAN], 0.0f, 1.0f);
+    const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX], pan = gd_clampf(q[PF_PAN], 0.0f, 1.0f);
     const float gl = gain * gd_cos01(pan * 0.25f) * v->sg, gr = gain * gd_sin01(pan * 0.25f) * v->sg;
     const int16_t *s = v->smp + v->spos;
     int n = (int)(v->slen - v->spos), i;
@@ -970,7 +971,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const float od = gd_minf(q[PF_OVERDRIVE], 1.0f);
     const float odD = 1.0f + od * 14.0f, odG = 0.45f + 0.55f / odD, mufMix = gd_minf(1.0f, od * 1.5f);
     const int muffler = q[PF_MUFFLER] > 0.5f;
-    const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f;
+    const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX];
     const float pan0 = q[PF_PAN];
     /* beim Vorrechnen (Kit) kommt die Stimme ohne Level/Pan nach pl */
     const float gL0 = e->baking ? 1.0f : gain * gd_cos01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f);
@@ -1215,7 +1216,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (lfo_needed(P, part)) lfo_run(e, P, e->beatPos, binc, c, &L);
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
         for (k = 0; k < nv; ++k) if (P->v[k].active) {
-            if (P->v[k].smp) play_sample(P, &P->v[k], pl, pr, c);
+            if (P->v[k].smp) play_sample(e, P, &P->v[k], pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
         }
         for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;

@@ -74,6 +74,7 @@ typedef struct {
     /* Zeit im Audio-Task (ms), Halte-Funktionen, Aenderungsmerker */
     uint32_t audioMs, btnDownMs[GB_COUNT];
     int holdDone[GB_COUNT], comboUsed[GB_COUNT];
+    uint32_t encMs[GE_COUNT];      /* letzte Rastung je Drehregler (Beschleunigung) */
     int dirty, transpose;
     int octMuteUsed;              /* OCT- + OCT+ gehalten: schon eine Mute-Taste benutzt */
     int flashMs[GD_PARTS];        /* Aufblitzen der Tasten-LEDs beim Ausloesen eines Drums */

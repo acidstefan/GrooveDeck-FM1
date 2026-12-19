@@ -172,7 +172,11 @@ GD_COLD static void draw_knobs(const gd_app *a, gd_canvas *c)
     int k;
     if (118 >= c->y0 + c->h) return;
     fill(c, 0, 118, 240, 14, C_PANEL);
-    gd_snprintf(b, sizeof b, "%s %c  -  %s", gd_page_name(a->page), a->sub ? 'B' : 'A', gd_part_short(a->part));
+    {
+        const int n = gd_page_count(a->page, a->part);
+        if (n > 1) gd_snprintf(b, sizeof b, "%s %d/%d - %s", gd_page_title(a->page, a->sub, a->part), a->sub + 1, n, gd_part_short(a->part));
+        else gd_snprintf(b, sizeof b, "%s - %s", gd_page_title(a->page, a->sub, a->part), gd_part_short(a->part));
+    }
     text(c, 4, 122, b, C_ACC, 1);
     {   /* Soundgoodizer-Anzeige: 12 Baender */
         int i;
@@ -207,12 +211,84 @@ GD_COLD static void draw_message(const gd_app *a, gd_canvas *c)
     text_c(c, 120, 99, a->msg, C_BG, 1);
 }
 
+/* HOME: alle Spuren untereinander mit ihren gesetzten Steps (BS/LD mit Notennamen), darunter die vier Kanalregler */
+#define HOME_Y 32
+static int row_h(int p) { return gd_is_kbd(p) ? 18 : 10; }
+
+GD_COLD static void draw_tracks(const gd_app *a, gd_canvas *c)
+{
+    static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
+    const gd_pattern *pt = &a->seq.pat;
+    const int pl = pt->patLen, base = a->stepPage * 16;
+    int r, y = HOME_Y;
+    for (r = 0; r < 12; ++r) {
+        const int p = order[r], h = row_h(p), sel = p == a->part, muted = (a->seq.muteMask >> p) & 1u;
+        const uint16_t pc = part_color(p);
+        int i;
+        if (y >= c->y0 + c->h || y + h <= c->y0) { y += h; continue; }
+        if (sel) fill(c, 0, y, 22, h - 1, pc);
+        text(c, 3, y + (h - 8) / 2 + 1, gd_part_short(p), sel ? C_BG : (muted ? C_LINE : (pt->stepMask[p] ? C_TEXT : C_DIM)), 1);
+        for (i = 0; i < 16; ++i) {
+            const int st = base + i, x = 24 + i * 13 + i / 4;
+            const int on = st < pl && ((pt->stepMask[p] >> st) & 1u);
+            const int cur = a->seq.playing && a->seq.currentStep == st;
+            uint16_t col = st >= pl ? C_BG : (on ? (muted ? C_LINE : pc) : ((i & 3) == 0 ? C_BEAT : C_STEP_OFF));
+            if (cur && st < pl) { fill(c, x - 1, y - 1, 14, h + 1, C_CURSOR); }
+            fill(c, x, y, 12, h - 1, col);
+            if (on && gd_is_kbd(p)) {   /* Notenname, Oktave als kleine Ziffer darunter nicht: Zeile zu niedrig */
+                char nn[6];
+                note_name(pt->kbdNote[p - GD_KBD1][st], nn, sizeof nn);
+                nn[nn[1] == '#' ? 2 : 1] = 0;
+                text_c(c, x + 6, y + 5, nn, C_BG, 1);
+            }
+        }
+        y += h;
+    }
+}
+
+GD_COLD static void draw_home_knobs(const gd_app *a, gd_canvas *c)
+{
+    const int pl = a->seq.pat.patLen, base = a->stepPage * 16;
+    char b[40];
+    int k;
+    if (170 >= c->y0 + c->h) return;
+    fill(c, 0, 170, 240, 12, C_PANEL);
+    gd_snprintf(b, sizeof b, "%s %d-%d/%d", a->stepMode ? "STEP" : "PLAY", base + 1, base + 16 < pl ? base + 16 : pl, pl);
+    text(c, 4, 172, b, a->stepMode ? C_ACC : C_PLAY, 1);
+    if (!a->stepMode && (a->octave || a->transpose)) {
+        gd_snprintf(b, sizeof b, "OKT %+d TR %+d", a->octave, a->transpose);
+        text(c, 104, 172, b, C_TEXT, 1);
+    }
+    text(c, 236 - text_w(gd_part_short(a->part), 1), 172, gd_part_short(a->part), part_color(a->part), 1);
+    for (k = 0; k < 4; ++k) {
+        const gd_pdesc *d = gd_page_param(PG_HOME, 0, a->part, k);
+        const int x = k * 60;
+        fill(c, x + 1, 184, 58, 55, C_PANEL);
+        if (!d) { text_c(c, x + 30, 205, "-", C_LINE, 1); continue; }
+        {
+            char lb[12];
+            strncpy(lb, d->label, 9); lb[9] = 0;
+            text_c(c, x + 30, 188, lb, C_DIM, 1);
+        }
+        gd_param_format(a, d, b, sizeof b);
+        if (text_w(b, 2) <= 56) text_c(c, x + 30, 202, b, C_TEXT, 2);
+        else { b[9] = 0; text_c(c, x + 30, 206, b, C_TEXT, 1); }
+        fill(c, x + 5, 228, 50, 5, C_STEP_OFF);
+        fill(c, x + 5, 228, gd_roundi(50.0f * gd_param_norm(a, d)), 5, part_color(a->part));
+    }
+}
+
 GD_COLD void gd_ui_draw(const gd_app *a, gd_canvas *c)
 {
     fill(c, 0, c->y0, GD_LCD_W, c->h, C_BG);
     draw_header(a, c);
-    draw_parts(a, c);
-    draw_steps(a, c);
-    draw_knobs(a, c);
+    if (a->page == PG_HOME) {
+        draw_tracks(a, c);
+        draw_home_knobs(a, c);
+    } else {
+        draw_parts(a, c);
+        draw_steps(a, c);
+        draw_knobs(a, c);
+    }
     draw_message(a, c);
 }

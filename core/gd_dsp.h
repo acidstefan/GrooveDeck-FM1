@@ -36,6 +36,7 @@ enum {
 enum {
     GP_TEMPO = 0, GP_GATE, GP_FXCHAIN, GP_TUBEMASTER, GP_GOODON, GP_GOODAMT, GP_GOODSTYLE, GP_GOODAUTO, GP_MASTERVOL,
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
+    GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_COUNT
 };
 

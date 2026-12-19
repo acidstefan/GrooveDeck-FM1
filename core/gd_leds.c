@@ -58,7 +58,12 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
     /* ------------------------------------------------ Buttons (14) */
     for (k = 0; k < GB_COUNT; ++k) btn[k] = L_OFF;
     if (a->page >= 0 && a->page < PG_COUNT)
-        btn[pageBtn[a->page]] = a->sub ? blink(now, 1000u, L_ON, L_MID) : L_ON; /* Seite B: langsames Pulsieren */
+    {   /* Kanalseiten: ENV leuchtet bei den Filterseiten, EDIT bei Klang/Oszillator; Folgeseiten pulsieren langsam */
+        int pb = pageBtn[a->page];
+        if (a->page == PG_SEL) pb = (a->sub == 1 || a->sub == 2) ? GB_ENV : ((a->sub == 3 || a->sub == 4) ? GB_EDIT : GB_SEL);
+        const int later = a->page == PG_SEL ? (a->sub == 2 || a->sub == 4 || a->sub == 5) : a->sub > 0;
+        btn[pb] = later ? blink(now, 1000u, L_ON, L_MID) : L_ON;
+    }
     if (a->page != PG_ARP && (a->eng.parts[GD_KBD1].p[PF_ARP_ON] > 0.5f || a->eng.parts[GD_KBD2].p[PF_ARP_ON] > 0.5f))
         btn[GB_ARP] = L_DIM;                         /* Arp laeuft auf Bass oder Lead */
     btn[GB_SEQ] = a->stepMode ? L_ON : L_OFF;

@@ -93,6 +93,7 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
         case SC_PATLEN: return (float)a->seq.pat.patLen;
         case SC_CHAN: return (float)a->chanSel[a->part];
         case SC_MUTE: return (float)((a->seq.muteMask >> a->part) & 1u);
+        case SC_TRANSP: return (float)a->transpose;
         default: return 0.0f;
     }
 }
@@ -101,7 +102,7 @@ static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
-    if (d->kind == PK_CONT) v = gd_clampf(v + 0.01f * (float)delta, d->lo, d->hi);
+    if (d->kind == PK_CONT || d->kind == PK_PCT) v = gd_clampf(v + 0.01f * (float)delta, d->lo, d->hi);
     else if (d->kind == PK_TEMPO) v = gd_clampf((float)gd_roundi(v) + (float)delta, d->lo, d->hi);
     else if (d->scope == SC_CHAN) v = (float)gd_clampi(gd_roundi(v) + delta, 0, gd_chan_preset_count(a->part) - 1);
     else v = (float)gd_clampi(gd_roundi(v) + delta, (int)d->lo, (int)d->hi);
@@ -131,6 +132,9 @@ static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             }
             break;
         }
+        case SC_TRANSP:
+            a->transpose = gd_roundi(v);
+            break;
         case SC_MUTE:
             if (gd_roundi(v)) a->seq.muteMask |= (uint16_t)(1u << a->part);
             else a->seq.muteMask &= (uint16_t)~(1u << a->part);
@@ -239,11 +243,7 @@ static void key_event(gd_app *a, int key, int down)
         if (gd_is_kbd(part)) {
             note = gd_clampi(GD_KEY_BASE_NOTE + key + 12 * a->octave + a->transpose, 0, 127);
             a->lastNote[part - GD_KBD1] = note;
-        } else {
-            /* Drum gewaehlt: unterste neun Tasten = Drum 1..7B (Fingerdrumming), sonst der gewaehlte Part */
-            if (key < 9) p = key;
-            note = 60;
-        }
+        } else note = 60;   /* Drum gewaehlt: jede Taste spielt diesen Kanal */
         if (p == GD_ACCENT) return;
         a->keyNote[key] = note;
         a->keyPart[key] = p;
@@ -292,11 +292,16 @@ static void button_event(gd_app *a, int b, int down)
     a->btnDown[b] = down;
     if (down) { a->btnDownMs[b] = a->audioMs; a->holdDone[b] = 0; a->comboUsed[b] = 0; }
     if (pageOf[b] >= 0) {
-        const int pg = pageOf[b];
+        int pg = pageOf[b], first = 0, n;
         if (!down) return;
         if (pg == PG_ARP && !gd_is_kbd(a->part)) { message(a, "ARP nur fuer BS/LD"); return; }
-        if (a->page == pg) a->sub = a->sub ? 0 : 1;   /* erneut druecken: Seite B (kein ^=: EF40 kennt der Emulator nicht) */
-        else { a->page = pg; a->sub = 0; }
+        /* ENV und EDIT sind Teil der Kanalseiten (SEL): sie springen zu Filter bzw. Klang/Oszillator */
+        if (pg == PG_ENV) { pg = PG_SEL; first = 1; }
+        else if (pg == PG_EDIT) { pg = PG_SEL; first = 3; }
+        n = gd_page_count(pg, a->part);
+        if (a->page == pg && b != GB_SEL && first) a->sub = (a->sub == first) ? first + 1 : first;   /* ENV/EDIT: zwei Seiten */
+        else if (a->page == pg) a->sub = a->sub + 1 < n ? a->sub + 1 : 0;   /* erneut druecken: naechste Seite */
+        else { a->page = pg; a->sub = first; }
         return;
     }
     switch (b) {
@@ -490,14 +495,24 @@ static void encoder_event(gd_app *a, int enc, int delta)
         message(a, m);
         return;
     }
-    if (enc == GE_ALGO) { /* Tempo */
+    if (enc == GE_ALGO) { /* Tempo, schnell drehen = groessere Schritte */
+        const uint32_t dt = a->audioMs - a->encMs[enc];
+        a->encMs[enc] = a->audioMs;
+        delta *= dt < 25u ? 5 : (dt < 60u ? 2 : 1);
         a->eng.g[GP_TEMPO] = gd_clampf((float)gd_roundi(a->eng.g[GP_TEMPO]) + (float)delta, 20.0f, 300.0f);
         gd_engine_update(&a->eng);
         return;
     }
     if (enc >= GE_K1 && enc <= GE_K4) {
         const gd_pdesc *d = gd_page_param(a->page, a->sub, a->part, enc - GE_K1);
-        if (d) param_change(a, d, delta);
+        if (d) {
+            /* schnell drehen = groessere Schritte (nur stufenlose Werte, Tempo, Laenge) */
+            const uint32_t dt = a->audioMs - a->encMs[enc];
+            a->encMs[enc] = a->audioMs;
+            if (d->kind == PK_CONT || d->kind == PK_PCT || d->kind == PK_TEMPO || d->scope == SC_PATLEN)
+                delta *= dt < 25u ? 5 : (dt < 60u ? 2 : 1);
+            param_change(a, d, delta);
+        }
     }
 }
 
@@ -517,6 +532,8 @@ static void apply_events(gd_app *a)
         ++a->uiStamp;
     }
     if (!is_ui_part(a->part)) a->part = 0;
+    if (a->page == PG_ARP && !gd_is_kbd(a->part)) { a->page = PG_HOME; a->sub = 0; }
+    if (a->sub >= gd_page_count(a->page, a->part)) a->sub = 0;
 }
 
 static void advance(gd_app *a, int n)

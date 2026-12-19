@@ -3,8 +3,8 @@
 #define GD_UI_PARAMS_H
 #include "gd_app.h"
 
-enum { SC_NONE = 0, SC_GLOBAL, SC_PART, SC_PATLEN, SC_CHAN, SC_MUTE };
-enum { PK_CONT = 0, PK_CHOICE, PK_SWITCH, PK_INT, PK_TEMPO, PK_STYLE, PK_FORM, PK_GRID, PK_VOICING, PK_CHAN };
+enum { SC_NONE = 0, SC_GLOBAL, SC_PART, SC_PATLEN, SC_CHAN, SC_MUTE, SC_TRANSP };
+enum { PK_CONT = 0, PK_CHOICE, PK_SWITCH, PK_INT, PK_TEMPO, PK_STYLE, PK_FORM, PK_GRID, PK_VOICING, PK_CHAN, PK_PCT };
 
 typedef struct {
     const char *label;
@@ -16,6 +16,8 @@ typedef struct {
 
 const gd_pdesc *gd_page_param(int page, int sub, int part, int knob);
 const char *gd_page_name(int page);
+int gd_page_count(int page, int part);                 /* Unterseiten (erneutes Druecken der Taste) */
+const char *gd_page_title(int page, int sub, int part);
 const char *gd_part_short(int part);
 float gd_param_value(const gd_app *a, const gd_pdesc *d);
 void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap);

@@ -23,66 +23,97 @@ static const char *const N_SWEEP[] = { "FAST", "NORMAL", "SLOW" };
 #define G(l, f, k, lo, hi, n) { l, SC_GLOBAL, k, f, lo, hi, n }
 #define C(l, f) P(l, f, PK_CONT, 0.0f, 1.0f, 0)
 
-/* [Seite][Unterseite][Knopf]; Varianten fuer Drum- und Keyboard-Parts bei EDIT */
-static const gd_pdesc pg_home[2][4] = {
-    { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("LEVEL", PF_LEVEL) },
-    { C("PAN", PF_PAN), C("EG TIME", PF_EGTIME), C("TUBE", PF_TUBE), { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF } } };
-static const gd_pdesc pg_env[2][4] = {
-    { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("EG TIME", PF_EGTIME) },
-    { P("FLT TYP", PF_FTYPE, PK_CHOICE, 0, 3, N_FTYPE), P("MODELL", PF_FLTMODEL, PK_CHOICE, 0, 2, N_FMODEL),
-      C("ACC SWEEP", PF_ACCSWEEP), C("OVERDRIVE", PF_OVERDRIVE) } };
-static const gd_pdesc pg_lfo[2][4] = {
-    { P("MOD TYP", PF_MODTYPE, PK_CHOICE, 0, 4, N_MTYPE), C("MOD TIEFE", PF_MODDEPTH), C("MOD TEMPO", PF_MODSPEED),
-      P("MOD ZIEL", PF_MODDEST, PK_CHOICE, 0, 3, N_MDEST) },
-    { P("LFO SINUS", PF_MODSINE, PK_SWITCH, 0, 1, N_ONOFF), P("NOISE", PF_MODNOISE, PK_SWITCH, 0, 1, N_ONOFF),
-      P("BPM SYNC", PF_MODSYNC, PK_SWITCH, 0, 1, N_ONOFF), P("TAKT-LFO", PF_MODBAR, PK_SWITCH, 0, 1, N_ONOFF) } };
-static const gd_pdesc pg_edit_drum[2][4] = {
-    { C("PITCH", PF_PITCH), C("AMP DECAY", PF_AMPDECAY), C("LOW BOOST", PF_LOWBOOST), C("PAN", PF_PAN) },
-    { P("QUELLE", PF_SRC, PK_CHOICE, 1, 2, N_SRC), C("TUBE", PF_TUBE), P("ROLL", PF_ROLL, PK_SWITCH, 0, 1, N_ONOFF),
-      C("PMOD TIEFE", PF_PMDEPTH) } };
-static const gd_pdesc pg_edit_kbd[2][4] = {
-    { P("OSC1", PF_OSC1, PK_CHOICE, 0, 2, N_WAVE), P("OSC2", PF_OSC2, PK_CHOICE, 0, 2, N_WAVE), C("OSC2 PITCH", PF_OSC2P),
-      C("OSC BAL", PF_OSCBAL) },
-    { P("OSC MOD", PF_OSCMOD, PK_CHOICE, 0, 3, N_OSCMOD), C("GLIDE", PF_PITCH), P("DIST", PF_DIST, PK_SWITCH, 0, 1, N_ONOFF),
-      C("TRACKING", PF_FLTTRACK) } };
-static const gd_pdesc pg_fx[2][4] = {
-    { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX1 EDIT1", GP_FX1_E1, PK_CONT, 0, 1, 0),
-      G("FX1 EDIT2", GP_FX1_E2, PK_CONT, 0, 1, 0), P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF) },
-    { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX2 EDIT1", GP_FX2_E1, PK_CONT, 0, 1, 0),
-      G("FX2 EDIT2", GP_FX2_E2, PK_CONT, 0, 1, 0), P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL) } };
-static const gd_pdesc pg_glo[2][4] = {
-    { G("TEMPO", GP_TEMPO, PK_TEMPO, 20, 300, 0), { "LAENGE", SC_PATLEN, PK_INT, 0, 1, 64, 0 },
-      G("GATE", GP_GATE, PK_CONT, 0.05f, 0.95f, 0), G("GOODIZER", GP_GOODAMT, PK_CONT, 0, 1, 0) },
-    { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
-      G("MASTER TUBE", GP_TUBEMASTER, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } };
-static const gd_pdesc pg_arp[2][4] = {
-    { P("ARP", PF_ARP_ON, PK_SWITCH, 0, 1, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0),
-      P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) },
-    { P("CHORD", PF_CHORD_ON, PK_SWITCH, 0, 1, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0),
-      P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), C("ARP GATE", PF_ARP_GATE) } };
-static const gd_pdesc pg_sel[3] = {
-    { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF },
-    C("LEVEL", PF_LEVEL) };
-static const gd_pdesc pg_sel_sweep = P("SWEEP TEMPO", PF_SWEEPSPD, PK_CHOICE, 0, 2, N_SWEEP);
+/* Seiten: jede Taste schaltet bei erneutem Druck durch ihre Unterseiten (Anzahl je Taste unterschiedlich).
+   HOME: die vier wichtigsten Kanalregler. SEL: alle Einstellungen des gewaehlten Kanals, thematisch gruppiert
+   (ENV und EDIT springen in diese Folge). FX: nur die drei globalen Effekte. GLO: alles Globale. */
+typedef struct { const char *title; gd_pdesc k[4]; } gd_ppage;
+#define NONE { 0, SC_NONE, 0, 0, 0, 0, 0 }
+
+static const gd_ppage pg_home_drum[1] = {
+    { "KANAL", { C("LEVEL", PF_LEVEL), C("PITCH", PF_PITCH), C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } } };
+static const gd_ppage pg_home_kbd[1] = {
+    { "KANAL", { C("LEVEL", PF_LEVEL), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -12, 12, 0 }, C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO) } } };
+static const gd_ppage pg_sel_drum[6] = {
+    { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF }, C("LEVEL", PF_LEVEL), C("PAN", PF_PAN) } },
+    { "FILTER", { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("EG TIME", PF_EGTIME) } },
+    { "FILTER 2", { P("FLT TYP", PF_FTYPE, PK_CHOICE, 0, 3, N_FTYPE), P("MODELL", PF_FLTMODEL, PK_CHOICE, 0, 2, N_FMODEL),
+                    C("ACC SWEEP", PF_ACCSWEEP), C("OVERDRIVE", PF_OVERDRIVE) } },
+    { "KLANG", { C("PITCH", PF_PITCH), C("AMP DECAY", PF_AMPDECAY), C("LOW BOOST", PF_LOWBOOST), C("PMOD TIEFE", PF_PMDEPTH) } },
+    { "KLANG 2", { P("QUELLE", PF_SRC, PK_CHOICE, 1, 2, N_SRC), P("ROLL", PF_ROLL, PK_SWITCH, 0, 1, N_ONOFF), C("TUBE", PF_TUBE),
+                   P("SWEEP TEMPO", PF_SWEEPSPD, PK_CHOICE, 0, 2, N_SWEEP) } },
+    { "EFFEKT", { P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL), NONE, NONE } } };
+static const gd_ppage pg_sel_kbd[6] = {
+    { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF }, C("LEVEL", PF_LEVEL), C("PAN", PF_PAN) } },
+    { "FILTER", { C("CUTOFF", PF_CUTOFF), C("RESO", PF_RESO), C("EG INT", PF_EGINT), C("EG TIME", PF_EGTIME) } },
+    { "FILTER 2", { P("FLT TYP", PF_FTYPE, PK_CHOICE, 0, 3, N_FTYPE), P("MODELL", PF_FLTMODEL, PK_CHOICE, 0, 2, N_FMODEL),
+                    C("ACC SWEEP", PF_ACCSWEEP), C("OVERDRIVE", PF_OVERDRIVE) } },
+    { "OSZILLATOR", { P("OSC1", PF_OSC1, PK_CHOICE, 0, 2, N_WAVE), P("OSC2", PF_OSC2, PK_CHOICE, 0, 2, N_WAVE), C("OSC2 PITCH", PF_OSC2P),
+                      C("OSC BAL", PF_OSCBAL) } },
+    { "OSZILLATOR 2", { P("OSC MOD", PF_OSCMOD, PK_CHOICE, 0, 3, N_OSCMOD), C("GLIDE", PF_PITCH), P("DIST", PF_DIST, PK_SWITCH, 0, 1, N_ONOFF),
+                        C("TRACKING", PF_FLTTRACK) } },
+    { "EFFEKT", { P("FX SEND", PF_FXSEND, PK_SWITCH, 0, 1, N_ONOFF), P("FX WAHL", PF_FXSEL, PK_CHOICE, 0, 2, N_FXSEL), C("TUBE", PF_TUBE),
+                  P("SWEEP TEMPO", PF_SWEEPSPD, PK_CHOICE, 0, 2, N_SWEEP) } } };
+static const gd_ppage pg_lfo[2] = {
+    { "LFO", { P("MOD TYP", PF_MODTYPE, PK_CHOICE, 0, 4, N_MTYPE), C("MOD TIEFE", PF_MODDEPTH), C("MOD TEMPO", PF_MODSPEED),
+               P("MOD ZIEL", PF_MODDEST, PK_CHOICE, 0, 3, N_MDEST) } },
+    { "LFO 2", { P("LFO SINUS", PF_MODSINE, PK_SWITCH, 0, 1, N_ONOFF), P("NOISE", PF_MODNOISE, PK_SWITCH, 0, 1, N_ONOFF),
+                 P("BPM SYNC", PF_MODSYNC, PK_SWITCH, 0, 1, N_ONOFF), P("TAKT-LFO", PF_MODBAR, PK_SWITCH, 0, 1, N_ONOFF) } } };
+static const gd_ppage pg_fx[3] = {
+    { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX1 EDIT1", GP_FX1_E1, PK_CONT, 0, 1, 0),
+                    G("FX1 EDIT2", GP_FX1_E2, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
+    { "EFFEKT 2", { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX2 EDIT1", GP_FX2_E1, PK_CONT, 0, 1, 0),
+                    G("FX2 EDIT2", GP_FX2_E2, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
+    { "EFFEKT 3", { G("FX3 TYP", GP_FX3_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), G("FX3 EDIT1", GP_FX3_E1, PK_CONT, 0, 1, 0),
+                    G("FX3 EDIT2", GP_FX3_E2, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } } };
+static const gd_ppage pg_glo[3] = {
+    { "GLOBAL", { G("TEMPO", GP_TEMPO, PK_TEMPO, 20, 300, 0), { "LAENGE", SC_PATLEN, PK_INT, 0, 1, 64, 0 },
+                  G("GATE", GP_GATE, PK_CONT, 0.05f, 0.95f, 0), G("GOODIZER", GP_GOODAMT, PK_CONT, 0, 1, 0) } },
+    { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
+                    G("MASTER TUBE", GP_TUBEMASTER, PK_CONT, 0, 1, 0), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } },
+    { "PEGEL", { G("KANAL 100 =", GP_LEVELMAX, PK_PCT, 0.1f, 1.0f, 0), NONE, NONE, NONE } } };
+static const gd_ppage pg_arp[2] = {
+    { "ARP", { P("ARP", PF_ARP_ON, PK_SWITCH, 0, 1, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0),
+               P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } },
+    { "CHORD", { P("CHORD", PF_CHORD_ON, PK_SWITCH, 0, 1, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0),
+                 P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), C("ARP GATE", PF_ARP_GATE) } } };
+
+static const gd_ppage *pages_of(int page, int part, int *n)
+{
+    const int kbd = gd_is_kbd(part);
+    *n = 0;
+    if (part == GD_ACCENT && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
+    switch (page) {
+        case PG_HOME: *n = 1; return kbd ? pg_home_kbd : pg_home_drum;
+        case PG_SEL: *n = 6; return kbd ? pg_sel_kbd : pg_sel_drum;
+        case PG_LFO: *n = 2; return pg_lfo;
+        case PG_FX: *n = 3; return pg_fx;
+        case PG_GLO: *n = 3; return pg_glo;
+        case PG_ARP: if (!kbd) return 0; *n = 2; return pg_arp;
+        default: return 0;
+    }
+}
+
+int gd_page_count(int page, int part)
+{
+    int n;
+    (void)pages_of(page, part, &n);
+    return n > 0 ? n : 1;
+}
 
 const gd_pdesc *gd_page_param(int page, int sub, int part, int k)
 {
-    const int kbd = gd_is_kbd(part);
-    sub &= 1;
-    if (k < 0 || k > 3) return 0;
-    if (part == GD_ACCENT && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
-    if (part == GD_ACCENT && page == PG_FX && k == 3) return 0;
-    switch (page) {
-        case PG_HOME: return &pg_home[sub][k];
-        case PG_ENV: return &pg_env[sub][k];
-        case PG_LFO: return &pg_lfo[sub][k];
-        case PG_EDIT: return kbd ? &pg_edit_kbd[sub][k] : &pg_edit_drum[sub][k];
-        case PG_FX: return &pg_fx[sub][k];
-        case PG_GLO: return &pg_glo[sub][k];
-        case PG_ARP: return kbd ? &pg_arp[sub][k] : 0;
-        case PG_SEL: return k == 3 ? &pg_sel_sweep : &pg_sel[k];
-        default: return 0;
-    }
+    int n;
+    const gd_ppage *pg = pages_of(page, part, &n);
+    if (!pg || k < 0 || k > 3 || sub < 0 || sub >= n) return 0;
+    return pg[sub].k[k].scope == SC_NONE ? 0 : &pg[sub].k[k];
+}
+
+const char *gd_page_title(int page, int sub, int part)
+{
+    int n;
+    const gd_ppage *pg = pages_of(page, part, &n);
+    if (!pg || sub < 0 || sub >= n) return gd_page_name(page);
+    return pg[sub].title;
 }
 
 const char *gd_page_name(int page)
@@ -104,7 +135,8 @@ void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int cap)
     switch (d->kind) {
         case PK_CONT: gd_snprintf(buf, (size_t)cap, "%d", gd_roundi(v * 100.0f)); break;
         case PK_TEMPO: gd_snprintf(buf, (size_t)cap, "%.1f", (double)v); break;
-        case PK_INT: gd_snprintf(buf, (size_t)cap, "%d", d->field == PF_ARP_OCT ? iv + 1 : iv); break;
+        case PK_PCT: gd_snprintf(buf, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); break;
+        case PK_INT: gd_snprintf(buf, (size_t)cap, d->scope == SC_TRANSP ? "%+d" : "%d", d->field == PF_ARP_OCT && d->scope == SC_PART ? iv + 1 : iv); break;
         case PK_CHOICE:
         case PK_SWITCH:
             gd_snprintf(buf, (size_t)cap, "%s", d->names ? d->names[gd_clampi(iv, (int)d->lo, (int)d->hi)] : "?");
