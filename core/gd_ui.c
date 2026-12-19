@@ -192,7 +192,7 @@ GD_COLD static void draw_knobs(const gd_app *a, gd_canvas *c)
         gd_snprintf(b, sizeof b, "%d", k + 1);
         text(c, x + 6, y + 4, b, C_ACC, 1);
         if (!d) { text(c, x + 16, y + 4, "-", C_LINE, 1); continue; }
-        text(c, x + 16, y + 4, d->label, C_DIM, 1);
+        text(c, x + 16, y + 4, gd_param_label(a, d, b, sizeof b), C_DIM, 1);
         gd_param_format(a, d, b, sizeof b);
         if (text_w(b, 2) <= 108) text(c, x + 6, y + 17, b, C_TEXT, 2);
         else { b[18] = 0; text(c, x + 6, y + 20, b, C_TEXT, 1); }
@@ -308,7 +308,7 @@ GD_COLD static void draw_home_knobs(const gd_app *a, gd_canvas *c)
         if (!d) { text_c(c, x + 30, 205, "-", C_LINE, 1); continue; }
         {
             char lb[12];
-            strncpy(lb, d->label, 9); lb[9] = 0;
+            strncpy(lb, gd_param_label(a, d, b, sizeof b), 9); lb[9] = 0;
             text_c(c, x + 30, 188, lb, C_DIM, 1);
         }
         gd_param_format(a, d, b, sizeof b);

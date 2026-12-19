@@ -284,18 +284,16 @@ GD_COLD static void select_part(gd_app *a, int delta)
     a->part = order[cur];
 }
 
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+/* FM-1: immer Speicherplaetze (project.c); ohne Nutzerspeicher (Emulator) nur eine Meldung */
 GD_COLD static void do_save(gd_app *a)
 {
     char m[32];
-    const int cap = a->slot_load ? 4064 : (int)sizeof a->user;   /* FM-1: ein Flash-Sektor je Platz */
-    const int n = gd_preset_save(&a->seq, a->user, cap);
+    const int n = gd_preset_save(&a->seq, a->user, 4064);   /* ein Flash-Sektor je Platz */
     if (n < 0) { message(a, "Speicher voll"); return; }
-    a->userLen = n;
-    a->userValid = 1;
     a->dirty = 0;
-    if (a->save_hook && a->save_hook(a->slot, a->user, n) != 0) { message(a, "Flash-Fehler"); return; }
-    if (a->slot_load) gd_snprintf(m, sizeof m, "Gesichert auf U%02d", a->slot + 1);
-    else gd_snprintf(m, sizeof m, "Gesichert");
+    if (!a->save_hook || a->save_hook(a->slot, a->user, n) != 0) { message(a, "Flash-Fehler"); return; }
+    gd_snprintf(m, sizeof m, "Gesichert auf U%02d", a->slot + 1);
     message(a, m);
 }
 
@@ -303,19 +301,32 @@ GD_COLD static void do_save(gd_app *a)
 GD_COLD static void do_load(gd_app *a)
 {
     char m[32];
-    if (a->slot_load) {
-        const int n = a->slot_load(a->slot, a->user, (int)sizeof a->user);
-        if (n <= 0) { gd_snprintf(m, sizeof m, "U%02d ist leer", a->slot + 1); message(a, m); return; }
-        a->userLen = n;
-        a->userValid = 1;
-    }
+    const int n = a->slot_load ? a->slot_load(a->slot, a->user, (int)sizeof a->user) : -1;
+    if (n <= 0) gd_snprintf(m, sizeof m, "U%02d ist leer", a->slot + 1);
+    else { gd_preset_load_data(&a->seq, a->user, n); a->dirty = 0; gd_snprintf(m, sizeof m, "U%02d geladen", a->slot + 1); }
+    message(a, m);
+}
+#else
+/* Bedienfeld/PC: ein Stand im Arbeitsspeicher (keine Speicherplaetze) */
+GD_COLD static void do_save(gd_app *a)
+{
+    const int n = gd_preset_save(&a->seq, a->user, (int)sizeof a->user);
+    if (n < 0) { message(a, "Speicher voll"); return; }
+    a->userLen = n;
+    a->userValid = 1;
+    a->dirty = 0;
+    if (a->save_hook && a->save_hook(a->slot, a->user, n) != 0) { message(a, "Flash-Fehler"); return; }
+    message(a, "Gesichert");
+}
+
+GD_COLD static void do_load(gd_app *a)
+{
     if (!a->userValid) { message(a, "Noch nichts gesichert"); return; }
     gd_preset_load_data(&a->seq, a->user, a->userLen);
     a->dirty = 0;
-    if (a->slot_load) gd_snprintf(m, sizeof m, "U%02d geladen", a->slot + 1);
-    else gd_snprintf(m, sizeof m, "Benutzerstand geladen");
-    message(a, m);
+    message(a, "Benutzerstand geladen");
 }
+#endif
 
 #define GD_HOLD_MS 800
 
