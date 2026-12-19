@@ -37,6 +37,7 @@ typedef struct {
     int playing, wasPlaying, seqOn, currentStep;
     float beat, arpFree;
     uint16_t muteMask;
+    uint16_t soloMask;   /* gesetzt: nur diese Kanaele (und die Accent-Spur) klingen */
     gd_pending pending[96];
     int nPending;
     gd_arp_rt arp[2];
@@ -58,4 +59,5 @@ void gd_seq_wrap(gd_seq *s);
 #ifdef __cplusplus
 }
 #endif
+int gd_seq_muted(const gd_seq *s, int part);   /* stumm durch Mute oder durch Solo anderer Kanaele */
 #endif

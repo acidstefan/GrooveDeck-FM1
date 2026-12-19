@@ -34,7 +34,7 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
         {
             static const int chan[11] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_KBD1, GD_KBD2 };
             for (p = 0; p < 11; ++p) {
-                const int muted = (int)((s->muteMask >> chan[p]) & 1u);
+                const int muted = gd_seq_muted(s, chan[p]);
                 uint8_t v = muted ? L_OFF : L_DIM;
                 if (chan[p] == part) v = muted ? blink(now, 600u, L_ON, L_OFF) : L_ON;
                 keys[gd_black_key(p)] = v;

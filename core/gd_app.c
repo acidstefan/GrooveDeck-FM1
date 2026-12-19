@@ -216,11 +216,15 @@ GD_COLD static void step_key(gd_app *a, int key)
         /* schwarze Tasten = Kanaele: Drums 1-9, Bass, Lead. OCT- und OCT+ gehalten: Kanal stumm/an */
         static const int chan[11] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_KBD1, GD_KBD2 };
         const int p = chan[bk];
-        if (a->btnDown[GB_OCTDN] && a->btnDown[GB_OCTUP]) {
+        if (a->btnDown[GB_OCTDN] != a->btnDown[GB_OCTUP]) {
+            /* STEP: OCT- halten + Kanal = Mute, OCT+ halten + Kanal = Solo (beides umschalten) */
             char m[32];
-            a->seq.muteMask ^= (uint16_t)(1u << p);
-            a->octMuteUsed = 1;
-            gd_snprintf(m, sizeof m, "%s %s", gd_part_short(p), ((a->seq.muteMask >> p) & 1u) ? "stumm" : "an");
+            const int solo = a->btnDown[GB_OCTUP];
+            uint16_t *mask = solo ? &a->seq.soloMask : &a->seq.muteMask;
+            *mask ^= (uint16_t)(1u << p);
+            a->comboUsed[solo ? GB_OCTUP : GB_OCTDN] = 1;
+            gd_snprintf(m, sizeof m, "%s %s", gd_part_short(p),
+                        solo ? (((*mask >> p) & 1u) ? "SOLO" : "Solo aus") : (((*mask >> p) & 1u) ? "stumm" : "an"));
             message(a, m);
         } else {
             a->part = p;
@@ -374,7 +378,6 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
                    Loslassen: Oktave und Transpose auf 0 */
                 a->comboUsed[GB_OCTDN] = a->comboUsed[GB_OCTUP] = 1;
                 a->octMuteUsed = 0;
-                if (a->stepMode) message(a, "Schwarze Taste: Kanal stumm/an");
                 break;
             }
             if (!down && a->btnDown[other] && a->comboUsed[b]) {   /* erste der beiden losgelassen */

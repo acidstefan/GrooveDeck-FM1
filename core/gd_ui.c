@@ -115,7 +115,7 @@ GD_COLD static void draw_parts(const gd_app *a, gd_canvas *c)
     int i;
     for (i = 0; i < 12; ++i) {
         const int p = order[i], x = i * 20;
-        const int sel = p == a->part, muted = (a->seq.muteMask >> p) & 1u;
+        const int sel = p == a->part, muted = gd_seq_muted(&a->seq, p);
         const int has = a->seq.pat.stepMask[p] != 0;
         fill(c, x + 1, 34, 18, 16, sel ? part_color(p) : C_PANEL);
         text_c(c, x + 10, 38, gd_part_short(p), sel ? C_BG : (muted ? C_LINE : (has ? C_TEXT : C_DIM)), 1);
@@ -222,12 +222,12 @@ GD_COLD static void draw_tracks(const gd_app *a, gd_canvas *c)
     const int pl = pt->patLen, base = a->stepPage * 16;
     int r, y = HOME_Y;
     for (r = 0; r < 12; ++r) {
-        const int p = order[r], h = row_h(p), sel = p == a->part, muted = (a->seq.muteMask >> p) & 1u;
+        const int p = order[r], h = row_h(p), sel = p == a->part, muted = gd_seq_muted(&a->seq, p);
         const uint16_t pc = part_color(p);
         int i;
         if (y >= c->y0 + c->h || y + h <= c->y0) { y += h; continue; }
         if (sel) fill(c, 0, y, 22, h - 1, pc);
-        text(c, 3, y + (h - 8) / 2 + 1, gd_part_short(p), sel ? C_BG : (muted ? C_LINE : (pt->stepMask[p] ? C_TEXT : C_DIM)), 1);
+        text(c, 3, y + (h - 8) / 2 + 1, gd_part_short(p), sel ? C_BG : ((a->seq.soloMask >> p) & 1u ? C_ACC : (muted ? C_LINE : (pt->stepMask[p] ? C_TEXT : C_DIM))), 1);
         for (i = 0; i < 16; ++i) {
             const int st = base + i, x = 24 + i * 13 + i / 4;
             const int on = st < pl && ((pt->stepMask[p] >> st) & 1u);
@@ -254,7 +254,7 @@ GD_COLD static void draw_mixer(const gd_app *a, gd_canvas *c)
     int i;
     if (34 >= c->y0 + c->h || 168 <= c->y0) return;
     for (i = 0; i < 12; ++i) {
-        const int p = order[i], x = i * 20, sel = p == a->part, muted = (a->seq.muteMask >> p) & 1u;
+        const int p = order[i], x = i * 20, sel = p == a->part, muted = gd_seq_muted(&a->seq, p);
         const gd_part *P = &a->eng.parts[p];
         const uint16_t pc = part_color(p);
         if (sel) fill(c, x + 1, 33, 18, 12, pc);

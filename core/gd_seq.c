@@ -55,7 +55,12 @@ void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
         P->user[i] = P->style >= GA_FACTORY ? s->arp[kp].user[P->style - GA_FACTORY][i] : 0;
 }
 
-static int is_muted(const gd_seq *s, int part) { return (s->muteMask >> part) & 1u; }
+int gd_seq_muted(const gd_seq *s, int part)
+{
+    if ((s->muteMask >> part) & 1u) return 1;
+    return s->soloMask && part != GD_ACCENT && !((s->soloMask >> part) & 1u);
+}
+static int is_muted(const gd_seq *s, int part) { return gd_seq_muted(s, part); }
 
 static void emit(gd_seq *s, int part, int note, int vel, int on)
 {
