@@ -77,9 +77,14 @@ FM1_AUDIO_CODE void groove_midi_note(unsigned track, unsigned note, unsigned vel
 FM1_AUDIO_CODE void groove_midi_track_reset(unsigned track) { (void)track; }
 FM1_AUDIO_CODE void groove_midi_transport(unsigned owner, uint8_t status) { (void)owner; (void)status; }
 /* Die Bibliothek ruft das je Audioblock zweimal: owner 0 auf Kern 0 im Audio-Interrupt, owner 1 im DSP-Worker auf
-   Kern 1. GrooveDeck rechnet nur bei owner 1 (screen.c, gd_core1_render) - liefen beide, rechneten zwei Kerne
-   gleichzeitig an gd_state (Spruenge an jeder Blockgrenze = Knarzen). */
-FM1_AUDIO_CODE void groove_midi_clock(unsigned owner, unsigned tempo) { (void)tempo; if (owner == 1u) gd_core1_render(); }
+   Kern 1. Jeder Kern rechnet nur seinen Teil (screen.c) - niemals beide dasselbe: zwei Kerne gleichzeitig an
+   denselben Stimmen gaben Spruenge an jeder Blockgrenze (Knarzen). */
+FM1_AUDIO_CODE void groove_midi_clock(unsigned owner, unsigned tempo)
+{
+    (void)tempo;
+    if (owner == 1u) gd_core1_render();        /* Kern 1: Stimmen (bzw. alles ohne GD_SPLIT) */
+    else if (owner == 0u) gd_core0_render();   /* Kern 0: Master/FX (nur mit GD_SPLIT) */
+}
 
 /* SysEx der App (Firmware-Updates behandelt die Bibliothek vorher selbst): Preset-Paket aufspielen */
 void fm1_app_sysex(const uint8_t *message, size_t bytes) { gd_pack_sysex(message, bytes); }

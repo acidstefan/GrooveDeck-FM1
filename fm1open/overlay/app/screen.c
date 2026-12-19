@@ -117,7 +117,7 @@ volatile uint32_t gd_core1_blocks;
 /* Diagnose: Rechenzeit je Block auf Kern 1 (Audio-Timer-Takte) */
 static volatile uint32_t gd_c1_sum, gd_c1_n, gd_c1_max;
 
-static void render_one_block(void)
+__attribute__((unused)) static void render_one_block(void)
 {
     int32_t *dst = ring[ring_w % GD_RING];
     unsigned i;
@@ -136,6 +136,77 @@ static void render_one_block(void)
     ring_w = ring_w + 1u;
 }
 
+#ifndef GD_SPLIT
+#define GD_SPLIT 0
+#endif
+#if GD_SPLIT
+/* Zwei-Kern-Pipeline wie die Engine der Bibliothek: Kern 1 rechnet Sequencer und Stimmen in Bus-Bloecke zu GD_BLK
+   Samples (gd_app_audio_voices), Kern 0 im Audio-Interrupt Master, Effekte und Soundgoodizer
+   (gd_engine_render_master). Ergebnis gleich wie gd_app_audio. Waehrend Flash-Zugriffen ruft die Bibliothek keinen
+   der beiden Hooks auf. */
+#define GD_VPB (FM1_BLOCK_FRAMES / GD_BLK)   /* Bus-Bloecke je Audioblock */
+#define GD_VQ (2u * GD_VPB)                   /* Vorlauf der Stimmen: 2 Audiobloecke */
+static gd_bus vq[GD_VQ];
+static volatile unsigned vq_w, vq_r;
+static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
+static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max;
+
+/* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen, hoechstens zwei Audiobloecke je Aufruf */
+void gd_core1_render(void)
+{
+    unsigned n = 0;
+    if (!gd_ready || gd_hold) return;
+    gd_in_render = 1;
+    __asm__ volatile("csync" ::: "memory");
+    if (!gd_hold) {
+        const uint32_t t0 = gd_audio_now();
+        while (vq_w - vq_r < GD_VQ && n < 2u * GD_VPB) {
+            gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
+            __asm__ volatile("csync" ::: "memory");
+            vq_w = vq_w + 1u;
+            ++n;
+        }
+        if (n) {   /* Diagnose: Takte je Audioblock */
+            const uint32_t used = gd_audio_since(t0) * GD_VPB / n;
+            gd_c1_sum += used; ++gd_c1_n;
+            if (used > gd_c1_max) gd_c1_max = used;
+        }
+    }
+    ++gd_core1_blocks;
+    __asm__ volatile("csync" ::: "memory");
+    gd_in_render = 0;
+}
+
+/* Kern 0 (owner 0, im Audio-Interrupt vor gd_render_block): aus fertigen Stimmen Ausgabebloecke rechnen */
+void gd_core0_render(void)
+{
+    unsigned b = 0;
+    if (!gd_ready || gd_hold) return;
+    while (ring_w - ring_r < GD_FILL && vq_w - vq_r >= GD_VPB && b++ < 2u) {
+        const uint32_t t0 = gd_audio_now();
+        int32_t *dst = ring[ring_w % GD_RING];
+        unsigned k, i;
+        uint32_t used;
+        for (k = 0; k < GD_VPB; ++k) {
+            float *l = m_l + k * GD_BLK, *r = m_r + k * GD_BLK;
+            for (i = 0; i < GD_BLK; ++i) l[i] = r[i] = 0.0f;
+            gd_engine_render_master(&gd_state.eng, &vq[vq_r % GD_VQ], l, r);
+            __asm__ volatile("csync" ::: "memory");
+            vq_r = vq_r + 1u;
+        }
+        for (i = 0; i < FM1_BLOCK_FRAMES; ++i) {
+            dst[2 * i] = (int32_t)(gd_clampf(soft_clip(m_l[i]), -1.0f, 1.0f) * 8388607.0f);
+            dst[2 * i + 1] = (int32_t)(gd_clampf(soft_clip(m_r[i]), -1.0f, 1.0f) * 8388607.0f);
+        }
+        __asm__ volatile("csync" ::: "memory");
+        ring_w = ring_w + 1u;
+        used = gd_audio_since(t0);
+        gd_c0_sum += used; ++gd_c0_n;
+        if (used > gd_c0_max) gd_c0_max = used;
+    }
+}
+#else
+void gd_core0_render(void) {}
 /* Kern 1, einmal je Audioblock. Normal ein Block; nach dem Start oder einer Pause bis zu zwei (Ring auffuellen). */
 void gd_core1_render(void)
 {
@@ -155,6 +226,8 @@ void gd_core1_render(void)
     __asm__ volatile("csync" ::: "memory");
     gd_in_render = 0;
 }
+
+#endif
 
 /* Kern 0: Klangerzeugung kurz anhalten, um gd_state von hier aus zu aendern (Preset-Paket). */
 void gd_render_hold(int on)
@@ -307,11 +380,26 @@ void groove_screen_control(void)
             const uint32_t bt = gd_audio_block_ticks(), n = gd_c1_n, sum = gd_c1_sum, mx = gd_c1_max;
             fm1_audio_stats_read(&st);
             gd_c1_sum = gd_c1_n = gd_c1_max = 0;
-            gd_snprintf(m, sizeof m, "U%d C%d I%d O%d S%d L%d/%d", (int)(gd_underruns - d_u),
+#if GD_SPLIT
+            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, x0 = gd_c0_max;
+            gd_c0_sum = gd_c0_n = gd_c0_max = 0;
+#endif
+            gd_snprintf(m, sizeof m,
+#if GD_SPLIT
+                        "U%d C%d I%d O%d S%d L%d/%d M%d/%d",
+#else
+                        "U%d C%d I%d O%d S%d L%d/%d",
+#endif
+                        (int)(gd_underruns - d_u),
                         (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b),
                         (int)(st.overruns - d_o), (int)(st.short_intervals - d_s),
                         (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u),
-                        (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u));
+                        (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u)
+#if GD_SPLIT
+                        , (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u),
+                        (int)(bt ? (uint32_t)((uint64_t)x0 * 100u / bt) : 0u)
+#endif
+                        );
             gd_app_message(&gd_state, m);
             d_ms = now; d_u = gd_underruns; d_c = gd_core1_blocks; d_b = st.blocks; d_o = st.overruns; d_s = st.short_intervals;
         }
