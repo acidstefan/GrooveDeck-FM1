@@ -156,7 +156,7 @@ __attribute__((unused)) static void render_one_block(void)
 static gd_bus vq[GD_VQ];
 static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
-static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max, gd_vstall, gd_c1_idle;
+static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max, gd_vstall, gd_c1_idle, gd_shed_n;
 
 /* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen */
 void gd_core1_render(void)
@@ -174,6 +174,16 @@ void gd_core1_render(void)
             const uint32_t c0 = gd_audio_now();
             /* will die Bibliothek den Flash beschreiben, sofort raus: sie wartet, bis dieser Durchlauf endet */
             if ((gd_dsp_pause && *gd_dsp_pause) || gd_hold) break;
+            {   /* Ueberlastschutz: wird der Vorrat knapp, blendet die Engine unauffaellige Stimmen aus (gd_dsp.c
+                   shed_part) - lieber eine gekuerzte Fahne als ein Aussetzer */
+                const unsigned fill = vq_w - vq_r;
+                int sh = gd_state.eng.shed;
+                if (fill < GD_VPB) sh = 2;
+                else if (fill < 2u * GD_VPB) { if (sh < 1) sh = 1; }
+                else if (fill >= 3u * GD_VPB) sh = 0;
+                gd_state.eng.shed = sh;
+                if (sh) ++gd_shed_n;
+            }
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
@@ -462,21 +472,21 @@ void groove_screen_control(void)
             gd_c1_sum = gd_c1_n = gd_c1_max = 0;
 #if GD_SPLIT
             const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, jm = gd_job_max, vs = gd_vstall, zi = gd_c1_idle,
-                           busy = gd_c1_busy, blocks = st.blocks - d_b;
-            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; gd_vstall = 0; gd_c1_idle = 0; gd_c1_busy = 0;
+                           busy = gd_c1_busy, blocks = st.blocks - d_b, sh = gd_shed_n;
+            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; gd_vstall = 0; gd_c1_idle = 0; gd_c1_busy = 0; gd_shed_n = 0;
 #endif
             {
                 const int lavg = (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u);
                 const int lmax = (int)(bt ? (uint32_t)((uint64_t)mx * 100u / bt) : 0u);
 #if GD_SPLIT
                 /* V Kern 0 wartet auf Stimmen (Kern 1 zu langsam), Z Kern 1 ohne Arbeit (Kern 0 zu langsam),
-                   J laengster Durchlauf von Kern 1 in ms */
-                (void)lmax; (void)lavg;
-                gd_snprintf(m, sizeof m, "U%d C%d V%d Z%d L%d M%d J%d %s",
+                   S Anteil der Bus-Bloecke mit Ueberlastschutz in % */
+                (void)lmax; (void)lavg; (void)jm;
+                gd_snprintf(m, sizeof m, "U%d C%d V%d Z%d L%d M%d S%d",
                             (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)vs, (int)zi,
                             (int)(blocks && bt ? (uint32_t)((uint64_t)busy * 100u / ((uint64_t)blocks * bt)) : 0u),
-                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u), (int)jm,
-                            gd_dsp_pause ? "IRQ" : "TASK");
+                            (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u),
+                            (int)(blocks ? sh * 100u / (blocks * GD_VPB) : 0u));
 #else
                 gd_snprintf(m, sizeof m, "U%d C%d I%d O%d S%d L%d/%d", (int)(gd_underruns - d_u),
                             (int)(gd_core1_blocks - d_c), (int)(st.blocks - d_b), (int)(st.overruns - d_o),

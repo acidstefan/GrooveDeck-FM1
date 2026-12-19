@@ -54,7 +54,9 @@ typedef struct {
     float vel;
     unsigned age;
     float t;
-    float ph1, ph2, mph[6];
+    float ph1, ph2;
+    uint32_t mph[6];   /* Metall-Oszillatoren als Festkomma-Phasen (Vorzeichenbit = Rechteck) */
+    float kf;          /* >0: Stimme wird wegen Ueberlast schnell ausgeblendet (Faktor) */
     float amp, nat, fenv, menv, pmenv, semis, nlp, hpA, lbLp, lbLp2, o2, fmOut, mufLp;
     uint32_t rng;
     int fcnt;
@@ -104,6 +106,7 @@ typedef struct {
 
 typedef struct {
     float sr, bpm, beatPos, relCoef;
+    int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
     gd_part parts[GD_PARTS];
     gd_fx fx[3];

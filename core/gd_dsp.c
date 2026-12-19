@@ -875,7 +875,10 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const int tri = gd_roundi(q[PF_SRC]) == 2;
     const synth_def *def = part < 13 ? sdef(part) : sdef(0);
     float sweep = P->sweep;
-    float semisTgt = (float)v->note, f = 0.0f, f2 = 0.0f, lastPitch = -1e9f;
+    float semisTgt = (float)v->note, f = 0.0f, f2 = 0.0f, lastPitch = -1e9f, mBase = -1.0f;
+    uint32_t mInc[6] = { 0, 0, 0, 0, 0, 0 };
+    /* Ende einer Stimme: unter -60 dB am Ausgang (vorher -66 dB nur der Huellkurve, unabhaengig von der Anschlagstaerke) */
+    const float endAmp = 0.001f / gd_maxf(v->vel * gain, 0.05f);
     int i, ended = 0;
 
     for (i = 0; i < c; ++i) {
@@ -964,17 +967,16 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                     break;
                 }
                 case S_METAL: {
+                    /* sechs Rechtecke als 32-Bit-Phasen: Ueberlauf ersetzt floor, Vorzeichenbit ist das Rechteck */
                     static const float mr[6] = { 1.0f, 1.4471f, 1.6170f, 1.9265f, 2.5028f, 2.6637f };
                     const float base = def->f0 * ratio * dt;
-                    float m = 0.0f;
-                    int k;
-                    for (k = 0; k < 6; ++k) {
-                        float ph = v->mph[k] + base * mr[k];
-                        if (ph >= 1.0f) ph -= gd_floorf(ph);
-                        v->mph[k] = ph;
-                        m += ph < 0.5f ? 1.0f : -1.0f;
+                    int k, m = 0;
+                    if (base != mBase) {
+                        mBase = base;
+                        for (k = 0; k < 6; ++k) mInc[k] = (uint32_t)(int32_t)(gd_minf(base * mr[k], 0.49f) * 4294967296.0f);
                     }
-                    s = m * 0.1f * def->tone + hpn * def->noise * 0.7f;
+                    for (k = 0; k < 6; ++k) { v->mph[k] += mInc[k]; m += (int)(v->mph[k] >> 31); }
+                    s = (float)(6 - 2 * m) * 0.1f * def->tone + hpn * def->noise * 0.7f;
                     break;
                 }
                 case S_GLITCH:
@@ -987,7 +989,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
             if (part > 8) {
                 v->nat *= P->natCoef;
                 s *= v->nat;
-                if (v->nat < 0.0005f) ended = 1;
+                if (v->nat < endAmp) ended = 1;
             }
         }
         v->t += dt;
@@ -1013,10 +1015,10 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 v->amp += dt * 500.0f;
                 if (v->amp >= 1.0f) { v->amp = 1.0f; v->stage = 1; }
             } else if (v->stage == 1) {
-                if (ampEg) { v->amp *= P->ampCoef; if (v->amp < 0.0005f) ended = 1; }
+                if (ampEg) { v->amp *= P->ampCoef; if (v->amp < endAmp) ended = 1; }
             } else {
                 v->amp *= e->relCoef;
-                if (v->amp < 0.0005f) ended = 1;
+                if (v->amp < endAmp) ended = 1;
             }
         }
         pre = s * v->amp * v->vel;
@@ -1031,6 +1033,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
             pre = gd_tanh(pre * odD) * odG;
             if (muffler) { v->mufLp += P->mufA * (pre - v->mufLp); pre += mufMix * (v->mufLp - pre); }
         }
+        if (v->kf > 0.0f) { pre *= v->kf; v->kf *= 0.85f; if (v->kf < 0.001f) ended = 1; }   /* ~1 ms Ausblenden */
         if (dest == 3) {
             const float pn = gd_clampf(pan0 + mod * 0.5f, 0.0f, 1.0f);
             pl[i] += pre * gain * gd_cos01(pn * 0.25f);
@@ -1040,6 +1043,36 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
             pr[i] += pre * gR0;
         }
         if (ended) { v->active = 0; break; }
+    }
+}
+
+/* Ueberlastschutz: statt eines Aussetzers (Stille, Knacksen) werden die unauffaelligsten Stimmen in ~1 ms ausgeblendet.
+   Stufe 1: ausklingende Keyboard-Stimmen (losgelassene Taste). Stufe 2: zusaetzlich je Keyboard-Part nur die zwei
+   juengsten gehaltenen Stimmen und leise Drum-Fahnen (unter -26 dB). Bass und Lead verlieren nie ihre neueste Note. */
+static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
+{
+    int k;
+    if (nv > 1) {
+        for (k = 0; k < nv; ++k) {
+            gd_voice *v = &P->v[k];
+            if (v->active && v->kf <= 0.0f && (v->stage == 2 || (!v->held && v->amp < 0.1f))) v->kf = 1.0f;
+        }
+        if (e->shed >= 2) {
+            int keep = 0, j;
+            for (k = 0; k < nv; ++k) {
+                gd_voice *v = &P->v[k];
+                int newer = 0;
+                if (!v->active || v->kf > 0.0f) continue;
+                for (j = 0; j < nv; ++j)
+                    if (j != k && P->v[j].active && P->v[j].kf <= 0.0f && P->v[j].age > v->age) ++newer;
+                if (newer >= 2) v->kf = 1.0f; else ++keep;
+            }
+            (void)keep;
+        }
+    } else if (e->shed >= 2 && part <= 12) {
+        gd_voice *v = &P->v[0];
+        const float lvl = part > 8 ? v->nat : v->amp;
+        if (v->active && v->kf <= 0.0f && v->t > 0.05f && lvl < 0.05f) v->kf = 1.0f;
     }
 }
 
@@ -1066,6 +1099,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         }
         if (P->rolling && P->p[PF_ROLL] > 0.5f && (P->rollCnt -= (float)c) <= 0.0f)
             gd_engine_note_on(e, part, P->rollNote, gd_roundi(P->rollVel * 127.0f));
+        if (e->shed > 0) shed_part(e, P, part, nv);
         lfo_run(e, P, e->beatPos, binc, c, &L);
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
         for (k = 0; k < nv; ++k) if (P->v[k].active) render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
