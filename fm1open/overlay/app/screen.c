@@ -45,7 +45,11 @@ static const void *const volatile keep_runtime[] = {
    Gerechnet wird im Control-Task (Programmcode im Flash, wie die uebrige App), nicht im Audio-Interrupt:
    waehrend Flash-Schreibvorgaengen darf der Interrupt nur Code aus dem internen RAM ausfuehren. Der Interrupt
    (gd_render_block, im RAM) holt nur fertige Bloecke aus einem Ring; ist er leer, gibt es Stille. */
+#if GD_SPLIT
+#define GD_RING 8u                      /* Platz im Ring (Master im Interrupt haelt nur 2 bereit; 8 fuer TASK) */
+#else
 #define GD_RING 16u                     /* Platz im Ring */
+#endif
 /* Vorlauf: so viele Bloecke haelt Kern 1 bereit = Verzoegerung Taste -> Ton (4 x 2,9 ms = 11,6 ms). Kern 1 liefert
    im Blocktakt; ein ausgelassener Durchlauf wird mit zwei Bloecken im naechsten aufgeholt. */
 #define GD_FILL 4u
@@ -115,7 +119,7 @@ static inline float soft_clip(float x)
 static volatile int gd_hold, gd_in_render;
 volatile uint32_t gd_core1_blocks;
 /* Diagnose: Rechenzeit je Block auf Kern 1 (Audio-Timer-Takte) */
-static volatile uint32_t gd_c1_sum, gd_c1_n, gd_c1_max;
+static volatile uint32_t gd_c1_sum, gd_c1_n, gd_c1_max, gd_c1_busy;
 
 __attribute__((unused)) static void render_one_block(void)
 {
@@ -148,7 +152,7 @@ __attribute__((unused)) static void render_one_block(void)
    46 Aussetzer/s). Der Control-Task laeuft unabhaengig davon, ein groesserer Ausgabepuffer faengt sein Raster ab. */
 #define GD_OUT_FILL 6u   /* Ausgabe-Vorlauf (6 x 2,9 ms): Control-Task-Raster und Zeichnen ueberbruecken */
 #define GD_VPB (FM1_BLOCK_FRAMES / GD_BLK)   /* Bus-Bloecke je Audioblock */
-#define GD_VQ (3u * GD_VPB)                   /* Vorlauf der Stimmen: 3 Audiobloecke (Schwankungen auffangen) */
+#define GD_VQ (4u * GD_VPB)                   /* Vorlauf der Stimmen: 4 Audiobloecke (Rechenspitzen auffangen) */
 static gd_bus vq[GD_VQ];
 static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
@@ -167,10 +171,14 @@ void gd_core1_render(void)
         /* Vorlauf ganz auffuellen: im Normalfall ein Block, nach einer Rechenspitze (ausgelassener Durchlauf) mehrere
            am Stueck - so wird der Rueckstand wieder aufgeholt. */
         while (vq_w - vq_r < GD_VQ) {
+            const uint32_t c0 = gd_audio_now();
+            /* will die Bibliothek den Flash beschreiben, sofort raus: sie wartet, bis dieser Durchlauf endet */
+            if (gd_dsp_pause && *gd_dsp_pause) break;
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
             ++n;
+            gd_c1_busy += gd_audio_since(c0);   /* Diagnose L: Auslastung von Kern 1 */
         }
         if (n) {   /* Diagnose: Takte je Audioblock */
             const uint32_t used = gd_audio_since(t0) * GD_VPB / n, ms = fm1_millis() - ms0;
@@ -453,8 +461,9 @@ void groove_screen_control(void)
             fm1_audio_stats_read(&st);
             gd_c1_sum = gd_c1_n = gd_c1_max = 0;
 #if GD_SPLIT
-            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, jm = gd_job_max, vs = gd_vstall, zi = gd_c1_idle;
-            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; gd_vstall = 0; gd_c1_idle = 0;
+            const uint32_t n0 = gd_c0_n, s0 = gd_c0_sum, jm = gd_job_max, vs = gd_vstall, zi = gd_c1_idle,
+                           busy = gd_c1_busy, blocks = st.blocks - d_b;
+            gd_c0_sum = gd_c0_n = gd_c0_max = 0; gd_job_max = 0; gd_vstall = 0; gd_c1_idle = 0; gd_c1_busy = 0;
 #endif
             {
                 const int lavg = (int)(n && bt ? (uint32_t)((uint64_t)sum * 100u / ((uint64_t)n * bt)) : 0u);
@@ -462,9 +471,10 @@ void groove_screen_control(void)
 #if GD_SPLIT
                 /* V Kern 0 wartet auf Stimmen (Kern 1 zu langsam), Z Kern 1 ohne Arbeit (Kern 0 zu langsam),
                    J laengster Durchlauf von Kern 1 in ms */
-                (void)lmax;
+                (void)lmax; (void)lavg;
                 gd_snprintf(m, sizeof m, "U%d C%d V%d Z%d L%d M%d J%d %s",
-                            (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)vs, (int)zi, lavg,
+                            (int)(gd_underruns - d_u), (int)(gd_core1_blocks - d_c), (int)vs, (int)zi,
+                            (int)(blocks && bt ? (uint32_t)((uint64_t)busy * 100u / ((uint64_t)blocks * bt)) : 0u),
                             (int)(n0 && bt ? (uint32_t)((uint64_t)s0 * 100u / ((uint64_t)n0 * bt)) : 0u), (int)jm,
                             gd_dsp_pause ? "IRQ" : "TASK");
 #else
