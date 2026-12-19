@@ -40,7 +40,7 @@ static uint32_t set_space(void)
 }
 
 /* Satz pruefen; Kit an die Engine haengen; apply 1 (empfangen) oder 2 (Start): auch das Preset laden */
-static int set_open(int apply)
+GD_COLD static int set_open(int apply)
 {
     const uint32_t space = set_space();
     const uint8_t *m;
@@ -63,7 +63,7 @@ static int set_open(int apply)
     return n;
 }
 
-void gd_pack_init(void)
+GD_COLD void gd_pack_init(void)
 {
     in.length = 0;
     receiving = 0;
@@ -82,7 +82,7 @@ void gd_pack_sysex(const uint8_t *m, size_t n)
     fm1_control_request();
 }
 
-static void reply(unsigned port, uint8_t cmd, uint8_t st, uint32_t v)
+GD_COLD static void reply(unsigned port, uint8_t cmd, uint8_t st, uint32_t v)
 {
     uint8_t r[13] = { 0xF0, 0x7D, 0x47, 0x44, 0x7F, 0, 0, 0, 0, 0, 0, 0, 0xF7 };
     int i;
@@ -92,7 +92,7 @@ static void reply(unsigned port, uint8_t cmd, uint8_t st, uint32_t v)
     (void)fm1_midi_send_port(port, r, sizeof r);
 }
 
-static int write_chunk(uint32_t off, const uint8_t *data, uint32_t len)
+GD_COLD static int write_chunk(uint32_t off, const uint8_t *data, uint32_t len)
 {
     const uint32_t end = GD_SET_BASE + off + len;
     while (erased_to < end) {                             /* Sektoren erst beim Hineinschreiben loeschen */
@@ -102,7 +102,7 @@ static int write_chunk(uint32_t off, const uint8_t *data, uint32_t len)
     return fm1_flash_write(GD_SET_BASE + off, data, len) == FM1_FLASH_OK ? 0 : -1;
 }
 
-static void handle(const uint8_t *m, unsigned n, unsigned port)
+GD_COLD static void handle(const uint8_t *m, unsigned n, unsigned port)
 {
     const uint8_t cmd = m[4];
     if (cmd == 0x14) { reply(port, cmd, 0, set_space()); return; }
@@ -153,7 +153,7 @@ static void handle(const uint8_t *m, unsigned n, unsigned port)
     if (cmd <= 0x04) reply(port, cmd, 1, 0);   /* altes Preset-Paket: nicht mehr unterstuetzt */
 }
 
-void gd_pack_poll(void)
+GD_COLD void gd_pack_poll(void)
 {
     const unsigned n = in.length;
     if (!n) return;

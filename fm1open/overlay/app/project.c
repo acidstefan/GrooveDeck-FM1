@@ -49,7 +49,7 @@ static const uint32_t *slot_head(int k)
     return h;
 }
 
-int gd_flash_slot_name(int k, char *name, int cap)
+GD_COLD int gd_flash_slot_name(int k, char *name, int cap)
 {
     const uint32_t *h = slot_head(k);
     if (!h || cap < 2) return 0;
@@ -65,7 +65,7 @@ void gd_flash_note_last(uint32_t kind, uint32_t slot)
     cfg_pending = 1;
 }
 
-int gd_flash_slot_load(int k, uint8_t *buf, int cap)
+GD_COLD int gd_flash_slot_load(int k, uint8_t *buf, int cap)
 {
     const uint32_t *h = slot_head(k);
     if (!h || (int)h[1] > cap) return -1;
@@ -74,7 +74,7 @@ int gd_flash_slot_load(int k, uint8_t *buf, int cap)
     return (int)h[1];
 }
 
-static int write_slot(int k, const uint8_t *data, uint32_t len, const char *name)
+GD_COLD static int write_slot(int k, const uint8_t *data, uint32_t len, const char *name)
 {
     uint32_t hdr[8], i;
     memset(hdr, 0, sizeof hdr);
@@ -89,14 +89,14 @@ static int write_slot(int k, const uint8_t *data, uint32_t len, const char *name
     return 0;
 }
 
-static void write_cfg(void)
+GD_COLD static void write_cfg(void)
 {
     uint32_t c[4] = { GD_CFG_MAGIC, cfg_kind, cfg_slot, 0 };
     if (fm1_flash_erase(GD_CFG_OFF) == FM1_FLASH_OK) (void)fm1_flash_write(GD_CFG_OFF, c, sizeof c);
 }
 
 /* Start (Control-Task): alten Benutzerstand nach U01 uebernehmen, dann den zuletzt benutzten Stand laden */
-void gd_flash_load(void)
+GD_COLD void gd_flash_load(void)
 {
     uint32_t hdr[4];
     gd_state.slot_load = gd_flash_slot_load;
@@ -120,7 +120,7 @@ void gd_flash_load(void)
 }
 
 /* Aus der Klangerzeugung (do_save): data ist gd_state.user - nur vormerken, Flash darf nur der Control-Task */
-int gd_flash_save_hook(int slot, const uint8_t *data, int len)
+GD_COLD int gd_flash_save_hook(int slot, const uint8_t *data, int len)
 {
     const gd_preset_meta *pm;
     if (save_pending || data != gd_state.user || len <= 0 || (unsigned)len > GD_SLOT_DATA || slot < 0 || slot >= GD_SLOTS)
@@ -135,7 +135,7 @@ int gd_flash_save_hook(int slot, const uint8_t *data, int len)
     return 0;
 }
 
-void gd_flash_poll(void)
+GD_COLD void gd_flash_poll(void)
 {
     /* Waehrend Flash-Schreibvorgaengen setzt der DSP-Worker auf Kern 1 aus (Ausfall im Ton). Beim Abspielen daher
        erst nach STOP schreiben; der Stand ist bis dahin im RAM vorgemerkt. */
