@@ -140,10 +140,13 @@ __attribute__((unused)) static void render_one_block(void)
 #define GD_SPLIT 0
 #endif
 #if GD_SPLIT
-/* Zwei-Kern-Pipeline wie die Engine der Bibliothek: Kern 1 rechnet Sequencer und Stimmen in Bus-Bloecke zu GD_BLK
-   Samples (gd_app_audio_voices), Kern 0 im Audio-Interrupt Master, Effekte und Soundgoodizer
-   (gd_engine_render_master). Ergebnis gleich wie gd_app_audio. Waehrend Flash-Zugriffen ruft die Bibliothek keinen
-   der beiden Hooks auf. */
+/* Zwei-Kern-Pipeline: Kern 1 rechnet Sequencer und Stimmen in Bus-Bloecke zu GD_BLK Samples
+   (gd_app_audio_voices, im DSP-Worker der Bibliothek), Kern 0 im Control-Task Master, Effekte und Soundgoodizer
+   (gd_engine_render_master, master_pump). Ergebnis gleich wie gd_app_audio.
+   Der Master laeuft bewusst nicht im Audio-Interrupt (owner 0): den ruft die Bibliothek nur, wenn Kern 1 seinen
+   Durchlauf beendet hat - eine Rechenspitze auf Kern 1 haette dann auch Kern 0 ausgebremst (am Geraet gemessen:
+   46 Aussetzer/s). Der Control-Task laeuft unabhaengig davon, ein groesserer Ausgabepuffer faengt sein Raster ab. */
+#define GD_OUT_FILL 6u   /* Ausgabe-Vorlauf (6 x 2,9 ms): Control-Task-Raster und Zeichnen ueberbruecken */
 #define GD_VPB (FM1_BLOCK_FRAMES / GD_BLK)   /* Bus-Bloecke je Audioblock */
 #define GD_VQ (3u * GD_VPB)                   /* Vorlauf der Stimmen: 3 Audiobloecke (Schwankungen auffangen) */
 static gd_bus vq[GD_VQ];
@@ -160,11 +163,9 @@ void gd_core1_render(void)
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold) {
         const uint32_t t0 = gd_audio_now();
-        /* Normal genau ein Audioblock je Aufruf: so bleibt der Durchlauf unter einer Blockzeit und die Bibliothek
-           stoesst jeden Block an (dauert er laenger, laesst sie Bloecke aus und Kern 0 rechnet dann auch nicht).
-           Nur wenn der Vorlauf unter einen Block faellt, zwei zum Aufholen. */
-        const unsigned limit = (vq_w - vq_r < GD_VPB) ? 2u * GD_VPB : GD_VPB;
-        while (vq_w - vq_r < GD_VQ && n < limit) {
+        /* Vorlauf ganz auffuellen: im Normalfall ein Block, nach einer Rechenspitze (ausgelassener Durchlauf) mehrere
+           am Stueck - so wird der Rueckstand wieder aufgeholt. */
+        while (vq_w - vq_r < GD_VQ) {
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
@@ -181,12 +182,14 @@ void gd_core1_render(void)
     gd_in_render = 0;
 }
 
-/* Kern 0 (owner 0, im Audio-Interrupt vor gd_render_block): aus fertigen Stimmen Ausgabebloecke rechnen */
-void gd_core0_render(void)
+void gd_core0_render(void) {}
+
+/* Kern 0, Control-Task: aus fertigen Stimmen Ausgabebloecke rechnen (hoechstens 8 ms je Aufruf) */
+static void master_pump(void)
 {
-    unsigned b = 0;
+    const uint32_t ms0 = fm1_millis();
     if (!gd_ready || gd_hold) return;
-    while (ring_w - ring_r < GD_FILL && vq_w - vq_r >= GD_VPB && b++ < 3u) {
+    while (ring_w - ring_r < GD_OUT_FILL && vq_w - vq_r >= GD_VPB && fm1_millis() - ms0 < 8u) {
         const uint32_t t0 = gd_audio_now();
         int32_t *dst = ring[ring_w % GD_RING];
         unsigned k, i;
@@ -211,6 +214,7 @@ void gd_core0_render(void)
 }
 #else
 void gd_core0_render(void) {}
+static void master_pump(void) {}
 /* Kern 1, einmal je Audioblock. Normal ein Block; nach dem Start oder einer Pause bis zu zwei (Ring auffuellen). */
 void gd_core1_render(void)
 {
@@ -272,6 +276,7 @@ static void draw_screen(void)
         c.px = strip; c.y0 = y0; c.h = 16;
         gd_ui_draw(&gd_state, &c);
         h = strip_hash();
+        master_pump();     /* das ganze Bild dauert laenger als der Ausgabepuffer: zwischen den Streifen nachfuellen */
         if (strips_valid && strip_sum[y0 / 16] == h) continue;   /* unveraenderte Streifen nicht senden */
         strip_sum[y0 / 16] = h;
         if (fm1_screen_blit(0, (unsigned)y0, GD_LCD_W, 16, strip, sizeof strip / sizeof strip[0]) != 0) {
@@ -375,6 +380,7 @@ void groove_screen_control(void)
 
     gd_app_tick(&gd_state, (int)(now - last_ms));
     last_ms = now;
+    master_pump();
 #if GD_DIAG
     {   /* jede Sekunde: U Aussetzer, C Kern-1-Aufrufe, I Audio-Interrupts mit Block, O/S Ueberlauf/zu kurz,
            L mittlere/hoechste Last von Kern 1 in % eines Blocks */
@@ -419,6 +425,7 @@ void groove_screen_control(void)
         drawn_step = gd_state.seq.currentStep;
         last_draw = now;
         draw_screen();
+        master_pump();
     }
 }
 
