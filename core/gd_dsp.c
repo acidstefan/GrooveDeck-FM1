@@ -839,7 +839,7 @@ static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lf
 }
 
 /* Eine Stimme fuer c Samples; addiert auf pl/pr. Alle blockkonstanten Werte werden vorab bestimmt. */
-static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
+GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
 {
     const float *q = P->p;
     const int kbd = gd_is_kbd(part);
@@ -1044,7 +1044,7 @@ static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voice *v, 
 }
 
 /* Teil 1: alle Stimmen eines Blocks (max. GD_BLK Samples) auf die vier Busse (trocken, FX1-3) mischen */
-void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
+GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 {
     const float binc = e->bpm / (60.0f * e->sr);
     int part, k, i;

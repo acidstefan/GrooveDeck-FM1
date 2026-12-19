@@ -44,6 +44,11 @@
 #endif
 
 /* 1 = Delay-/Hall-Speicher per malloc beim Start der Engine statt statisch (FM1 Open) */
+/* Rechenintensive Funktionen in schnellen Speicher legen (FM-1: interner RAM statt Flash) */
+#ifndef GD_HOT
+#define GD_HOT
+#endif
+
 #ifndef GD_FX_HEAP
 #define GD_FX_HEAP 0
 #endif
