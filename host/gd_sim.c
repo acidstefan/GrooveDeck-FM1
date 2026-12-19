@@ -164,7 +164,8 @@ int main(int argc, char **argv)
     btn(GB_SEL); enc(GE_K1, 3); run(0.8); shot("09_kanal_preset");
     enc(GE_PRESETS, 57); run(0.8); shot("10_preset58");
     run(3.0);
-    gd_app_post_button(&app, GB_SAVE, 1); run(1.0); shot("11_saved"); gd_app_post_button(&app, GB_SAVE, 0);
+    gd_app_post_button(&app, GB_SAVE, 1); run(1.0); shot("11_saved");
+    btn(GB_SAVE); run(0.05); enc(GE_K1, 2); run(0.05); shot("12_mem"); gd_app_post_button(&app, GB_SAVE, 0);
     btn(GB_PLAY); run(0.5);
 
     fseek(wav, 4, SEEK_SET); w32((unsigned)(36 + frames * 4));

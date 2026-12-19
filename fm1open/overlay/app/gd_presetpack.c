@@ -4,7 +4,7 @@
  * Die Firmware enthaelt nur einen kleinen Preset-Satz (core/gd_presets_mini.c). Alle Presets waehlt man im
  * Bedienfeld auf der Webseite (web/) und schickt den Stand mit "Klang aufs FM-1 senden": das Preset plus
  * vorgerechnete Drum-Stimmen (Kit, core/gd_dsp.h), die das Geraet nur noch abspielt statt sie zu synthetisieren.
- * Der Satz liegt ab GD_SET_BASE bis zum Ende des Nutzerspeichers (davor der Benutzerstand, project.c).
+ * Der Satz liegt ab GD_SET_BASE bis zum Ende des Nutzerspeichers (davor die Speicherplaetze, project.c).
  * Das fruehere Preset-Paket (presets.html) lag an derselben Stelle und wird nicht mehr gelesen.
  *
  *   F0 7D 47 44 11 n0..n4 F7            Beginn, Gesamtlaenge (5 x 7 Bit, niedrigstes zuerst)
@@ -24,7 +24,6 @@
 
 #if !(defined(GD_EMU) && GD_EMU)
 
-#define GD_SET_BASE 8192u
 #define GD_SET_MAGIC 0x31534447u   /* "GDS1" */
 
 static struct { uint8_t bytes[300]; volatile unsigned length; unsigned source; } in;
@@ -40,7 +39,7 @@ static uint32_t set_space(void)
     return size > GD_SET_BASE + 4096u ? size - GD_SET_BASE : 0u;
 }
 
-/* Satz pruefen; Kit an die Engine haengen, mit apply auch das Preset laden (und als Benutzerstand sichern) */
+/* Satz pruefen; Kit an die Engine haengen; apply 1 (empfangen) oder 2 (Start): auch das Preset laden */
 static int set_open(int apply)
 {
     const uint32_t space = set_space();
@@ -57,7 +56,7 @@ static int set_open(int apply)
         if (gd_app_load_user(&gd_state, m + 20, (int)h[2]) != 0 || gd_preset_load_data(&gd_state.seq, gd_state.user, (int)h[2]) != 0)
             return -1;
         gd_state.dirty = 0;
-        (void)gd_flash_save_hook(gd_state.user, (int)h[2]);   /* auch nach dem Neustart per SEL + SAVE ladbar */
+        if (apply == 1) gd_flash_note_last(2u, 0u);   /* beim naechsten Start wieder diesen Klang laden */
     }
     if (h[4]) n = gd_engine_set_kit(&gd_state.eng, m + h[3], h[4]);
     ++gd_state.uiStamp;
@@ -68,7 +67,7 @@ void gd_pack_init(void)
 {
     in.length = 0;
     receiving = 0;
-    (void)set_open(0);
+    (void)set_open(gd_boot_set ? 2 : 0);   /* Kit immer anhaengen; Preset nur, wenn zuletzt der Klang-Satz benutzt wurde */
 }
 
 /* ---------------------------------------------------------------- SysEx */

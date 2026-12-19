@@ -100,6 +100,8 @@ def fnv(b):
     return h
 
 
+MINI_GENRES = 10   # Firmware: nur die ersten zehn Richtungen (Platz im FM1-Abbild); alle Presets im Bedienfeld
+
 def main():
     genres, subs, pres, chans, blob = parse(ROOT / "core" / "gd_presets_data.c")
     song_end = chans[0][2] if chans else len(blob)
@@ -107,7 +109,7 @@ def main():
 
     # ---- kleiner Satz: je Richtung das erste Preset (Untergruppe 0), dazu alle Kanal-Presets
     pick = []
-    for g in range(len(genres)):
+    for g in range(min(len(genres), MINI_GENRES)):
         cand = [k for k, p in enumerate(pres) if p[0] == g and p[1] == 0] or [k for k, p in enumerate(pres) if p[0] == g]
         if cand:
             pick.append(cand[0])
@@ -159,7 +161,7 @@ def main():
     (up / "presets.bin").write_bytes(pack)
     tpl = (up / "index.template.html").read_text(encoding="utf-8")
     html = tpl.replace("@@PACK_B64@@", base64.b64encode(pack).decode("ascii")).replace("@@COUNT@@", str(len(pres)))
-    (up / "index.html").write_text(html, encoding="utf-8")
+    # index.html ist seit dem Klang-Satz nur noch ein Hinweis auf das Bedienfeld (nicht mehr erzeugen)
     print("Mini: %d Song- + %d Kanal-Presets, %d -> %d Byte; Paket: %d Presets, %d Byte"
           % (len(mini), len(mchans), len(raw), len(packed), len(pres), total))
 

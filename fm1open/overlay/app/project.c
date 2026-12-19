@@ -2,20 +2,31 @@
  * GrooveDeck FM-1 auf FM1 Open - Speichern und Platzhalter fuer die FM1-Bibliothek.
  * Ersetzt app/project.c, presets.c, samples.c, transfer.c, fm_library.c und fm_factory.c von FM1 Open.
  *
- * Benutzerstand (SAVE halten): in den ersten zwei Sektoren der Benutzer-Partition (fm1_flash_*), Kopf mit
- * Kennung, Laenge und Pruefsumme. Achtung: FM1 Open legt seine Projekte in dieselbe Partition - vor dem
+ * Speicherplaetze U01..U16 (SAVE kurz: Auswahl, SAVE halten: sichern, SEL + SAVE: laden), Aufteilung unten. Achtung: FM1 Open legt seine Projekte in dieselbe Partition - vor dem
  * Wechsel auf GrooveDeck Projekte in der Workbench sichern. */
 #include "instrument.h"
 #include "gd_fm1open.h"
 #include <string.h>
 
-#define GD_SAVE_MAGIC 0x31534447u   /* "GDS1" */
-#define GD_SAVE_BYTES (2u * FM1_FLASH_SECTOR_BYTES)
+#include "fm1_device.h"
+#include "gd/gd_preset.h"
 
-/* Kein eigener Puffer (spart 8 KB RAM): gesichert wird direkt aus gd_state.user, geladen direkt hinein. */
+/* Nutzerspeicher (Offsets in der Benutzer-Partition):
+     0 ... 8191        alter einzelner Benutzerstand (wird beim ersten Start nach U01 uebernommen, sonst nur gelesen)
+     GD_CFG_OFF        zuletzt benutzt (Platz oder Klang-Satz): wird beim Start wieder geladen
+     GD_SLOT_OFF       16 Speicherplaetze, je ein Sektor: Kopf 32 Byte (Kennung, Laenge, Pruefsumme, Name), Daten
+     GD_SET_BASE ...   Klang-Satz von der Webseite (gd_presetpack.c) */
+#define GD_OLD_MAGIC 0x31534447u    /* "GDS1": alter Benutzerstand */
+#define GD_SLOT_MAGIC 0x31554447u   /* "GDU1" */
+#define GD_CFG_MAGIC 0x31434447u    /* "GDC1" */
+#define GD_SLOT_DATA (FM1_FLASH_SECTOR_BYTES - 32u)
+
+/* Kein eigener Puffer (spart RAM): gesichert wird direkt aus gd_state.user, geladen direkt hinein. */
 static uint8_t check[256];
-static volatile int save_pending;   /* 1: do_save hat gd_state.user gefuellt, der Control-Task schreibt */
-static volatile int save_len;
+static volatile int save_pending, save_len, save_slot, cfg_pending;
+static uint32_t cfg_kind, cfg_slot;
+static char save_name[16];
+int gd_boot_set;   /* 1: beim Start den Klang-Satz laden (gd_pack_init) */
 
 static uint32_t sum32(const uint8_t *d, unsigned n)
 {
@@ -25,23 +36,100 @@ static uint32_t sum32(const uint8_t *d, unsigned n)
     return h;
 }
 
+static uint32_t slot_off(int k) { return GD_SLOT_OFF + (uint32_t)k * FM1_FLASH_SECTOR_BYTES; }
+
+/* gueltiger Platz: Zeiger auf den Kopf (gemappter Flash), sonst 0 */
+static const uint32_t *slot_head(int k)
+{
+    const uint32_t *h;
+    if (k < 0 || k >= GD_SLOTS || fm1_flash_size() < GD_SET_BASE) return 0;
+    h = (const uint32_t *)fm1_flash_map(slot_off(k), FM1_FLASH_SECTOR_BYTES);
+    if (!h || h[0] != GD_SLOT_MAGIC || h[1] == 0 || h[1] > GD_SLOT_DATA) return 0;
+    if (sum32((const uint8_t *)h + 32, h[1]) != h[2]) return 0;
+    return h;
+}
+
+int gd_flash_slot_name(int k, char *name, int cap)
+{
+    const uint32_t *h = slot_head(k);
+    if (!h || cap < 2) return 0;
+    memcpy(name, h + 4, (size_t)(cap - 1 < 16 ? cap - 1 : 15));
+    name[cap - 1 < 15 ? cap - 1 : 15] = 0;
+    return 1;
+}
+
+void gd_flash_note_last(uint32_t kind, uint32_t slot)
+{
+    cfg_kind = kind; cfg_slot = slot;
+    __asm__ volatile("csync" ::: "memory");
+    cfg_pending = 1;
+}
+
+int gd_flash_slot_load(int k, uint8_t *buf, int cap)
+{
+    const uint32_t *h = slot_head(k);
+    if (!h || (int)h[1] > cap) return -1;
+    memcpy(buf, (const uint8_t *)h + 32, h[1]);
+    gd_flash_note_last(1u, (uint32_t)k);
+    return (int)h[1];
+}
+
+static int write_slot(int k, const uint8_t *data, uint32_t len, const char *name)
+{
+    uint32_t hdr[8], i;
+    memset(hdr, 0, sizeof hdr);
+    hdr[0] = GD_SLOT_MAGIC; hdr[1] = len; hdr[2] = sum32(data, len);
+    memcpy(hdr + 4, name, 15);
+    if (fm1_flash_erase(slot_off(k)) != FM1_FLASH_OK || fm1_flash_write(slot_off(k), hdr, sizeof hdr) != FM1_FLASH_OK ||
+        fm1_flash_write(slot_off(k) + 32u, data, (len + 3u) & ~3u) != FM1_FLASH_OK) return -1;
+    for (i = 0; i < len; i += sizeof check) {
+        const uint32_t n = len - i < sizeof check ? len - i : sizeof check;
+        if (fm1_flash_read(slot_off(k) + 32u + i, check, n) != FM1_FLASH_OK || memcmp(check, data + i, n)) return -1;
+    }
+    return 0;
+}
+
+static void write_cfg(void)
+{
+    uint32_t c[4] = { GD_CFG_MAGIC, cfg_kind, cfg_slot, 0 };
+    if (fm1_flash_erase(GD_CFG_OFF) == FM1_FLASH_OK) (void)fm1_flash_write(GD_CFG_OFF, c, sizeof c);
+}
+
+/* Start (Control-Task): alten Benutzerstand nach U01 uebernehmen, dann den zuletzt benutzten Stand laden */
 void gd_flash_load(void)
 {
     uint32_t hdr[4];
-    if (fm1_flash_size() < GD_SAVE_BYTES) return;
-    if (fm1_flash_read(0, hdr, sizeof hdr) != FM1_FLASH_OK) return;
-    if (hdr[0] != GD_SAVE_MAGIC || hdr[1] == 0 || hdr[1] > sizeof gd_state.user) return;
-    if (fm1_flash_read(16, gd_state.user, hdr[1]) != FM1_FLASH_OK) return;
-    if (sum32(gd_state.user, hdr[1]) != hdr[2]) return;
-    gd_state.userLen = (int)hdr[1];
-    gd_state.userValid = 1;
+    gd_state.slot_load = gd_flash_slot_load;
+    gd_state.slot_name = gd_flash_slot_name;
+    if (fm1_flash_size() < GD_SET_BASE) { gd_state.slot_load = 0; gd_state.slot_name = 0; return; }
+    if (!slot_head(0) && fm1_flash_read(0, hdr, sizeof hdr) == FM1_FLASH_OK && hdr[0] == GD_OLD_MAGIC && hdr[1] > 0 &&
+        hdr[1] <= GD_SLOT_DATA && fm1_flash_read(16, gd_state.user, hdr[1]) == FM1_FLASH_OK &&
+        sum32(gd_state.user, hdr[1]) == hdr[2]) {
+        if (write_slot(0, gd_state.user, hdr[1], "BENUTZER") == 0) { cfg_kind = 1; cfg_slot = 0; write_cfg(); }
+    }
+    if (fm1_flash_read(GD_CFG_OFF, hdr, sizeof hdr) != FM1_FLASH_OK || hdr[0] != GD_CFG_MAGIC) return;
+    if (hdr[1] == 2u) { gd_boot_set = 1; return; }
+    if (hdr[1] == 1u && hdr[2] < GD_SLOTS) {
+        const int n = gd_flash_slot_load((int)hdr[2], gd_state.user, (int)sizeof gd_state.user);
+        cfg_pending = 0;   /* nichts Neues */
+        gd_state.slot = (int)hdr[2];
+        if (n > 0 && gd_preset_load_data(&gd_state.seq, gd_state.user, n) == 0) {
+            gd_state.userLen = n; gd_state.userValid = 1; gd_state.dirty = 0;
+        }
+    }
 }
 
 /* Aus der Klangerzeugung (do_save): data ist gd_state.user - nur vormerken, Flash darf nur der Control-Task */
-int gd_flash_save_hook(const uint8_t *data, int len)
+int gd_flash_save_hook(int slot, const uint8_t *data, int len)
 {
-    if (save_pending || data != gd_state.user || len <= 0 || (unsigned)len > sizeof gd_state.user) return -1;
+    const gd_preset_meta *pm;
+    if (save_pending || data != gd_state.user || len <= 0 || (unsigned)len > GD_SLOT_DATA || slot < 0 || slot >= GD_SLOTS)
+        return -1;
+    pm = gd_preset_meta_get(gd_state.preset);
+    memset(save_name, 0, sizeof save_name);
+    if (pm) strncpy(save_name, pm->name, sizeof save_name - 1);
     save_len = len;
+    save_slot = slot;
     __asm__ volatile("csync" ::: "memory");
     save_pending = 1;
     return 0;
@@ -49,26 +137,18 @@ int gd_flash_save_hook(const uint8_t *data, int len)
 
 void gd_flash_poll(void)
 {
-    uint32_t hdr[4], len, i;
-    int ok = 1;
-    if (!save_pending) return;
     /* Waehrend Flash-Schreibvorgaengen setzt der DSP-Worker auf Kern 1 aus (Ausfall im Ton). Beim Abspielen daher
        erst nach STOP schreiben; der Stand ist bis dahin im RAM vorgemerkt. */
-    if (gd_state.seq.playing) return;
+    if ((!save_pending && !cfg_pending) || gd_state.seq.playing) return;
     gd_render_hold(1);   /* gd_state.user darf sich waehrend des Schreibens nicht aendern */
-    len = (uint32_t)save_len;
-    hdr[0] = GD_SAVE_MAGIC; hdr[1] = len; hdr[2] = sum32(gd_state.user, len); hdr[3] = 0;
-    if (fm1_flash_size() < GD_SAVE_BYTES ||
-        fm1_flash_erase(0) != FM1_FLASH_OK || fm1_flash_erase(FM1_FLASH_SECTOR_BYTES) != FM1_FLASH_OK ||
-        fm1_flash_write(0, hdr, sizeof hdr) != FM1_FLASH_OK ||
-        fm1_flash_write(16, gd_state.user, (len + 3u) & ~3u) != FM1_FLASH_OK) ok = 0;
-    for (i = 0; ok && i < len; i += sizeof check) {
-        const uint32_t n = len - i < sizeof check ? len - i : sizeof check;
-        if (fm1_flash_read(16 + i, check, n) != FM1_FLASH_OK || memcmp(check, gd_state.user + i, n)) ok = 0;
+    if (save_pending) {
+        if (write_slot(save_slot, gd_state.user, (uint32_t)save_len, save_name) != 0) gd_app_message(&gd_state, "Flash-Fehler");
+        else { cfg_kind = 1; cfg_slot = (uint32_t)save_slot; cfg_pending = 1; }
+        save_pending = 0;
     }
+    if (cfg_pending) { cfg_pending = 0; write_cfg(); }
     gd_render_hold(0);
-    if (!ok) gd_app_message(&gd_state, "Flash-Fehler");
-    save_pending = 0;
+    ++gd_state.uiStamp;
 }
 
 /* ---------------------------------------------------------------- Von der Bibliothek erwartet */

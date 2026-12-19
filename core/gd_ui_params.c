@@ -126,7 +126,7 @@ GD_COLD const char *gd_page_title(int page, int sub, int part)
 
 const char *gd_page_name(int page)
 {
-    static const char *n[PG_COUNT] = { "HOME", "ENV", "LFO", "EDIT", "FX", "GLOBAL", "ARP/CHORD", "KANAL" };
+    static const char *n[PG_COUNT] = { "HOME", "ENV", "LFO", "EDIT", "FX", "GLOBAL", "ARP/CHORD", "KANAL", "SPEICHER" };
     return page >= 0 && page < PG_COUNT ? n[page] : "";
 }
 

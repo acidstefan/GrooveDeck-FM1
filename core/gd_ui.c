@@ -319,11 +319,35 @@ GD_COLD static void draw_home_knobs(const gd_app *a, gd_canvas *c)
     }
 }
 
+/* SPEICHER (SAVE kurz): 16 Plaetze, gewaehlter hervorgehoben; Name = Preset, auf dem der Stand beruht */
+GD_COLD static void draw_mem(const gd_app *a, gd_canvas *c)
+{
+    char b[40], nm[20];
+    int k;
+    if (32 >= c->y0 + c->h) return;
+    fill(c, 0, 32, 240, 12, C_PANEL);
+    text(c, 4, 34, "SPEICHER", C_ACC, 1);
+    for (k = 0; k < GD_SLOTS; ++k) {
+        const int x = (k / 8) * 120, y = 48 + (k % 8) * 18, sel = k == a->slot;
+        const int used = a->slot_name ? a->slot_name(k, nm, sizeof nm) : 0;
+        if (y >= c->y0 + c->h || y + 18 <= c->y0) continue;
+        if (sel) fill(c, x + 1, y, 118, 16, C_ACC);
+        gd_snprintf(b, sizeof b, "U%02d", k + 1);
+        text(c, x + 4, y + 5, b, sel ? C_BG : C_DIM, 1);
+        if (used) { nm[13] = 0; text(c, x + 28, y + 5, nm, sel ? C_BG : C_TEXT, 1); }
+        else text(c, x + 28, y + 5, a->slot_name ? "leer" : "nur am FM-1", sel ? C_BG : C_LINE, 1);
+    }
+    text(c, 4, 200, "K1/SELECT: Platz waehlen", C_DIM, 1);
+    text(c, 4, 212, "SAVE halten: sichern", C_DIM, 1);
+    text(c, 4, 224, "SEL + SAVE: laden", C_DIM, 1);
+}
+
 GD_COLD void gd_ui_draw(const gd_app *a, gd_canvas *c)
 {
     fill(c, 0, c->y0, GD_LCD_W, c->h, C_BG);
     draw_header(a, c);
-    if (a->page == PG_HOME) {
+    if (a->page == PG_MEM) draw_mem(a, c);
+    else if (a->page == PG_HOME) {
         if (a->sub == 1) draw_mixer(a, c);
         else draw_tracks(a, c);
         draw_home_knobs(a, c);

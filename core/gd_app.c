@@ -286,13 +286,35 @@ GD_COLD static void select_part(gd_app *a, int delta)
 
 GD_COLD static void do_save(gd_app *a)
 {
-    const int n = gd_preset_save(&a->seq, a->user, (int)sizeof a->user);
+    char m[32];
+    const int cap = a->slot_load ? 4064 : (int)sizeof a->user;   /* FM-1: ein Flash-Sektor je Platz */
+    const int n = gd_preset_save(&a->seq, a->user, cap);
     if (n < 0) { message(a, "Speicher voll"); return; }
     a->userLen = n;
     a->userValid = 1;
     a->dirty = 0;
-    if (a->save_hook && a->save_hook(a->user, n) != 0) message(a, "Flash-Fehler");
-    else message(a, "Gespeichert");
+    if (a->save_hook && a->save_hook(a->slot, a->user, n) != 0) { message(a, "Flash-Fehler"); return; }
+    if (a->slot_load) gd_snprintf(m, sizeof m, "Gesichert auf U%02d", a->slot + 1);
+    else gd_snprintf(m, sizeof m, "Gesichert");
+    message(a, m);
+}
+
+/* SEL + SAVE: gewaehlten Speicherplatz laden */
+GD_COLD static void do_load(gd_app *a)
+{
+    char m[32];
+    if (a->slot_load) {
+        const int n = a->slot_load(a->slot, a->user, (int)sizeof a->user);
+        if (n <= 0) { gd_snprintf(m, sizeof m, "U%02d ist leer", a->slot + 1); message(a, m); return; }
+        a->userLen = n;
+        a->userValid = 1;
+    }
+    if (!a->userValid) { message(a, "Noch nichts gesichert"); return; }
+    gd_preset_load_data(&a->seq, a->user, a->userLen);
+    a->dirty = 0;
+    if (a->slot_load) gd_snprintf(m, sizeof m, "U%02d geladen", a->slot + 1);
+    else gd_snprintf(m, sizeof m, "Benutzerstand geladen");
+    message(a, m);
 }
 
 #define GD_HOLD_MS 800
@@ -329,9 +351,8 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
         case GB_SAVE:   /* SAVE halten = sichern (wie die Werks-Firmware); SEL + SAVE = gesicherten Stand laden */
             if (down && a->btnDown[GB_SEL]) {
                 a->holdDone[b] = 1;
-                if (a->userValid) { gd_preset_load_data(&a->seq, a->user, a->userLen); a->dirty = 0; message(a, "Benutzerstand geladen"); }
-                else message(a, "Noch nichts gesichert");
-            } else if (!down && !a->holdDone[b]) message(a, "SAVE halten zum Sichern");
+                do_load(a);
+            } else if (!down && !a->holdDone[b]) { a->page = PG_MEM; a->sub = 0; }   /* kurz: Speicherplaetze */
             break;
         case GB_OCTDN:
         case GB_OCTUP: {   /* wirkt beim Loslassen, damit OCT + ALGORITHM (Transpose) die Oktave nicht verstellt */
@@ -484,6 +505,10 @@ GD_COLD void gd_app_set_battery(gd_app *a, int percent, int charging)
 
 GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
 {
+    if (a->page == PG_MEM && (enc == GE_SELECT || enc == GE_K1)) {   /* Speicherplatz waehlen */
+        a->slot = ((a->slot + delta) % GD_SLOTS + GD_SLOTS) % GD_SLOTS;
+        return;
+    }
     if (enc == GE_SELECT) { select_part(a, delta); return; }
     if (enc == GE_PRESETS) {
         /* Blaettern: zuerst nur anzeigen, geladen wird 0,5 s nach der letzten Drehung. Schnelles Drehen

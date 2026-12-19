@@ -45,7 +45,8 @@ static inline int gd_black_key(int idx)   /* Tastennummer der schwarzen Taste id
 }
 /* STEP-Modus: schwarze Tasten 1-11 = Kanaele BD SD TM PC CP CH OH CY C2 BS LD (mit OCT- + OCT+ gehalten: Mute) */
 
-enum { PG_HOME = 0, PG_ENV, PG_LFO, PG_EDIT, PG_FX, PG_GLO, PG_ARP, PG_SEL, PG_COUNT };
+enum { PG_HOME = 0, PG_ENV, PG_LFO, PG_EDIT, PG_FX, PG_GLO, PG_ARP, PG_SEL, PG_MEM, PG_COUNT };
+#define GD_SLOTS 16   /* Speicherplaetze U01..U16 (FM-1: im Nutzerspeicher) */
 
 /* Ereignis aus dem Bedien-Task an den Audio-Task (Einweg-Ringpuffer, ein Schreiber, ein Leser) */
 typedef struct { uint8_t type, a; int16_t b; } gd_evt;
@@ -70,7 +71,11 @@ typedef struct {
     /* Benutzerspeicher: zuletzt gesicherter Stand (die Plattform schreibt ihn in den Flash) */
     uint8_t user[4096] __attribute__((aligned(4)));   /* FM-1: wird direkt in den Flash geschrieben */
     int userLen, userValid;
-    int (*save_hook)(const uint8_t *data, int len); /* optional: Plattform speichert dauerhaft, 0 = ok */
+    int (*save_hook)(int slot, const uint8_t *data, int len); /* optional: Plattform speichert in Platz slot, 0 = ok */
+    /* optional: Speicherplaetze der Plattform. load: Laenge oder <0 (leer); name: 1 belegt (Name in name), 0 leer */
+    int (*slot_load)(int slot, uint8_t *buf, int cap);
+    int (*slot_name)(int slot, char *name, int cap);
+    int slot;                     /* gewaehlter Speicherplatz 0..GD_SLOTS-1 */
     /* Zeit im Audio-Task (ms), Halte-Funktionen, Aenderungsmerker */
     uint32_t audioMs, btnDownMs[GB_COUNT];
     int holdDone[GB_COUNT], comboUsed[GB_COUNT];

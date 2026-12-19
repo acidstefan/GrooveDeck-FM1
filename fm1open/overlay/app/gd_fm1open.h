@@ -38,8 +38,15 @@ void gd_led_green(unsigned level);
 void gd_midi_poll(void);
 
 /* project.c: Benutzerstand im Flash (Control-Task) */
-void gd_flash_load(void);
-int gd_flash_save_hook(const uint8_t *data, int len);   /* aus dem Audio-Interrupt: nur vormerken */
+#define GD_CFG_OFF 8192u
+#define GD_SLOT_OFF 12288u
+#define GD_SET_BASE (GD_SLOT_OFF + GD_SLOTS * 4096u)   /* Klang-Satz von der Webseite */
+void gd_flash_load(void);                               /* Start: Plaetze anbinden, zuletzt benutzten Stand laden */
+int gd_flash_save_hook(int slot, const uint8_t *data, int len);   /* aus der Klangerzeugung: nur vormerken */
+int gd_flash_slot_load(int slot, uint8_t *buf, int cap);
+int gd_flash_slot_name(int slot, char *name, int cap);
+void gd_flash_note_last(uint32_t kind, uint32_t slot);  /* 1 Platz, 2 Klang-Satz: beim naechsten Start laden */
+extern int gd_boot_set;
 void gd_flash_poll(void);
 
 /* gd_presetpack.c: Preset-Paket im Nutzerspeicher, Aufspielen per SysEx */
