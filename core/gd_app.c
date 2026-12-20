@@ -4,8 +4,6 @@
 #include "gd_ui_params.h"
 #include "gd_math.h"
 #include <string.h>
-#include "gd_config.h"
-GD_COLD_FILE_BEGIN
 
 /* ------------------------------------------------------------ Ereignisse */
 static void post(gd_app *a, int type, int x, int y)
@@ -696,4 +694,3 @@ void gd_app_audio_voices(gd_app *a, gd_bus *bus, int n)
     advance(a, n);
     if (s->currentStep != step) ++a->uiStamp;
 }
-GD_COLD_FILE_END

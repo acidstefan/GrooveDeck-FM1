@@ -57,15 +57,6 @@
 #ifndef GD_HOT
 #define GD_HOT
 #endif
-/* ganze Datei auf Groesse uebersetzen (Bedienung, Anzeige, Presets, Text): am Dateianfang GD_COLD_FILE_BEGIN,
-   am Ende GD_COLD_FILE_END */
-#if defined(__clang__) && defined(GD_FM1OPEN) && GD_FM1OPEN
-#define GD_COLD_FILE_BEGIN _Pragma("clang attribute push (__attribute__((minsize)), apply_to = function)")
-#define GD_COLD_FILE_END _Pragma("clang attribute pop")
-#else
-#define GD_COLD_FILE_BEGIN
-#define GD_COLD_FILE_END
-#endif
 
 #ifndef GD_FX_HEAP
 #define GD_FX_HEAP 0

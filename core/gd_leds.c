@@ -1,13 +1,12 @@
 /* GrooveDeck FM-1 - LED-Logik: welche Tasten- und Button-LEDs wie hell leuchten.
    Hardwareunabhaengig; die Plattform multiplext die Werte ueber die Tastenmatrix (siehe target/README.md). */
 #include "gd_app.h"
-#include "gd_math.h"
 #include "gd_config.h"
-GD_COLD_FILE_BEGIN
+#include "gd_math.h"
 
 enum { L_OFF = 0, L_DIM = 40, L_MID = 120, L_ON = 255 };
 
-static uint8_t blink(uint32_t now, unsigned periodMs, uint8_t on, uint8_t off)
+GD_COLD static uint8_t blink(uint32_t now, unsigned periodMs, uint8_t on, uint8_t off)
 {
     return ((now / (periodMs / 2u)) & 1u) ? off : on;
 }
@@ -83,4 +82,3 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
         if (o == 0 && a->transpose) btn[a->transpose < 0 ? GB_OCTDN : GB_OCTUP] = L_DIM; /* nur Transpose aktiv */
     }
 }
-GD_COLD_FILE_END

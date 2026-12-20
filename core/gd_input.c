@@ -1,8 +1,7 @@
 /* GrooveDeck FM-1 - Tastenmatrix, Buttons, Drehgeber. */
 #include "gd_input.h"
-#include <string.h>
 #include "gd_config.h"
-GD_COLD_FILE_BEGIN
+#include <string.h>
 
 /* Slot -> Matrixzelle: oberes Nibble = Spalte (Index in rows[]), unteres = Rueckleitung.
    Slots 0..13 Buttons, 14..40 Klaviatur von links nach rechts (Reihenfolge der Werks-Firmware). */
@@ -25,19 +24,19 @@ static const uint8_t k_enc[GE_COUNT][2] = {
     { 0x50, 0x60 }  /* KNOB 4 */
 };
 
-static int closed(const uint8_t rows[GD_SCAN_ROWS], uint8_t cell)
+GD_COLD static int closed(const uint8_t rows[GD_SCAN_ROWS], uint8_t cell)
 {
     const unsigned col = cell >> 4, bit = cell & 15u;
     return col < GD_SCAN_ROWS && !(rows[col] & (1u << bit));
 }
 
-void gd_input_init(gd_input *in)
+GD_COLD void gd_input_init(gd_input *in)
 {
     memset(in, 0, sizeof *in);
     in->master = 0xFFFF;
 }
 
-void gd_input_scan(gd_input *in, const uint8_t rows[GD_SCAN_ROWS], gd_app *app)
+GD_COLD void gd_input_scan(gd_input *in, const uint8_t rows[GD_SCAN_ROWS], gd_app *app)
 {
     uint64_t now = 0, diff;
     int i;
@@ -73,7 +72,7 @@ void gd_input_scan(gd_input *in, const uint8_t rows[GD_SCAN_ROWS], gd_app *app)
     }
 }
 
-void gd_input_master(gd_input *in, int raw, gd_app *app)
+GD_COLD void gd_input_master(gd_input *in, int raw, gd_app *app)
 {
     int v;
     if (raw < 0) raw = 0;
@@ -84,7 +83,7 @@ void gd_input_master(gd_input *in, int raw, gd_app *app)
     gd_app_post_master(app, (float)v / 1000.0f);
 }
 
-static void put(uint8_t grid[GD_LED_COLS][GD_LED_LINES], uint8_t cell, uint8_t v)
+GD_COLD static void put(uint8_t grid[GD_LED_COLS][GD_LED_LINES], uint8_t cell, uint8_t v)
 {
     /* rows[]-Index = 595-Spalte + 1 (Abtast-Pipeline: rows[0] gehoert zu Spalte 10) */
     const int col = ((cell >> 4) + GD_LED_COLS - 1) % GD_LED_COLS, line = (cell & 15) - 1;
@@ -100,4 +99,3 @@ void gd_input_led_grid(const uint8_t keys[GD_KEYS], const uint8_t btn[GB_COUNT],
     for (i = 0; i < GD_KEYS; ++i) put(grid, k_cells[14 + i], keys[i]);
     put(grid, 0x91, playGreen);   /* gruene PLAY-LED: eigene Leitung (Spalte 8, Zeile 1) */
 }
-GD_COLD_FILE_END

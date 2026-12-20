@@ -46,15 +46,6 @@ $settings = "/* Von fm1open\install.ps1 gesetzt (FM1 Open) */`n" +
 $config = Join-Path $gd 'gd_config.h'
 [IO.File]::WriteAllText($config, $settings + [IO.File]::ReadAllText($config), (New-Object Text.UTF8Encoding $false))
 
-# 4. Bedienung, Anzeige, Presets und Textformatierung auf Groesse uebersetzen (-Oz wie screen.c/project.c im SDK):
-#    das Anwendungsabbild ist am Limit des FM1-Layouts; die Klangerzeugung (gd_dsp, gd_seq, gd_arp) bleibt auf O2
-$build = Join-Path $target 'sdk\Build.ps1'
-$oz = "'app/fm_library.c')) { `$options += '-Oz' }"
-$ozGd = "'app/fm_library.c','app/gd/gd_fmt.c','app/gd/gd_preset.c','app/gd/gd_ui.c','app/gd/gd_ui_params.c','app/gd/gd_leds.c','app/gd/gd_input.c','app/gd/gd_app.c','app/gd/gd_font.c')) { `$options += '-Oz' }"
-$bs = [IO.File]::ReadAllText($build)
-if ($bs.Contains($oz)) { [IO.File]::WriteAllText($build, $bs.Replace($oz, $ozGd), (New-Object Text.UTF8Encoding $false)) }
-else { Write-Host "Hinweis: -Oz-Liste in Build.ps1 nicht gefunden (SDK geaendert?)" }
-
 Write-Host "GrooveDeck liegt jetzt in $app"
 Write-Host "Bauen:  cd `"$target`"; .\sdk\Build.ps1 -FirmwareOnly -Toolchain C:\JL\pi32"
 Write-Host "Ergebnis: $target\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc"

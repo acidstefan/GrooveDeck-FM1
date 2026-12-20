@@ -5,8 +5,6 @@
 #include "gd_ui_params.h"
 #include "gd_math.h"
 #include <string.h>
-#include "gd_config.h"
-GD_COLD_FILE_BEGIN
 
 extern const uint8_t gd_font5x7[95][5];
 
@@ -365,4 +363,3 @@ GD_COLD void gd_ui_draw(const gd_app *a, gd_canvas *c)
     }
     draw_message(a, c);
 }
-GD_COLD_FILE_END

@@ -11,16 +11,14 @@
 #include "gd_preset.h"
 #include "gd_math.h"
 #include <string.h>
-#include "gd_config.h"
-GD_COLD_FILE_BEGIN
 
-static float dec_val(unsigned v)
+GD_COLD static float dec_val(unsigned v)
 {
     if (v & 0x8000u) return (float)((int)(v & 0x7FFFu) - 16384);
     return (float)v / 10000.0f;
 }
 
-static void set_field(gd_engine *e, int part, int f, float v)
+GD_COLD static void set_field(gd_engine *e, int part, int f, float v)
 {
     int i;
     if (part < 0 || part >= GD_PARTS || f < 0 || f >= PF_COUNT) return;
@@ -42,7 +40,7 @@ __attribute__((noinline))
 #endif
 static unsigned rd8(const uint8_t *base, unsigned pos) { return base[pos]; }
 
-static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, int chanPart)
+GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, int chanPart)
 {
     gd_engine *e = s->eng;
     const unsigned len = (unsigned)(end - data);
@@ -114,7 +112,7 @@ static const gd_preset_source *ext;
 static int meta_idx = -1;
 static gd_preset_meta meta_cache;
 
-int gd_lz_extract(const uint8_t *src, unsigned srclen, unsigned off, unsigned len, uint8_t *dst)
+GD_COLD int gd_lz_extract(const uint8_t *src, unsigned srclen, unsigned off, unsigned len, uint8_t *dst)
 {
     /* Format: Flagbyte (Bit 0 zuerst), je Bit 1 = Verweis 2 Byte ((Abstand-1)<<6 | (Laenge-3)), 0 = Literal */
     static uint8_t win[1024];
@@ -148,7 +146,7 @@ int gd_lz_extract(const uint8_t *src, unsigned srclen, unsigned off, unsigned le
 }
 
 /* eingebaute Daten [off, end) nach pbuf; Laenge oder -1 */
-static int builtin_bytes(unsigned off, unsigned end)
+GD_COLD static int builtin_bytes(unsigned off, unsigned end)
 {
     unsigned i;
     if (end <= off || end > gd_preset_blob_size || end - off > GD_PRESET_MAX) return -1;
@@ -161,7 +159,7 @@ static int builtin_bytes(unsigned off, unsigned end)
     return (int)(end - off);
 }
 
-static unsigned song_end(int index)
+GD_COLD static unsigned song_end(int index)
 {
     if (index + 1 < gd_num_presets) return gd_presets[index + 1].offset;
     return gd_num_chan_presets ? gd_chan_presets[0].offset : gd_preset_blob_size;
@@ -171,7 +169,7 @@ void gd_preset_set_external(const gd_preset_source *src) { ext = (src && src->co
 int gd_preset_external(void) { return ext != 0; }
 int gd_preset_count(void) { return ext ? ext->count : gd_num_presets; }
 
-const gd_preset_meta *gd_preset_meta_get(int index)
+GD_COLD const gd_preset_meta *gd_preset_meta_get(int index)
 {
     int i;
     if (index == meta_idx) return &meta_cache;
@@ -208,7 +206,7 @@ GD_COLD static void legacy_pitch_lfo(gd_engine *e)
     }
 }
 
-int gd_preset_load(gd_seq *s, int index)
+GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
     int r, n;
     if (index < 0 || index >= gd_preset_count()) return -1;
@@ -224,13 +222,13 @@ int gd_preset_load(gd_seq *s, int index)
     return r;
 }
 
-int gd_chan_preset_cat(int part)
+GD_COLD int gd_chan_preset_cat(int part)
 {
     if (part == 8) return 7;   /* Drum7B: Becken */
     return part;
 }
 
-int gd_chan_preset_count(int part)
+GD_COLD int gd_chan_preset_count(int part)
 {
     const int cat = gd_chan_preset_cat(part);
     int i, n = 0;
@@ -238,7 +236,7 @@ int gd_chan_preset_count(int part)
     return n;
 }
 
-int gd_chan_preset_nth(int part, int n)
+GD_COLD int gd_chan_preset_nth(int part, int n)
 {
     const int cat = gd_chan_preset_cat(part);
     int i;
@@ -247,7 +245,7 @@ int gd_chan_preset_nth(int part, int n)
     return -1;
 }
 
-int gd_chan_preset_apply(gd_seq *s, int part, int index)
+GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
 {
     /* Karten 1-5 auf Standard: Regler ohne Level/Pan/FX/Roll/Motion, alle Extras ausser Low Boost, Quelle */
     static const int ctl[] = { PF_START, PF_REVERSE, PF_PITCH, PF_FTYPE, PF_CUTOFF, PF_RESO, PF_EGINT, PF_EGTIME,
@@ -271,7 +269,7 @@ int gd_chan_preset_apply(gd_seq *s, int part, int index)
 }
 
 /* ------------------------------------------------------------ Sichern */
-static int put(uint8_t *buf, int cap, int *n, const uint8_t *src, int len)
+GD_COLD static int put(uint8_t *buf, int cap, int *n, const uint8_t *src, int len)
 {
     int i;
     if (*n + len > cap) return -1;
@@ -280,14 +278,14 @@ static int put(uint8_t *buf, int cap, int *n, const uint8_t *src, int len)
     return 0;
 }
 
-static unsigned enc_val(float v)
+GD_COLD static unsigned enc_val(float v)
 {
     const int iv = gd_roundi(v);
     if ((float)iv == v && iv >= -16384 && iv <= 16383) return 0x8000u | (unsigned)(iv + 16384);
     return (unsigned)gd_clampi(gd_roundi(v * 10000.0f), 0, 0x7FFF);
 }
 
-static int put_param(uint8_t *buf, int cap, int *n, int id, float v)
+GD_COLD static int put_param(uint8_t *buf, int cap, int *n, int id, float v)
 {
     const unsigned e = enc_val(v);
     uint8_t r[5];
@@ -363,4 +361,3 @@ GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
     gd_engine_update(s->eng);
     return r;
 }
-GD_COLD_FILE_END
