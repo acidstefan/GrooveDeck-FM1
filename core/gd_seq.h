@@ -42,6 +42,7 @@ typedef struct {
     gd_pending pending[96];
     int nPending;
     gd_arp_rt arp[2];
+    char name[24];       /* Name des Stands (Preset-Datensatz 9; Werkspreset: sein Name) */
 } gd_seq;
 
 void gd_pattern_clear(gd_pattern *p);

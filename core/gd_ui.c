@@ -81,16 +81,14 @@ static void note_name(int n, char *b, int cap)
 GD_COLD static void draw_header(const gd_app *a, gd_canvas *c)
 {
     char b[48];
-    const gd_preset_meta *pe = gd_preset_meta_get(a->preset);
     fill(c, 0, 0, 240, 18, C_PANEL);
+#if defined(GD_PRESETS_MINI) && GD_PRESETS_MINI   /* Geraet: Speicherplatz und Name des Stands */
+    gd_snprintf(b, sizeof b, "U%02d", a->slot + 1);
+#else
     gd_snprintf(b, sizeof b, "%03d", a->preset + 1);
+#endif
     text(c, 4, 5, b, C_ACC, 1);
-    {
-        char nm[26];
-        strncpy(nm, pe->name, 25);
-        nm[25] = 0;
-        text(c, 28, 5, nm, C_TEXT, 1);
-    }
+    text(c, 28, 5, a->seq.name, C_TEXT, 1);
     /* Transport */
     if (a->seq.playing) {
         int i;
@@ -103,8 +101,13 @@ GD_COLD static void draw_header(const gd_app *a, gd_canvas *c)
         fill(c, 192, 5, 1, 8, C_DIM); fill(c, 205, 5, 1, 8, C_DIM); fill(c, 206, 7, 2, 4, C_DIM);
         fill(c, 194, 7, (a->battery * 10 + 50) / 100, 4, col);
     }
-    gd_snprintf(b, sizeof b, "%s / %s", gd_genre_names[pe->genre], gd_sub_names[pe->genre][pe->sub]);
-    text(c, 4, 22, b, C_DIM, 1);
+#if !(defined(GD_PRESETS_MINI) && GD_PRESETS_MINI)
+    {
+        const gd_preset_meta *pe = gd_preset_meta_get(a->preset);
+        gd_snprintf(b, sizeof b, "%s / %s", gd_genre_names[pe->genre], gd_sub_names[pe->genre][pe->sub]);
+        text(c, 4, 22, b, C_DIM, 1);
+    }
+#endif
     gd_snprintf(b, sizeof b, "%s%.1f", a->extClock ? "EXT " : "", (double)a->eng.g[GP_TEMPO]);
     text(c, 236 - text_w(b, 1), 22, b, a->extClock ? C_PLAY : C_TEXT, 1);
 }

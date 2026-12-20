@@ -194,6 +194,7 @@ static int build(int live, uint8_t *buf, int cap)
     lfo(LD, 3, 0.5f, 0, 4, 0);
     pmod(LD, 6, 0.012f, 0, 0.55f);
 
+    strcpy(seq.name, live ? "Acid Techno 64 Last" : "Acid Techno 64");
     gd_engine_update(&eng);
     n = gd_preset_save(&seq, buf, cap);
     if (n <= 0) { fprintf(stderr, "Speichern fehlgeschlagen\n"); return -1; }

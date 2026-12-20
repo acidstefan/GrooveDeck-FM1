@@ -33,6 +33,12 @@ void gd_app_tick(gd_app *a, int ms)
     if (a->msgMs > 0) { a->msgMs -= ms; if (a->msgMs <= 0) { a->msgMs = 0; ++a->uiStamp; } }
 }
 
+#if defined(GD_PRESETS_MINI) && GD_PRESETS_MINI   /* Geraet: PRESETS blaettert durch U01-U16 */
+#define GD_SLOT_BROWSE 1
+#else
+#define GD_SLOT_BROWSE 0
+#endif
+#if !GD_SLOT_BROWSE
 static void load_preset(gd_app *a, int idx)
 {
     char m[40];
@@ -49,6 +55,7 @@ static void load_preset(gd_app *a, int idx)
     gd_snprintf(m, sizeof m, "%03d %s", idx + 1, gd_preset_meta_get(idx)->name);
     message(a, m);
 }
+#endif
 
 GD_COLD void gd_app_init(gd_app *a, float sampleRate)
 {
@@ -63,7 +70,11 @@ GD_COLD void gd_app_init(gd_app *a, float sampleRate)
     a->stepMode = 1;
     a->heldStep = -1;
     a->battery = -1;
+#if GD_SLOT_BROWSE
+    a->presetSel = -1;   /* Stand kommt aus dem Speicher (project.c) */
+#else
     load_preset(a, 0);
+#endif
     a->msgMs = 0;
 }
 
@@ -351,7 +362,10 @@ GD_COLD static void do_load(gd_app *a)
     char m[32];
     const int n = a->slot_load ? a->slot_load(a->slot, a->user, (int)sizeof a->user) : -1;
     if (n <= 0) gd_snprintf(m, sizeof m, "U%02d ist leer", a->slot + 1);
-    else { gd_preset_load_data(&a->seq, a->user, n); a->dirty = 0; gd_snprintf(m, sizeof m, "U%02d geladen", a->slot + 1); }
+    else {
+        gd_preset_load_data(&a->seq, a->user, n); a->dirty = 0; gd_snprintf(m, sizeof m, "U%02d geladen", a->slot + 1);
+        if (!a->seq.name[0] && a->slot_name) a->slot_name(a->slot, a->seq.name, 17);   /* aeltere Plaetze ohne Namen im Datensatz */
+    }
     message(a, m);
 }
 #else
@@ -569,6 +583,17 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
     }
     if (enc == GE_SELECT) { select_part(a, delta); return; }
     if (enc == GE_PRESETS) {
+#if GD_SLOT_BROWSE
+        /* Speicherplaetze U01-U16 durchblaettern: erst anzeigen, geladen wird 0,5 s nach der letzten Drehung */
+        char m[44], nm[20];
+        const int sel = (((a->presetSel >= 0 ? a->presetSel : a->slot) + delta) % GD_SLOTS + GD_SLOTS) % GD_SLOTS;
+        a->presetSel = sel;
+        a->presetTurnMs = a->audioMs;
+        if (!a->slot_name || !a->slot_name(sel, nm, sizeof nm)) gd_snprintf(nm, sizeof nm, "leer");
+        gd_snprintf(m, sizeof m, "> U%02d %s", sel + 1, nm);
+        message(a, m);
+        return;
+#else
         /* Blaettern: zuerst nur anzeigen, geladen wird 0,5 s nach der letzten Drehung. Schnelles Drehen
            (unter 60 ms je Rastung) springt in Zehnerschritten. */
         char m[44];
@@ -581,6 +606,7 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
         gd_snprintf(m, sizeof m, "> %03d %s", sel + 1, gd_preset_meta_get(sel)->name);
         message(a, m);
         return;
+#endif
     }
     if (enc == GE_ALGO && (a->btnDown[GB_OCTDN] || a->btnDown[GB_OCTUP])) { /* OCT halten + ALGORITHM: Transpose */
         char m[32];
@@ -661,7 +687,11 @@ static void advance(gd_app *a, int n)
     }
     if (a->extClock && a->audioMs - a->lastClockMs > 1000u) a->extClock = 0;
     check_holds(a);
+#if GD_SLOT_BROWSE
+    if (a->presetSel >= 0 && a->audioMs - a->presetTurnMs >= 500u) { a->slot = a->presetSel; a->presetSel = -1; do_load(a); }
+#else
     if (a->presetSel != a->preset && a->audioMs - a->presetTurnMs >= 500u) load_preset(a, a->presetSel);
+#endif
 }
 
 void gd_app_audio(gd_app *a, float *l, float *r, int n)

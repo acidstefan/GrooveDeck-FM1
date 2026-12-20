@@ -96,6 +96,12 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
                 pos += 3 + 2u * b;
                 break;
             }
+            case 9:   /* Name: a = Laenge, dann die Zeichen */
+                if (pos + 2 + a > len) return -1;
+                for (i = 0; i < (int)a && i < (int)sizeof s->name - 1; ++i) s->name[i] = (char)rd8(data, pos + 2 + (unsigned)i);
+                s->name[i] = 0;
+                pos += 2 + a;
+                break;
             default: return -1; /* defekte Daten */
         }
     }
@@ -217,6 +223,8 @@ GD_COLD int gd_preset_load(gd_seq *s, int index)
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
     r = decode(s, pbuf, pbuf + n, -1);
+    strncpy(s->name, gd_preset_meta_get(index)->name, sizeof s->name - 1);
+    s->name[sizeof s->name - 1] = 0;
     legacy_pitch_lfo(s->eng);
     gd_engine_update(s->eng);
     return r;
@@ -344,6 +352,12 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
             if (put(buf, cap, &n, r, 3 + 2 * GA_STEPS)) return -1;
         }
     }
+    if (s->name[0]) {   /* Name */
+        const int nl = (int)strlen(s->name);
+        r[0] = 9; r[1] = (uint8_t)nl;
+        memcpy(r + 2, s->name, (size_t)nl);
+        if (put(buf, cap, &n, r, 2 + nl)) return -1;
+    }
     if (n + 1 > cap) return -1;
     buf[n++] = 0;
     return n;
@@ -357,6 +371,7 @@ GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
     gd_engine_reset_patch(s->eng);
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
+    s->name[0] = 0;
     r = decode(s, data, data + len, -1);
     gd_engine_update(s->eng);
     return r;
