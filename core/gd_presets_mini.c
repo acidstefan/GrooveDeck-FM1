@@ -4,37 +4,18 @@
 #include "gd_preset.h"
 #if GD_PRESETS_MINI
 
-const int gd_num_genres = 22;
-const char *const gd_genre_names[] = { "Techno", "House", "", "", "", "Drum & Bass", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "" };
+const int gd_num_genres = 3;
+const char *const gd_genre_names[] = { "Techno", "House", "Drum & Bass" };
 const char *const gd_sub_names[][5] = {
     { "Warehouse", "Peak & Rave", "Hypnotic", "Industrial", "Detroit" },
     { "Chicago", "Piano & Soul", "French Touch", "Tech House", "Funky" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
     { "Liquid", "Neurofunk", "Jump Up", "Jungle", "Techstep" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
-    { "", "", "", "", "" },
 };
 const int gd_num_presets = 3;
 const gd_preset_entry gd_presets[] = {
     { 0, 0, "Berlin Warehouse", 0 },
     { 1, 0, "Chicago Classic", 342 },
-    { 5, 0, "Liquid Roller", 674 },
+    { 2, 0, "Liquid Roller", 674 },
 };
 const int gd_num_chan_presets = 92;
 const gd_chan_entry gd_chan_presets[] = {

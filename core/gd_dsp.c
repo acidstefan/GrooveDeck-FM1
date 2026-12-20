@@ -901,33 +901,22 @@ static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lf
     L->ph[1] = P->lfoPh; L->sh[1] = P->lfoSh; L->sm[1] = P->lfoSm; L->pph[1] = P->plfoPh; L->psh[1] = P->plfoSh;
 }
 
-/* LFO-Wert (-1..1) zum Zeitpunkt k (0 Blockanfang, 1 Blockende) */
-__attribute__((noinline)) GD_COLD static float lfo_val(const lfo_blk *L, int k, int noise, int sine, int type, float env)
+/* LFO- bzw. PMOD-Wert (-1..1) zum Zeitpunkt k (0 Blockanfang, 1 Blockende). Formen wie in der Liste TYP:
+   0 SAW, 1 SQR, 2 TRI, 3 S&H, 4 EG, 5 NOISE (LFO: geglaettetes S&H; PMOD rechnet je Sample), 6 SINUS */
+__attribute__((noinline)) GD_COLD static float mod_val(const lfo_blk *L, int k, int pm, int type, float env)
 {
-    const float ph = L->ph[k];
-    if (noise) return L->sm[k];
-    if (sine) return gd_sin01(ph);
+    const float ph = pm ? L->pph[k] : L->ph[k];
     switch (type) {
         case 0: return 2.0f * ph - 1.0f;
         case 1: return ph < 0.5f ? 1.0f : -1.0f;
         case 2: return ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
-        case 3: return L->sh[k];
-        default: return env;
-    }
-}
-__attribute__((noinline)) GD_COLD static float plfo_val(const lfo_blk *L, int k, int type, float env)
-{
-    const float pp = L->pph[k];
-    switch (type) {
-        case 0: return 2.0f * pp - 1.0f;
-        case 1: return pp < 0.5f ? 1.0f : -1.0f;
-        case 2: return pp < 0.5f ? 4.0f * pp - 1.0f : 3.0f - 4.0f * pp;
-        case 3: return L->psh[k];
+        case 3: return pm ? L->psh[k] : L->sh[k];
         case 4: return env;
-        case 6: return gd_sin01(pp);
-        default: return 0.0f;
+        case 5: return pm ? 0.0f : L->sm[k];
+        default: return gd_sin01(ph);
     }
 }
+static int lfo_type(const float *q) { return q[PF_MODNOISE] > 0.5f ? 5 : (q[PF_MODSINE] > 0.5f ? 6 : gd_clampi(gd_roundi(q[PF_MODTYPE]), 0, 4)); }
 
 /* Effekt-Ziel des LFO (0..5 = FX1 EDIT1, FX1 EDIT2, ... FX3 EDIT2) oder -1 */
 __attribute__((noinline)) GD_COLD static int fx_dest(const gd_part *P, int part)
@@ -944,7 +933,7 @@ __attribute__((noinline)) GD_COLD static void fx_part_mod(gd_engine *e, gd_part 
     const float *q = P->p;
     lfo_run(e, P, e->beatPos, binc, c, L);
     P->fxEnv *= gd_powf(P->menvCoef, (float)c);
-    acc[fxd] += lfo_val(L, 1, q[PF_MODNOISE] > 0.5f, q[PF_MODSINE] > 0.5f, gd_roundi(q[PF_MODTYPE]), P->fxEnv) * (q[PF_MODDEPTH] - 0.5f) * 2.0f;
+    acc[fxd] += mod_val(L, 1, 0, lfo_type(q), P->fxEnv) * (q[PF_MODDEPTH] - 0.5f) * 2.0f;
     ++cnt[fxd];
 }
 
@@ -1086,7 +1075,7 @@ __attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part 
     const float *q = P->p;
     const float depth = (q[PF_MODDEPTH] - 0.5f) * 2.0f, pd = (q[PF_PMDEPTH] - 0.5f) * 2.0f;
     const int modOn = gd_absf(depth) > 0.001f && mdest < 4, pmOn = gd_absf(pd) > 0.001f, pmtype = gd_roundi(q[PF_PMTYPE]);
-    const int noise = q[PF_MODNOISE] > 0.5f, sine = q[PF_MODSINE] > 0.5f, mtype = gd_roundi(q[PF_MODTYPE]);
+    const int mtype = lfo_type(q), noise = mtype == 5;
     const int dest = modOn ? mdest : -1;
     const float pscale = er ? 48.0f : 12.0f, ic = 1.0f / (float)c;
     float modB = 0.0f, pmB = 0.0f;
@@ -1095,12 +1084,12 @@ __attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part 
     M->noiseEr = modOn && noise && er;
     M->pm5 = pmOn && pmtype == 5;
     M->psPitch = (M->noiseEr && dest == 0) || M->pm5;
-    if (modOn && !M->noiseEr) M->modA = lfo_val(L, 0, noise, sine, mtype, v->menv) * depth;
-    if (pmOn && !M->pm5) M->pmA = plfo_val(L, 0, pmtype, v->pmenv) * pd * pscale;
+    if (modOn && !M->noiseEr) M->modA = mod_val(L, 0, 0, mtype, v->menv) * depth;
+    if (pmOn && !M->pm5) M->pmA = mod_val(L, 0, 1, pmtype, v->pmenv) * pd * pscale;
     v->menv *= P->menvC;
     v->pmenv *= P->pmC;
-    if (modOn && !M->noiseEr) modB = lfo_val(L, 1, noise, sine, mtype, v->menv) * depth;
-    if (pmOn && !M->pm5) pmB = plfo_val(L, 1, pmtype, v->pmenv) * pd * pscale;
+    if (modOn && !M->noiseEr) modB = mod_val(L, 1, 0, mtype, v->menv) * depth;
+    if (pmOn && !M->pm5) pmB = mod_val(L, 1, 1, pmtype, v->pmenv) * pd * pscale;
     M->dMod = (modB - M->modA) * ic;
     M->dPm = (pmB - M->pmA) * ic;
     if (kbd && dest == 0) M->tq = transp_q(P->chordMask, modB * 24.0f);

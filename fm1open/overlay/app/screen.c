@@ -168,12 +168,16 @@ void gd_core1_render(void)
     gd_in_render = 1;
     __asm__ volatile("csync" ::: "memory");
     if (!gd_hold) {
+#if GD_DIAG
         const uint32_t t0 = gd_audio_now(), ms0 = fm1_millis();
         if (vq_w - vq_r >= GD_VQ) ++gd_c1_idle;   /* Diagnose Z: Vorrat voll, Kern 1 hat nichts zu tun */
+#endif
         /* Vorlauf ganz auffuellen: im Normalfall ein Block, nach einer Rechenspitze (ausgelassener Durchlauf) mehrere
            am Stueck - so wird der Rueckstand wieder aufgeholt. */
         while (vq_w - vq_r < GD_VQ) {
+#if GD_DIAG
             const uint32_t c0 = gd_audio_now();
+#endif
             /* will die Bibliothek den Flash beschreiben, sofort raus: sie wartet, bis dieser Durchlauf endet */
             if ((gd_dsp_pause && *gd_dsp_pause) || gd_hold) break;
             {   /* Ueberlastschutz: wird der Vorrat knapp, blendet die Engine unauffaellige Stimmen aus (gd_dsp.c
@@ -185,20 +189,26 @@ void gd_core1_render(void)
                 else if (fill < 3u * GD_VPB) { if (sh < 1) sh = 1; }
                 else if (fill >= GD_VQ - 2u) sh = 0;
                 gd_state.eng.shed = sh;
+#if GD_DIAG
                 if (sh) ++gd_shed_n;
+#endif
             }
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
             ++n;
+#if GD_DIAG
             gd_c1_busy += gd_audio_since(c0);   /* Diagnose L: Auslastung von Kern 1 */
+#endif
         }
+#if GD_DIAG
         if (n) {   /* Diagnose: Takte je Audioblock */
             const uint32_t used = gd_audio_since(t0) * GD_VPB / n, ms = fm1_millis() - ms0;
             if (ms > gd_job_max) gd_job_max = ms;   /* Diagnose J in ms (der Audio-Timer laeuft nach ~3,4 Bloecken um) */
             gd_c1_sum += used; ++gd_c1_n;
             if (used > gd_c1_max) gd_c1_max = used;
         }
+#endif
     }
     ++gd_core1_blocks;
     __asm__ volatile("csync" ::: "memory");
@@ -212,10 +222,12 @@ void gd_core0_render(void) { ++gd_posts; }
 /* Ein Ausgabeblock aus fertigen Stimmen: Master, Effekte, Soundgoodizer (Kern 0) */
 static void master_block(void)
 {
+#if GD_DIAG
     const uint32_t t0 = gd_audio_now();
+    uint32_t used;
+#endif
     int32_t *dst = ring[ring_w % GD_RING];
     unsigned k, i;
-    uint32_t used;
     for (k = 0; k < GD_VPB; ++k) {
         float *l = m_l + k * GD_BLK, *r = m_r + k * GD_BLK;
         for (i = 0; i < GD_BLK; ++i) l[i] = r[i] = 0.0f;
@@ -229,9 +241,11 @@ static void master_block(void)
     }
     __asm__ volatile("csync" ::: "memory");
     ring_w = ring_w + 1u;
+#if GD_DIAG
     used = gd_audio_since(t0);
     gd_c0_sum += used; ++gd_c0_n;
     if (used > gd_c0_max) gd_c0_max = used;
+#endif
 }
 
 /* Wie Felucca/SLOOP: der Master laeuft im Audio-Interrupt, jeden Block zur festen Zeit - kein Task-Raster, kein
