@@ -3,6 +3,8 @@
 #include "gd_math.h"
 #include "gd_fmt.h"
 #include <string.h>
+#include "gd_config.h"
+GD_COLD_FILE_BEGIN
 
 static const char *const N_FTYPE[] = { "LPF", "HPF", "BPF", "BPF+" };
 static const char *const N_FMODEL[] = { "12 dB", "18 dB", "24 dB", "36 dB" };
@@ -355,3 +357,4 @@ GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
     if (hi <= lo) return 0.0f;
     return gd_clampf((v - lo) / (hi - lo), 0.0f, 1.0f);
 }
+GD_COLD_FILE_END

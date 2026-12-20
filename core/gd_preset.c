@@ -11,6 +11,8 @@
 #include "gd_preset.h"
 #include "gd_math.h"
 #include <string.h>
+#include "gd_config.h"
+GD_COLD_FILE_BEGIN
 
 static float dec_val(unsigned v)
 {
@@ -361,3 +363,4 @@ GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
     gd_engine_update(s->eng);
     return r;
 }
+GD_COLD_FILE_END

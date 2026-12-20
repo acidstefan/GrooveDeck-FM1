@@ -1,6 +1,8 @@
 /* GrooveDeck FM-1 - Tastenmatrix, Buttons, Drehgeber. */
 #include "gd_input.h"
 #include <string.h>
+#include "gd_config.h"
+GD_COLD_FILE_BEGIN
 
 /* Slot -> Matrixzelle: oberes Nibble = Spalte (Index in rows[]), unteres = Rueckleitung.
    Slots 0..13 Buttons, 14..40 Klaviatur von links nach rechts (Reihenfolge der Werks-Firmware). */
@@ -98,3 +100,4 @@ void gd_input_led_grid(const uint8_t keys[GD_KEYS], const uint8_t btn[GB_COUNT],
     for (i = 0; i < GD_KEYS; ++i) put(grid, k_cells[14 + i], keys[i]);
     put(grid, 0x91, playGreen);   /* gruene PLAY-LED: eigene Leitung (Spalte 8, Zeile 1) */
 }
+GD_COLD_FILE_END

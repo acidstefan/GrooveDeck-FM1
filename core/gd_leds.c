@@ -2,6 +2,8 @@
    Hardwareunabhaengig; die Plattform multiplext die Werte ueber die Tastenmatrix (siehe target/README.md). */
 #include "gd_app.h"
 #include "gd_math.h"
+#include "gd_config.h"
+GD_COLD_FILE_BEGIN
 
 enum { L_OFF = 0, L_DIM = 40, L_MID = 120, L_ON = 255 };
 
@@ -81,3 +83,4 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
         if (o == 0 && a->transpose) btn[a->transpose < 0 ? GB_OCTDN : GB_OCTUP] = L_DIM; /* nur Transpose aktiv */
     }
 }
+GD_COLD_FILE_END

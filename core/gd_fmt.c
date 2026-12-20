@@ -1,6 +1,8 @@
 /* GrooveDeck FM-1 - kleines snprintf, siehe gd_fmt.h */
 #include "gd_fmt.h"
 #include <stdarg.h>
+#include "gd_config.h"
+GD_COLD_FILE_BEGIN
 
 typedef struct { char *d; size_t cap, n; } out_t;
 static void put(out_t *o, char c) { if (o->n + 1 < o->cap) o->d[o->n] = c; ++o->n; }
@@ -65,3 +67,4 @@ int gd_snprintf(char *dst, size_t cap, const char *f, ...)
     if (cap) dst[o.n < cap ? o.n : cap - 1] = 0;
     return (int)o.n;
 }
+GD_COLD_FILE_END
