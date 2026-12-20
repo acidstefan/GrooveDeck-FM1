@@ -1059,40 +1059,46 @@ GD_COLD static void kit_attach(gd_engine *e, int part, gd_voice *v)
 static float mod_val(const lfo_blk *L, int k, int pm, int type, float env);
 static int lfo_type(const float *q);
 
+/* Drum-Sample mit Tonhoehe per LFO/PMOD: mit wechselnder Geschwindigkeit lesen (linear interpoliert). Selten und
+   klein gehalten (Platz im Abbild), daher auf Groesse uebersetzt */
+__attribute__((noinline)) GD_COLD static void play_sample_pitched(const gd_part *P, gd_voice *v, const lfo_blk *L, float gl, float gr, float *pl, float *pr, int c)
+{
+    const float *q = P->p;
+    int i;
+    float a = 0.0f, b = 0.0f, r, dr, pos = v->sfr;
+    uint32_t ip = v->spos;
+    if (P->smpPm & 1) {
+        const float d = (q[PF_MODDEPTH] - 0.5f) * 96.0f;
+        const int t = lfo_type(q);
+        a += mod_val(L, 0, 0, t, 0.0f) * d; b += mod_val(L, 1, 0, t, 0.0f) * d;
+    }
+    if (P->smpPm & 2) {
+        const float d = (q[PF_PMDEPTH] - 0.5f) * 96.0f;
+        const int t = gd_roundi(q[PF_PMTYPE]);
+        a += mod_val(L, 0, 1, t, 0.0f) * d; b += mod_val(L, 1, 1, t, 0.0f) * d;
+    }
+    r = gd_exp2(a * (1.0f / 12.0f));
+    dr = (gd_exp2(b * (1.0f / 12.0f)) - r) / (float)c;
+    for (i = 0; i < c; ++i) {
+        float x;
+        if (ip + 1u >= v->slen) { v->active = 0; break; }
+        x = (float)v->smp[ip] + (float)(v->smp[ip + 1] - v->smp[ip]) * pos;
+        if (v->kf > 0.0f) { x *= v->kf; v->kf *= GD_KF_FADE; if (v->kf < 0.001f) { v->active = 0; break; } }
+        pl[i] += x * gl; pr[i] += x * gr;
+        pos += r; r += dr;
+        while (pos >= 1.0f) { pos -= 1.0f; ++ip; }
+    }
+    v->spos = ip; v->sfr = pos;
+    v->t += (float)c / 44100.0f;
+}
+
 GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
 {
     const float *q = P->p;
     const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX], pan = gd_clampf(q[PF_PAN], 0.0f, 1.0f);
     const float gl = gain * gd_cos01(pan * 0.25f) * v->sg, gr = gain * gd_sin01(pan * 0.25f) * v->sg;
     int i;
-    if (P->smpPm) {   /* Tonhoehe per LFO/PMOD: Sample mit wechselnder Geschwindigkeit lesen (linear interpoliert) */
-        float a = 0.0f, b = 0.0f, r, dr, pos = v->sfr;
-        uint32_t ip = v->spos;
-        if (P->smpPm & 1) {
-            const float d = (q[PF_MODDEPTH] - 0.5f) * 96.0f;
-            const int t = lfo_type(q);
-            a += mod_val(L, 0, 0, t, 0.0f) * d; b += mod_val(L, 1, 0, t, 0.0f) * d;
-        }
-        if (P->smpPm & 2) {
-            const float d = (q[PF_PMDEPTH] - 0.5f) * 96.0f;
-            const int t = gd_roundi(q[PF_PMTYPE]);
-            a += mod_val(L, 0, 1, t, 0.0f) * d; b += mod_val(L, 1, 1, t, 0.0f) * d;
-        }
-        r = gd_exp2(a * (1.0f / 12.0f));
-        dr = (gd_exp2(b * (1.0f / 12.0f)) - r) / (float)c;
-        for (i = 0; i < c; ++i) {
-            float x;
-            if (ip + 1u >= v->slen) { v->active = 0; break; }
-            x = (float)v->smp[ip] + (float)(v->smp[ip + 1] - v->smp[ip]) * pos;
-            if (v->kf > 0.0f) { x *= v->kf; v->kf *= GD_KF_FADE; if (v->kf < 0.001f) { v->active = 0; break; } }
-            pl[i] += x * gl; pr[i] += x * gr;
-            pos += r; r += dr;
-            while (pos >= 1.0f) { pos -= 1.0f; ++ip; }
-        }
-        v->spos = ip; v->sfr = pos;
-        v->t += (float)c / 44100.0f;
-        return;
-    }
+    if (P->smpPm) { play_sample_pitched(P, v, L, gl, gr, pl, pr, c); return; }
     {
     const int16_t *s = v->smp + v->spos;
     int n = (int)(v->slen - v->spos);
