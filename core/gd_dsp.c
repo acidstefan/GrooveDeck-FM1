@@ -1087,6 +1087,9 @@ __attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part 
     float modB = 0.0f, pmB = 0.0f;
     M->modA = M->pmA = M->tq = 0.0f; M->pmul = 1.0f; M->dPmul = 0.0f;
     M->gL = gL0; M->gR = gR0; M->dgL = M->dgR = 0.0f;
+    M->dMod = M->dPm = 0.0f;
+    M->noiseEr = M->pm5 = M->psPitch = 0;
+    if (!modOn && !pmOn) return;   /* ohne LFO und PMOD */
     M->noiseEr = modOn && noise && er;
     M->pm5 = pmOn && pmtype == 5;
     M->psPitch = (M->noiseEr && dest == 0) || M->pm5;
@@ -1162,12 +1165,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     int i, ended = 0;
     /* Modulation im Block-Takt (vmod_setup), dazwischen linear; Rauschen bleibt je Sample */
     vmod M;
-    if (modOn || gd_absf(pd) > 0.001f) vmod_setup(&M, P, v, L, kbd, er, c, mdest, gain, pan0, gL0, gR0);
-    else {   /* ohne LFO und PMOD */
-        M.modA = M.dMod = M.pmA = M.dPm = M.tq = M.dPmul = M.dgL = M.dgR = 0.0f;
-        M.pmul = 1.0f; M.gL = gL0; M.gR = gR0;
-        M.noiseEr = M.pm5 = M.psPitch = 0;
-    }
+    vmod_setup(&M, P, v, L, kbd, er, c, mdest, gain, pan0, gL0, gR0);
     {
     const int noiseEr = M.noiseEr, pm5 = M.pm5, psPitch = M.psPitch;
     const float dMod = M.dMod, dPm = M.dPm, tq = M.tq, dPmul = M.dPmul, dgL = M.dgL, dgR = M.dgR;
