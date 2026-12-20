@@ -773,6 +773,11 @@ GD_COLD void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
     P = &e->parts[part];
     kbd = gd_is_kbd(part);
     if (kbd) {
+        /* BS wie die 303: eine neue Note blendet ausklingende (losgelassene) Stimmen in ~5 ms aus; gehaltene Noten
+           (Akkorde von Hand) bleiben. Spart im Mittel fast eine Stimme Rechenzeit. */
+        if (part == GD_KBD1)
+            for (i = 0; i < GD_MAX_VOICES; ++i)
+                if (P->v[i].active && !P->v[i].held && P->v[i].kf <= 0.0f) P->v[i].kf = 1.0f;
         idx = -1;
         for (i = 0; i < GD_MAX_VOICES; ++i) if (!P->v[i].active) { idx = i; break; }
         if (idx < 0) {
@@ -931,9 +936,10 @@ __attribute__((noinline)) GD_COLD static int fx_dest(const gd_part *P, int part)
 __attribute__((noinline)) GD_COLD static void fx_part_mod(gd_engine *e, gd_part *P, int fxd, float binc, int c, lfo_blk *L, float *acc, int *cnt)
 {
     const float *q = P->p;
+    const int t = lfo_type(q);
     lfo_run(e, P, e->beatPos, binc, c, L);
-    P->fxEnv *= gd_powf(P->menvCoef, (float)c);
-    acc[fxd] += mod_val(L, 1, 0, lfo_type(q), P->fxEnv) * (q[PF_MODDEPTH] - 0.5f) * 2.0f;
+    if (t == 4) P->fxEnv *= gd_powf(P->menvCoef, (float)c);
+    acc[fxd] += mod_val(L, 1, 0, t, P->fxEnv) * (q[PF_MODDEPTH] - 0.5f) * 2.0f;
     ++cnt[fxd];
 }
 
@@ -1156,7 +1162,12 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     int i, ended = 0;
     /* Modulation im Block-Takt (vmod_setup), dazwischen linear; Rauschen bleibt je Sample */
     vmod M;
-    vmod_setup(&M, P, v, L, kbd, er, c, mdest, gain, pan0, gL0, gR0);
+    if (modOn || gd_absf(pd) > 0.001f) vmod_setup(&M, P, v, L, kbd, er, c, mdest, gain, pan0, gL0, gR0);
+    else {   /* ohne LFO und PMOD */
+        M.modA = M.dMod = M.pmA = M.dPm = M.tq = M.dPmul = M.dgL = M.dgR = 0.0f;
+        M.pmul = 1.0f; M.gL = gL0; M.gR = gR0;
+        M.noiseEr = M.pm5 = M.psPitch = 0;
+    }
     {
     const int noiseEr = M.noiseEr, pm5 = M.pm5, psPitch = M.psPitch;
     const float dMod = M.dMod, dPm = M.dPm, tq = M.tq, dPmul = M.dPmul, dgL = M.dgL, dgR = M.dgR;
@@ -1229,7 +1240,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                     static const float mr[6] = { 1.0f, 1.4471f, 1.6170f, 1.9265f, 2.5028f, 2.6637f };
                     const float base = def->f0 * ratio * dt;
                     int k, m = 0;
-                    if (base != mBase) {
+                    if (mBase < 0.0f || (psPitch && base != mBase)) {   /* Tonhoehe aendert sich nur je Block */
                         mBase = base;
                         for (k = 0; k < 6; ++k) mInc[k] = (uint32_t)(int32_t)(gd_minf(base * mr[k], 0.49f) * 4294967296.0f);
                     }

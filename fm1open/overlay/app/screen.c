@@ -175,19 +175,18 @@ void gd_core1_render(void)
         /* Vorlauf ganz auffuellen: im Normalfall ein Block, nach einer Rechenspitze (ausgelassener Durchlauf) mehrere
            am Stueck - so wird der Rueckstand wieder aufgeholt. */
         while (vq_w - vq_r < GD_VQ) {
-#if GD_DIAG
             const uint32_t c0 = gd_audio_now();
-#endif
             /* will die Bibliothek den Flash beschreiben, sofort raus: sie wartet, bis dieser Durchlauf endet */
             if ((gd_dsp_pause && *gd_dsp_pause) || gd_hold) break;
             {   /* Ueberlastschutz: wird der Vorrat knapp, blendet die Engine unauffaellige Stimmen aus (gd_dsp.c
                    shed_part) - lieber eine gekuerzte Fahne als ein Aussetzer */
                 const unsigned fill = vq_w - vq_r;
                 int sh = gd_state.eng.shed;
-                /* frueher eingreifen (bevor ein Block fehlt), erst bei fast vollem Vorrat wieder aus */
-                if (fill < 2u * GD_VPB) sh = 2;
-                else if (fill < 3u * GD_VPB) { if (sh < 1) sh = 1; }
-                else if (fill >= GD_VQ - 2u) sh = 0;
+                /* Stufe 1 schon bei zwei fehlenden Bloecken, Stufe 2 erst kurz vor dem Aussetzer (zu fruehes Eingreifen
+                   schneidet hoerbar Fahnen ab, obwohl Kern 1 nur kurz hinterherhinkt) */
+                if (fill < GD_VPB) sh = 2;
+                else if (fill < 2u * GD_VPB) { if (sh < 1) sh = 1; }
+                else if (fill >= 3u * GD_VPB) sh = 0;
                 gd_state.eng.shed = sh;
                 if (sh) ++gd_shed_n;
             }
@@ -195,9 +194,7 @@ void gd_core1_render(void)
             __asm__ volatile("csync" ::: "memory");
             vq_w = vq_w + 1u;
             ++n;
-#if GD_DIAG
-            gd_c1_busy += gd_audio_since(c0);   /* Diagnose L: Auslastung von Kern 1 */
-#endif
+            gd_c1_busy += gd_audio_since(c0);   /* Auslastung von Kern 1 (Anzeige beim Spielen) */
         }
 #if GD_DIAG
         if (n) {   /* Diagnose: Takte je Audioblock */
@@ -519,11 +516,14 @@ void groove_screen_control(void)
     {   /* beim Spielen: Aussetzer und Anteil der Bloecke mit Ueberlastschutz je Sekunde melden, nur wenn sie vorkommen */
         static uint32_t d_ms, d_u;
         if (now - d_ms >= 1000u) {
-            const uint32_t u = gd_underruns - d_u, sh = gd_shed_n;
-            char m[32];
-            gd_shed_n = 0; d_u = gd_underruns; d_ms = now;
-            if ((u || sh) && gd_state.seq.playing) {
-                gd_snprintf(m, sizeof m, "Aussetzer %d  Schutz %d%%", (int)u, (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
+            const uint32_t u = gd_underruns - d_u, sh = gd_shed_n, busy = gd_c1_busy;
+            /* Last von Kern 1 in % (Takte der Stimmen-Berechnung je Sekunde / Takte einer Sekunde) */
+            const uint64_t full = (uint64_t)gd_audio_block_ticks() * (uint32_t)(GD_ENGINE_RATE / FM1_BLOCK_FRAMES);
+            const int load = full ? (int)((uint64_t)busy * 100u / full) : 0;
+            char m[40];
+            gd_shed_n = 0; gd_c1_busy = 0; d_u = gd_underruns; d_ms = now;
+            if ((u || sh || load >= 80) && gd_state.seq.playing) {
+                gd_snprintf(m, sizeof m, "Last %d%% Aussetzer %d Schutz %d%%", load, (int)u, (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
                 gd_app_message(&gd_state, m);
             }
         }
