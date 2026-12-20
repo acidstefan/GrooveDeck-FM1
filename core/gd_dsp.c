@@ -1073,6 +1073,48 @@ GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v
     if (v->spos >= v->slen) v->active = 0;
 }
 
+/* Modulation einer Stimme fuer einen Block: Werte am Anfang (A) und Ende (B) samt Schrittweiten (Platz im Abbild:
+   einmal je Block und Stimme, daher nicht eingebettet) */
+typedef struct {
+    float modA, dMod, pmA, dPm, tq, pmul, dPmul, gL, gR, dgL, dgR;
+    int noiseEr, pm5, psPitch;
+} vmod;
+
+__attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part *P, gd_voice *v, const lfo_blk *L, int kbd, int er, int c, int mdest,
+                                                     float gain, float pan0, float gL0, float gR0)
+{
+    const float *q = P->p;
+    const float depth = (q[PF_MODDEPTH] - 0.5f) * 2.0f, pd = (q[PF_PMDEPTH] - 0.5f) * 2.0f;
+    const int modOn = gd_absf(depth) > 0.001f && mdest < 4, pmOn = gd_absf(pd) > 0.001f, pmtype = gd_roundi(q[PF_PMTYPE]);
+    const int noise = q[PF_MODNOISE] > 0.5f, sine = q[PF_MODSINE] > 0.5f, mtype = gd_roundi(q[PF_MODTYPE]);
+    const int dest = modOn ? mdest : -1;
+    const float pscale = er ? 48.0f : 12.0f, ic = 1.0f / (float)c;
+    float modB = 0.0f, pmB = 0.0f;
+    M->modA = M->pmA = M->tq = 0.0f; M->pmul = 1.0f; M->dPmul = 0.0f;
+    M->gL = gL0; M->gR = gR0; M->dgL = M->dgR = 0.0f;
+    M->noiseEr = modOn && noise && er;
+    M->pm5 = pmOn && pmtype == 5;
+    M->psPitch = (M->noiseEr && dest == 0) || M->pm5;
+    if (modOn && !M->noiseEr) M->modA = lfo_val(L, 0, noise, sine, mtype, v->menv) * depth;
+    if (pmOn && !M->pm5) M->pmA = plfo_val(L, 0, pmtype, v->pmenv) * pd * pscale;
+    v->menv *= P->menvC;
+    v->pmenv *= P->pmC;
+    if (modOn && !M->noiseEr) modB = lfo_val(L, 1, noise, sine, mtype, v->menv) * depth;
+    if (pmOn && !M->pm5) pmB = plfo_val(L, 1, pmtype, v->pmenv) * pd * pscale;
+    M->dMod = (modB - M->modA) * ic;
+    M->dPm = (pmB - M->pmA) * ic;
+    if (kbd && dest == 0) M->tq = transp_q(P->chordMask, modB * 24.0f);
+    if (!kbd && !M->psPitch) {
+        const float a = (dest == 0 ? M->modA * pscale : 0.0f) + M->pmA, b = (dest == 0 ? modB * pscale : 0.0f) + pmB;
+        if (a != 0.0f || b != 0.0f) { M->pmul = gd_exp2(a * (1.0f / 12.0f)); M->dPmul = (gd_exp2(b * (1.0f / 12.0f)) - M->pmul) * ic; }
+    }
+    if (dest == 3 && !M->noiseEr) {
+        const float pa = gd_clampf(pan0 + M->modA * 0.5f, 0.0f, 1.0f), pb = gd_clampf(pan0 + modB * 0.5f, 0.0f, 1.0f);
+        M->gL = gain * gd_cos01(pa * 0.25f); M->gR = gain * gd_sin01(pa * 0.25f);
+        M->dgL = (gain * gd_cos01(pb * 0.25f) - M->gL) * ic; M->dgR = (gain * gd_sin01(pb * 0.25f) - M->gR) * ic;
+    }
+}
+
 GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
 {
     const float *q = P->p;
@@ -1082,10 +1124,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const float depth = (q[PF_MODDEPTH] - 0.5f) * 2.0f;
     const int mdest = part == GD_AUDIOIN ? gd_clampi(gd_roundi(q[PF_MODDEST]), 0, 2) + 1 : gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
     const int modOn = gd_absf(depth) > 0.001f && mdest < 4;   /* Ziel 4..9: Effektparameter (gd_engine_render_voices) */
-    const int modNoise = q[PF_MODNOISE] > 0.5f, modSine = q[PF_MODSINE] > 0.5f, mtype = gd_roundi(q[PF_MODTYPE]);
     const int dest = modOn ? mdest : -1;
     const float pd = (q[PF_PMDEPTH] - 0.5f) * 2.0f;
-    const int pmOn = gd_absf(pd) > 0.001f, pmtype = gd_roundi(q[PF_PMTYPE]);
     const float pscale = er ? 48.0f : 12.0f;
     const int ftype = gd_clampi(gd_roundi(q[PF_FTYPE]), 0, 3);
     /* STEILHEIT (PF_FLTMODEL): 12/18/24/36 dB fuer alle Filtertypen. Tiefpass 18/24 dB rechnet wie bisher mit dem
@@ -1125,31 +1165,13 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     /* Ende einer Stimme: unter -60 dB am Ausgang (vorher -66 dB nur der Huellkurve, unabhaengig von der Anschlagstaerke) */
     const float endAmp = 0.001f / gd_maxf(v->vel * gain, 0.05f);
     int i, ended = 0;
-    /* Modulation im Block-Takt: Werte am Blockanfang (A) und -ende (B), dazwischen linear. Rauschen bleibt je Sample. */
-    const int noiseEr = modOn && modNoise && er, pm5 = pmOn && pmtype == 5;
-    const int psPitch = (noiseEr && dest == 0) || pm5;   /* Tonhoehe muss je Sample gerechnet werden */
-    const float ic = 1.0f / (float)c;
-    float modA = 0.0f, modB = 0.0f, pmA = 0.0f, pmB = 0.0f, tq = 0.0f, pmul = 1.0f, dPmul = 0.0f;
-    float gL = gL0, gR = gR0, dgL = 0.0f, dgR = 0.0f;
-    if (modOn && !noiseEr) modA = lfo_val(L, 0, modNoise, modSine, mtype, v->menv) * depth;
-    if (pmOn && !pm5) pmA = plfo_val(L, 0, pmtype, v->pmenv) * pd * pscale;
-    v->menv *= P->menvC;
-    v->pmenv *= P->pmC;
-    if (modOn && !noiseEr) modB = lfo_val(L, 1, modNoise, modSine, mtype, v->menv) * depth;
-    if (pmOn && !pm5) pmB = plfo_val(L, 1, pmtype, v->pmenv) * pd * pscale;
-    if (kbd && dest == 0) tq = transp_q(P->chordMask, modB * 24.0f);
-    if (!kbd && !psPitch) {
-        const float a = (dest == 0 ? modA * pscale : 0.0f) + pmA, b = (dest == 0 ? modB * pscale : 0.0f) + pmB;
-        if (a != 0.0f || b != 0.0f) { pmul = gd_exp2(a * (1.0f / 12.0f)); dPmul = (gd_exp2(b * (1.0f / 12.0f)) - pmul) * ic; }
-    }
-    if (dest == 3 && !noiseEr) {
-        const float pa = gd_clampf(pan0 + modA * 0.5f, 0.0f, 1.0f), pb = gd_clampf(pan0 + modB * 0.5f, 0.0f, 1.0f);
-        gL = gain * gd_cos01(pa * 0.25f); gR = gain * gd_sin01(pa * 0.25f);
-        dgL = (gain * gd_cos01(pb * 0.25f) - gL) * ic; dgR = (gain * gd_sin01(pb * 0.25f) - gR) * ic;
-    }
+    /* Modulation im Block-Takt (vmod_setup), dazwischen linear; Rauschen bleibt je Sample */
+    vmod M;
+    vmod_setup(&M, P, v, L, kbd, er, c, mdest, gain, pan0, gL0, gR0);
     {
-    const float dMod = (modB - modA) * ic, dPm = (pmB - pmA) * ic;
-    float modI = modA, pmI = pmA;
+    const int noiseEr = M.noiseEr, pm5 = M.pm5, psPitch = M.psPitch;
+    const float dMod = M.dMod, dPm = M.dPm, tq = M.tq, dPmul = M.dPmul, dgL = M.dgL, dgR = M.dgR;
+    float modI = M.modA, pmI = M.pmA, pmul = M.pmul, gL = M.gL, gR = M.gR;
 
     for (i = 0; i < c; ++i) {
         float mod, modPitch, pmv, s = 0.0f, pre;
