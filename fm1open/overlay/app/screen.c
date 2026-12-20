@@ -518,8 +518,8 @@ void groove_screen_control(void)
         if (now - d_ms >= 1000u) {
             const uint32_t u = gd_underruns - d_u, sh = gd_shed_n, busy = gd_c1_busy;
             /* Last von Kern 1 in % (Takte der Stimmen-Berechnung je Sekunde / Takte einer Sekunde) */
-            const uint64_t full = (uint64_t)gd_audio_block_ticks() * (uint32_t)(GD_ENGINE_RATE / FM1_BLOCK_FRAMES);
-            const int load = full ? (int)((uint64_t)busy * 100u / full) : 0;
+            const float full = (float)gd_audio_block_ticks() * (GD_ENGINE_RATE / (float)FM1_BLOCK_FRAMES);
+            const int load = full > 0.0f ? (int)(100.0f * (float)busy / full) : 0;
             char m[40];
             gd_shed_n = 0; gd_c1_busy = 0; d_u = gd_underruns; d_ms = now;
             if ((u || sh || load >= 80) && gd_state.seq.playing) {
