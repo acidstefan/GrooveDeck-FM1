@@ -38,6 +38,7 @@ typedef struct {
     float beat, arpFree;
     uint16_t muteMask;
     uint16_t soloMask;   /* gesetzt: nur diese Kanaele (und die Accent-Spur) klingen */
+    int transpose;       /* TRANSPOSE (Halbtoene) fuer die gesetzten BS/LD-Noten beim Abspielen */
     gd_pending pending[96];
     int nPending;
     gd_arp_rt arp[2];

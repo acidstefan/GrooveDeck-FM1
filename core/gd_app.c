@@ -142,7 +142,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             break;
         }
         case SC_TRANSP:
-            a->transpose = gd_roundi(v);
+            a->seq.transpose = a->transpose = gd_roundi(v);
             break;
         case SC_MODE: {   /* LFO/PMOD MODUS: TAKT und LOOP in einem Regler */
             float *q = a->eng.parts[a->part].p;
@@ -407,7 +407,7 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
             }
             if (!down && a->btnDown[other] && a->comboUsed[b]) {   /* erste der beiden losgelassen */
                 if (!a->octMuteUsed) {
-                    a->octave = 0; a->transpose = 0; a->stepPage = 0;
+                    a->octave = 0; a->seq.transpose = a->transpose = 0; a->stepPage = 0;
                     message(a, "Oktave und Transpose 0");
                 }
                 a->octMuteUsed = 1;   /* nur einmal */
@@ -565,7 +565,7 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
     }
     if (enc == GE_ALGO && (a->btnDown[GB_OCTDN] || a->btnDown[GB_OCTUP])) { /* OCT halten + ALGORITHM: Transpose */
         char m[32];
-        a->transpose = gd_clampi(a->transpose + delta, -36, 36);
+        a->seq.transpose = a->transpose = gd_clampi(a->transpose + delta, -36, 36);
         a->comboUsed[GB_OCTDN] = a->comboUsed[GB_OCTUP] = 1;
         gd_snprintf(m, sizeof m, "Transpose %+d", a->transpose);
         message(a, m);

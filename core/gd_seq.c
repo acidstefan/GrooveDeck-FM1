@@ -281,7 +281,7 @@ void gd_seq_tick(gd_seq *s, float b0, float b1)
                 float lenSteps = 1.0f;
                 if (p == GD_ACCENT || is_muted(s, p) || !((s->pat.stepMask[p] >> step) & 1u)) continue;
                 if (gd_is_kbd(p)) {
-                    note = s->pat.kbdNote[p - GD_KBD1][step];
+                    note = clampi(s->pat.kbdNote[p - GD_KBD1][step] + s->transpose, 0, 127);
                     lenSteps = (float)clampi(s->pat.kbdLen[p - GD_KBD1][step], 1, 16);
                     kbd_in(s, p, note, vel, 1, 1);
                 } else emit(s, p, note, vel, 1);
