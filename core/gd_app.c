@@ -433,7 +433,7 @@ static void check_holds(gd_app *a)
     }
     if (a->btnDown[GB_HOME] && !a->holdDone[GB_HOME] && a->audioMs - a->btnDownMs[GB_HOME] >= GD_HOLD_MS) {
         a->holdDone[GB_HOME] = 1;
-        message(a, "Bluetooth: nicht genutzt");
+        message(a, "Bluetooth: nicht genutzt (B2)");
     }
 }
 
