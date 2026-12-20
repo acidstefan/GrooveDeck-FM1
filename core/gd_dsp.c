@@ -854,7 +854,7 @@ static inline float tube_stage(float *xs, float x, float drive, const tube_k *k,
 
 
 /* LFO-Ziel PITCH bei BS/LD = TRANSPOSE: ganze Halbtoene, bei CHORD AN nur Stufen des Akkords (Maske der Tonklassen) */
-static float transp_q(int m, float t)
+__attribute__((noinline)) GD_COLD static float transp_q(int m, float t)
 {
     int lo = (int)gd_floorf(t), hi = lo + 1;
     for (;;) {
@@ -902,25 +902,49 @@ static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lf
 }
 
 /* Effekt-Ziel des LFO (0..5 = FX1 EDIT1, FX1 EDIT2, ... FX3 EDIT2) oder -1 */
-static int fx_dest(const gd_part *P, int part)
+__attribute__((noinline)) GD_COLD static int fx_dest(const gd_part *P, int part)
 {
     const int d = gd_roundi(P->p[PF_MODDEST]);
     if (part == GD_AUDIOIN || d < 4 || gd_absf((P->p[PF_MODDEPTH] - 0.5f) * 2.0f) <= 0.001f) return -1;
     return gd_clampi(d, 4, GD_MDEST_N - 1) - 4;
 }
 
-/* LFO-Wert am Blockende (wie in render_voice_block, Rauschen geglaettet, Huellkurve je Part) */
-static float fx_lfo(const gd_part *P, const lfo_blk *L, int c)
+/* LFO eines Parts auf einen Effektparameter: laeuft auch ohne klingende Stimme; Wert am Blockende wie in
+   render_voice_block (Rauschen geglaettet, Huellkurve je Part) */
+__attribute__((noinline)) GD_COLD static void fx_part_mod(gd_engine *e, gd_part *P, int fxd, float binc, int c, lfo_blk *L, float *acc, int *cnt)
 {
-    const float *q = P->p, ph = L->ph[c - 1];
-    if (q[PF_MODNOISE] > 0.5f) return L->sm[c - 1];
-    if (q[PF_MODSINE] > 0.5f) return gd_sin01(ph);
-    switch (gd_roundi(q[PF_MODTYPE])) {
-        case 0: return 2.0f * ph - 1.0f;
-        case 1: return ph < 0.5f ? 1.0f : -1.0f;
-        case 2: return ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
-        case 3: return L->sh[c - 1];
-        default: return P->fxEnv;
+    const float *q = P->p;
+    float lv;
+    int i;
+    lfo_run(e, P, e->beatPos, binc, c, L);
+    for (i = 0; i < c; ++i) P->fxEnv *= P->menvCoef;
+    if (q[PF_MODNOISE] > 0.5f) lv = L->sm[c - 1];
+    else if (q[PF_MODSINE] > 0.5f) lv = gd_sin01(L->ph[c - 1]);
+    else switch (gd_roundi(q[PF_MODTYPE])) {
+        case 0: lv = 2.0f * L->ph[c - 1] - 1.0f; break;
+        case 1: lv = L->ph[c - 1] < 0.5f ? 1.0f : -1.0f; break;
+        case 2: lv = L->ph[c - 1] < 0.5f ? 4.0f * L->ph[c - 1] - 1.0f : 3.0f - 4.0f * L->ph[c - 1]; break;
+        case 3: lv = L->sh[c - 1]; break;
+        default: lv = P->fxEnv; break;
+    }
+    acc[fxd] += lv * (q[PF_MODDEPTH] - 0.5f) * 2.0f;
+    ++cnt[fxd];
+}
+
+/* Effektparameter: Ziel = Grundwert + Mittel der LFOs, je Block geglaettet (kein Knacksen) */
+__attribute__((noinline)) GD_COLD static void fx_mod_apply(gd_engine *e)
+{
+    int k;
+    for (k = 0; k < 3; ++k) e->fx[k].modded = 0;
+    for (k = 0; k < 6; ++k) {
+        gd_fx *f = &e->fx[k >> 1];
+        float *x = (k & 1) ? &f->e2 : &f->e1;
+        const float m = e->fxMod[k], t = gd_clampf(e->g[GP_FX1_E1 + k + (k >> 1)] + 0.5f * m, 0.0f, 1.0f);
+        if (m != 0.0f || *x != t) {
+            f->modded = 1;
+            *x += 0.3f * (t - *x);
+            if (gd_absf(t - *x) < 1e-4f) *x = t;
+        }
     }
 }
 
@@ -1327,12 +1351,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         P = &e->parts[part];
         /* LFO auf einen Effektparameter: laeuft auch ohne klingende Stimme weiter */
         fxd = fx_dest(P, part);
-        if (fxd >= 0) {
-            lfo_run(e, P, e->beatPos, binc, c, &L);
-            for (i = 0; i < c; ++i) P->fxEnv *= P->menvCoef;
-            fxAcc[fxd] += fx_lfo(P, &L, c) * (P->p[PF_MODDEPTH] - 0.5f) * 2.0f;
-            ++fxCnt[fxd];
-        }
+        if (fxd >= 0) fx_part_mod(e, P, fxd, binc, c, &L, fxAcc, fxCnt);
         for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }
         if (!any && !P->rolling) {
             P->meter *= 0.85f;
@@ -1405,17 +1424,7 @@ void gd_engine_render_master(gd_engine *e, const gd_bus *bus, float *l, float *r
         for (i = 0; i < bus->c; ++i) e->mGain += 0.002f * (mgTarget - e->mGain);
         return;
     }
-    /* LFO-Modulation der Effektparameter: Ziel = Grundwert + Mittel der LFOs, je Block geglaettet (kein Knacksen) */
-    for (k = 0; k < 6; ++k) {
-        gd_fx *f = &e->fx[k >> 1];
-        float *x = (k & 1) ? &f->e2 : &f->e1;
-        const float m = e->fxMod[k], t = gd_clampf(e->g[GP_FX1_E1 + 3 * (k >> 1) + (k & 1)] + 0.5f * m, 0.0f, 1.0f);
-        if (m != 0.0f || *x != t) {
-            *x += 0.3f * (t - *x);
-            if (gd_absf(t - *x) < 1e-4f) *x = t;
-        }
-        if (k & 1) f->modded = e->fxMod[k - 1] != 0.0f || m != 0.0f || f->e1 != gd_clampf(e->g[GP_FX1_E1 + 3 * (k >> 1)], 0.0f, 1.0f) || *x != t;
-    }
+    fx_mod_apply(e);
     for (i = 0; i < bus->c; ++i) {
         float mixL = bus->b[0][0][i], mixR = bus->b[0][1][i], oL, oR;
         float fxL[3], fxR[3];
