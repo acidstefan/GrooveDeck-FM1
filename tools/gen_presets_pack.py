@@ -100,7 +100,7 @@ def fnv(b):
     return h
 
 
-MINI_GENRES = (0, 1, 5)   # Firmware: Techno, House, Drum & Bass (Platz im FM1-Abbild); alle Presets im Bedienfeld
+MINI_GENRES = (0, 1)   # Firmware: Techno, House (Platz im FM1-Abbild); alle Presets im Bedienfeld
 
 def main():
     genres, subs, pres, chans, blob = parse(ROOT / "core" / "gd_presets_data.c")
