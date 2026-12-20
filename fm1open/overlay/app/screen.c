@@ -189,9 +189,7 @@ void gd_core1_render(void)
                 else if (fill < 3u * GD_VPB) { if (sh < 1) sh = 1; }
                 else if (fill >= GD_VQ - 2u) sh = 0;
                 gd_state.eng.shed = sh;
-#if GD_DIAG
                 if (sh) ++gd_shed_n;
-#endif
             }
             gd_app_audio_voices(&gd_state, &vq[vq_w % GD_VQ], GD_BLK);
             __asm__ volatile("csync" ::: "memory");
@@ -515,6 +513,19 @@ void groove_screen_control(void)
             }
             gd_app_message(&gd_state, m);
             d_ms = now; d_u = gd_underruns; d_c = gd_core1_blocks; d_b = st.blocks; d_o = st.overruns; d_s = st.short_intervals;
+        }
+    }
+#else
+    {   /* beim Spielen: Aussetzer und Anteil der Bloecke mit Ueberlastschutz je Sekunde melden, nur wenn sie vorkommen */
+        static uint32_t d_ms, d_u;
+        if (now - d_ms >= 1000u) {
+            const uint32_t u = gd_underruns - d_u, sh = gd_shed_n;
+            char m[32];
+            gd_shed_n = 0; d_u = gd_underruns; d_ms = now;
+            if ((u || sh) && gd_state.seq.playing) {
+                gd_snprintf(m, sizeof m, "Aussetzer %d  Schutz %d%%", (int)u, (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
+                gd_app_message(&gd_state, m);
+            }
         }
     }
 #endif
