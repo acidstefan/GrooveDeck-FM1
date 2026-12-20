@@ -91,6 +91,7 @@ typedef struct {
     float xl, yl, xr, yr;
     float menvC, pmC; /* Huellkurven-Faktor (LFO, PMOD) fuer einen ganzen Block */
     float fxEnv;      /* Huellkurven-LFO fuer Effekt-Ziele (je Part, nicht je Stimme) */
+    int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
 

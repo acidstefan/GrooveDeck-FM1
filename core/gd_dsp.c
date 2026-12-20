@@ -667,6 +667,7 @@ GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
     gd_engine_update(e);
 }
 
+static int fx_dest(const gd_part *P, int part);
 GD_COLD static void part_update(gd_engine *e, int part)
 {
     gd_part *P = &e->parts[part];
@@ -713,6 +714,7 @@ GD_COLD static void part_update(gd_engine *e, int part)
     P->erBase = 20.0f * gd_powf(600.0f, gd_clampf(q[PF_PITCH], 0.0f, 1.0f));
     P->osc2Ratio = gd_exp2(-1.0f + 5.0f * q[PF_OSC2P]);
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
+    P->fxd = fx_dest(P, part);
     P->chordMask = 0xFFF;
     if (gd_is_kbd(part) && q[PF_CHORD_ON] > 0.5f) {
         const int len = gd_clampi(gd_roundi(q[PF_CHORD_LEN]) + 1, 1, 8);
@@ -773,11 +775,6 @@ GD_COLD void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
     P = &e->parts[part];
     kbd = gd_is_kbd(part);
     if (kbd) {
-        /* BS wie die 303: eine neue Note blendet ausklingende (losgelassene) Stimmen in ~5 ms aus; gehaltene Noten
-           (Akkorde von Hand) bleiben. Spart im Mittel fast eine Stimme Rechenzeit. */
-        if (part == GD_KBD1)
-            for (i = 0; i < GD_MAX_VOICES; ++i)
-                if (P->v[i].active && !P->v[i].held && P->v[i].kf <= 0.0f) P->v[i].kf = 1.0f;
         idx = -1;
         for (i = 0; i < GD_MAX_VOICES; ++i) if (!P->v[i].active) { idx = i; break; }
         if (idx < 0) {
@@ -1150,6 +1147,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const float trk = kbd ? q[PF_FLTTRACK] : 0.0f;
     const float egIntB = (q[PF_EGINT] - 0.5f) * 2.0f * (1.0f - 0.6f * trk) * (v->accent ? 1.0f + 0.5f * q[PF_ACCSWEEP] : 1.0f);
     const float accSw = q[PF_ACCSWEEP], fltFM = q[PF_FLTFM], reso = q[PF_RESO];
+    const int fOpen = !kbd && ftype == 0 && !fmodel && !extra && q[PF_CUTOFF] >= 0.999f && reso <= 0.001f &&
+                      gd_absf(egIntB) < 1e-4f && dest != 1 && accSw <= 0.0f && fltFM <= 0.0f;
     /* Keyboard-Oszillatoren */
     const int w1 = gd_clampi(gd_roundi(q[PF_OSC1]), 0, 2), w2 = gd_clampi(gd_roundi(q[PF_OSC2]), 0, 2);
     const int omode = gd_clampi(gd_roundi(q[PF_OSCMOD]), 0, 3);
@@ -1263,6 +1262,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
         pmul += dPmul;
 
         v->fenv *= fcoef;
+        if (fOpen) { /* Tiefpass ganz offen ohne Resonanz und Modulation: Filter wirkungslos, entfaellt */ }
+        else {
         if (v->fcnt-- <= 0 || (fFirst && extra)) {
             fFirst = 0;
             const float sw = sweep * accSw;
@@ -1293,6 +1294,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 int st;
                 for (st = 0; st < extra - 1; ++st) s = svf_stage(&x2, &v->lad.s[2 * st], &v->lad.s[2 * st + 1], s, ftype);
             }
+        }
         }
         v->fmOut = s;
 
@@ -1389,7 +1391,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (part == GD_ACCENT) continue;
         P = &e->parts[part];
         /* LFO auf einen Effektparameter: laeuft auch ohne klingende Stimme weiter */
-        fxd = fx_dest(P, part);
+        fxd = P->fxd;
         if (fxd >= 0) fx_part_mod(e, P, fxd, binc, c, &L, fxAcc, fxCnt);
         for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }
         if (!any && !P->rolling) {
@@ -1421,7 +1423,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             if (P->v[k].smp) play_sample(e, P, &P->v[k], pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
         }
-        for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
+        if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
         if (P->p[PF_TUBE] > 0.001f) {
             const tube_k tk = tube_coef(P->p[PF_TUBE]);
             for (i = 0; i < c; ++i) {
@@ -1432,9 +1434,9 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         b = P->p[PF_FXSEND] > 0.5f ? 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2) : 0;
         {
             float pk = P->meter * 0.85f;
-            for (i = 0; i < c; ++i) {
+            for (i = 0; i < c; ++i) { bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i]; }
+            for (i = 0; i < c; i += 4) {   /* Mixer-Anzeige: jedes vierte Sample genuegt */
                 const float al = gd_absf(pl[i]), ar = gd_absf(pr[i]);
-                bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i];
                 if (al > pk) pk = al;
                 if (ar > pk) pk = ar;
             }
