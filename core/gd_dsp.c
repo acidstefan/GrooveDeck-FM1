@@ -902,7 +902,7 @@ static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lf
 }
 
 /* LFO-Wert (-1..1) zum Zeitpunkt k (0 Blockanfang, 1 Blockende) */
-static inline float lfo_val(const lfo_blk *L, int k, int noise, int sine, int type, float env)
+__attribute__((noinline)) GD_COLD static float lfo_val(const lfo_blk *L, int k, int noise, int sine, int type, float env)
 {
     const float ph = L->ph[k];
     if (noise) return L->sm[k];
@@ -915,7 +915,7 @@ static inline float lfo_val(const lfo_blk *L, int k, int noise, int sine, int ty
         default: return env;
     }
 }
-static inline float plfo_val(const lfo_blk *L, int k, int type, float env)
+__attribute__((noinline)) GD_COLD static float plfo_val(const lfo_blk *L, int k, int type, float env)
 {
     const float pp = L->pph[k];
     switch (type) {
