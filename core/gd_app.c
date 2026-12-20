@@ -95,7 +95,15 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
         case SC_CHAN: return (float)a->chanSel[a->part];
         case SC_MUTE: return (float)((a->seq.muteMask >> a->part) & 1u);
         case SC_TRANSP: return (float)a->transpose;
-        case SC_MODE: { const float *q = a->eng.parts[a->part].p; return (float)((q[d->field] > 0.5f) * 2 + (q[d->field + 1] > 0.5f)); }
+        case SC_MODE: {   /* LFO zusaetzlich 4/5: BPM SYNC (ohne TAKT) */
+            const float *q = a->eng.parts[a->part].p;
+            const int bar = q[d->field] > 0.5f, loop = q[d->field + 1] > 0.5f;
+            return (float)(d->field == PF_MODBAR && !bar && q[PF_MODSYNC] > 0.5f ? 4 + loop : bar * 2 + loop);
+        }
+        case SC_LTYPE: {
+            const float *q = a->eng.parts[a->part].p;
+            return q[PF_MODNOISE] > 0.5f ? 5.0f : (q[PF_MODSINE] > 0.5f ? 6.0f : q[PF_MODTYPE]);
+        }
         default: return 0.0f;
     }
 }
@@ -146,8 +154,19 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             break;
         case SC_MODE: {   /* LFO/PMOD MODUS: TAKT und LOOP in einem Regler */
             float *q = a->eng.parts[a->part].p;
-            q[d->field] = (gd_roundi(v) & 2) ? 1.0f : 0.0f;
-            q[d->field + 1] = (gd_roundi(v) & 1) ? 1.0f : 0.0f;
+            const int m = gd_roundi(v);
+            q[d->field] = m == 2 || m == 3 ? 1.0f : 0.0f;
+            q[d->field + 1] = (m & 1) ? 1.0f : 0.0f;
+            if (d->field == PF_MODBAR) q[PF_MODSYNC] = m >= 4 ? 1.0f : 0.0f;
+            gd_engine_update(&a->eng);
+            break;
+        }
+        case SC_LTYPE: {   /* LFO-Form: 0..4 wie bisher, 5 NOISE, 6 SINUS (intern weiter als Schalter gespeichert) */
+            float *q = a->eng.parts[a->part].p;
+            const int t = gd_roundi(v);
+            q[PF_MODNOISE] = t == 5 ? 1.0f : 0.0f;
+            q[PF_MODSINE] = t == 6 ? 1.0f : 0.0f;
+            if (t < 5) q[PF_MODTYPE] = (float)t;
             gd_engine_update(&a->eng);
             break;
         }

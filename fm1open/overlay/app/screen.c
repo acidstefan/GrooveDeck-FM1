@@ -56,6 +56,7 @@ static const void *const volatile keep_runtime[] = {
 static int32_t ring[GD_RING][FM1_BLOCK_WORDS] __attribute__((aligned(32)));
 static volatile unsigned ring_w, ring_r;
 volatile uint32_t gd_underruns;
+static volatile uint32_t gd_late;   /* Aussetzer, deren Zeit noch nicht wieder eingeholt ist */
 static float au_l[FM1_BLOCK_FRAMES], au_r[FM1_BLOCK_FRAMES];
 #ifndef GD_HALF_RATE
 #define GD_HALF_RATE 0
@@ -91,6 +92,7 @@ FM1_AUDIO_CODE int gd_render_block(int32_t *out_)
     if (ring_r == ring_w) {
         for (i = 0; i < FM1_BLOCK_WORDS; ++i) out[i] = 0;
         ++gd_underruns;
+        if (gd_late < 4u) gd_late = gd_late + 1u;   /* Takt halten: verspaeteten Block spaeter auslassen (gd_irq_master) */
         return 0;
     }
     {
@@ -178,9 +180,10 @@ void gd_core1_render(void)
                    shed_part) - lieber eine gekuerzte Fahne als ein Aussetzer */
                 const unsigned fill = vq_w - vq_r;
                 int sh = gd_state.eng.shed;
-                if (fill < GD_VPB) sh = 2;
-                else if (fill < 2u * GD_VPB) { if (sh < 1) sh = 1; }
-                else if (fill >= 3u * GD_VPB) sh = 0;
+                /* frueher eingreifen (bevor ein Block fehlt), erst bei fast vollem Vorrat wieder aus */
+                if (fill < 2u * GD_VPB) sh = 2;
+                else if (fill < 3u * GD_VPB) { if (sh < 1) sh = 1; }
+                else if (fill >= GD_VQ - 2u) sh = 0;
                 gd_state.eng.shed = sh;
                 if (sh) ++gd_shed_n;
             }
@@ -239,6 +242,9 @@ void gd_irq_master(void)
 {
     unsigned b = 0;
     if (!gd_ready || gd_hold) return;
+    /* nach einem Aussetzer den verspaeteten Stimmenblock auslassen, sobald genug Vorrat da ist: so bleibt die Musik
+       im Takt (eine Luecke statt einer Verzoegerung, die das Tempo ungleichmaessig macht) */
+    while (gd_late && vq_w - vq_r >= 2u * GD_VPB) { vq_r = vq_r + GD_VPB; gd_late = gd_late - 1u; }
     while (ring_w - ring_r < GD_IRQ_FILL && b < (ring_w == ring_r ? 2u : 1u)) {
         if (vq_w - vq_r < GD_VPB) { ++gd_vstall; break; }   /* Diagnose V: Stimmen fehlen */
         master_block();

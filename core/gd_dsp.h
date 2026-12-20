@@ -31,6 +31,7 @@ enum {
     PF_CHORD_ON, PF_CHORD_FORM, PF_CHORD_VOICING, PF_CHORD_LEN, PF_SLOT0,
     PF_COUNT = PF_SLOT0 + 8
 };
+#define GD_KF_FADE 0.97f   /* Ueberlastschutz: Ausblenden je Sample, ~5 ms bei 44,1/48 kHz */
 #define GD_MDEST_N 10   /* LFO-Ziele: PITCH (BS/LD: TRANSPOSE), CUTOFF, AMP, PAN, FX1 EDIT1/2, FX2 EDIT1/2, FX3 EDIT1/2 */
 /* GLIDE ART auf dem frei gewordenen Platz PF_WAVE (Plugin-Wellenform, in keinem Preset gesetzt): 0 Zeit, 1 Intervall */
 #define PF_GLIDEMODE PF_WAVE
@@ -88,6 +89,7 @@ typedef struct {
     float meter;      /* Spitzenpegel des Kanals (Mixer-Anzeige), faellt je Block ab */
     int rollIdx;      /* Wiederholungen seit der Note (SCHNELLER/LANGSAMER/ECHO/FLAM) */
     float xl, yl, xr, yr;
+    float menvC, pmC; /* Huellkurven-Faktor (LFO, PMOD) fuer einen ganzen Block */
     float fxEnv;      /* Huellkurven-LFO fuer Effekt-Ziele (je Part, nicht je Stimme) */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;

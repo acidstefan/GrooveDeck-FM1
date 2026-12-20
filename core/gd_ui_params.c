@@ -6,7 +6,6 @@
 
 static const char *const N_FTYPE[] = { "LPF", "HPF", "BPF", "BPF+" };
 static const char *const N_FMODEL[] = { "12 dB", "18 dB", "24 dB", "36 dB" };
-static const char *const N_MTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG" };
 static const char *const N_MDEST[GD_MDEST_N] = { "PITCH", "CUTOFF", "AMP", "PAN", "", "", "", "", "", "" };   /* 4..9: FX-Parameter, Name je Effekttyp */
 static const char *const N_WAVE[] = { "SAW", "SQR", "TRI" };
 static const char *const N_OSCMOD[] = { "AUS", "RING", "SYNC", "CROSS" };
@@ -26,7 +25,7 @@ static const char *const N_PMTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG", "NOISE
 static const char *const N_MUFF[] = { "AUS", "5k 6dB", "2.2k 6dB", "8k 6dB", "3.5k 6dB", "1.2k 6dB", "8k 12dB", "5k 12dB", "3.5k 12dB", "2.2k 12dB", "1.2k 12dB" };
 static const char *const N_AMPEG[] = { "HALTEN", "AUSKLINGEN" };
 static const char *const N_GLIDE[] = { "ZEIT", "INTERVALL" };
-static const char *const N_LMODE[] = { "EINMAL", "LOOP", "TAKT", "TAKT+LOOP" };
+static const char *const N_LMODE[] = { "EINMAL", "LOOP", "TAKT", "TAKT+LOOP", "BPM EINMAL", "BPM LOOP" };
 
 /* lo/hi: stufenlose Werte (PK_CONT, PK_PCT) in Tausendsteln, sonst ganzzahlig (gd_pdesc_lo/hi) */
 #define P(l, f, k, lo, hi, n) { l, SC_PART, k, f, lo, hi, n, 0 }
@@ -58,9 +57,9 @@ static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), 
 static const gd_ppage P_OSZ2 = { "OSZILLATOR 2", { CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_AKZENT = { "AKZENT", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), NONE } };
 static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), U("LOW BOOST", PF_LOWBOOST, U_PCT) } };
-static const gd_ppage P_LFO = { "LFO", { CH("MOD TYP", PF_MODTYPE, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, GD_MDEST_N - 1, N_MDEST) } };
-static const gd_ppage P_LFO2 = { "LFO 2", { SW("LFO SINUS", PF_MODSINE, N_ONOFF), SW("NOISE", PF_MODNOISE, N_ONOFF), SW("BPM SYNC", PF_MODSYNC, N_ONOFF),
-                                           { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 3, N_LMODE, 0 } } };
+/* LFO und PMOD gleich aufgebaut: TYP (SAW SQR TRI S&H EG NOISE SINUS), TIEFE, TEMPO, ZIEL bzw. MODUS */
+static const gd_ppage P_LFO = { "LFO", { { "MOD TYP", SC_LTYPE, PK_CHOICE, 0, 0, 6, N_PMTYPE, 0 }, U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, GD_MDEST_N - 1, N_MDEST) } };
+static const gd_ppage P_LFO2 = { "LFO 2", { { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 5, N_LMODE, 0 }, NONE, NONE, NONE } };
 static const gd_ppage P_PMOD = { "PMOD (TONHOEHE)", { CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TIEFE", PF_PMDEPTH, U_BIP), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD),
                                                       { "PMOD MODUS", SC_MODE, PK_CHOICE, PF_PMBAR, 0, 3, N_LMODE, 0 } } };
 static const gd_ppage P_FX1 = { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX1 EDIT1", GP_FX1_E1, 0, 1000, U_FX), GU("FX1 EDIT2", GP_FX1_E2, 0, 1000, U_FX), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } };
