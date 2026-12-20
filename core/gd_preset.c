@@ -190,6 +190,22 @@ const gd_preset_meta *gd_preset_meta_get(int index)
     return &meta_cache;
 }
 
+/* Werkspresets: LFO-Ziel PITCH bei BS/LD war ein gleitendes Vibrato; seit es TRANSPOSE (Halbtonschritte) bedeutet,
+   wandert so ein LFO beim Laden auf den freien PMOD (gleiche Raten und Tiefe, klingt wie vorher) */
+GD_COLD static void legacy_pitch_lfo(gd_engine *e)
+{
+    int p;
+    for (p = GD_KBD1; p <= GD_KBD2; ++p) {
+        float *q = e->parts[p].p;
+        const int t = gd_roundi(q[PF_MODTYPE]);
+        if (gd_roundi(q[PF_MODDEST]) != 0 || q[PF_MODSYNC] > 0.5f || gd_absf(q[PF_MODDEPTH] - 0.5f) <= 0.0005f || gd_absf(q[PF_PMDEPTH] - 0.5f) > 0.0005f) continue;
+        q[PF_PMTYPE] = q[PF_MODSINE] > 0.5f ? 6.0f : (q[PF_MODNOISE] > 0.5f ? 5.0f : (float)(t > 4 ? 4 : t));
+        q[PF_PMDEPTH] = q[PF_MODDEPTH]; q[PF_PMSPEED] = q[PF_MODSPEED];
+        q[PF_PMBAR] = q[PF_MODBAR]; q[PF_PMLOOP] = q[PF_MODLOOP];
+        q[PF_MODDEPTH] = 0.5f;
+    }
+}
+
 int gd_preset_load(gd_seq *s, int index)
 {
     int r, n;
@@ -201,6 +217,7 @@ int gd_preset_load(gd_seq *s, int index)
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
     r = decode(s, pbuf, pbuf + n, -1);
+    legacy_pitch_lfo(s->eng);
     gd_engine_update(s->eng);
     return r;
 }
@@ -246,6 +263,7 @@ int gd_chan_preset_apply(gd_seq *s, int part, int index)
         if (n <= 0) return -1;
         r = decode(s, pbuf, pbuf + n, part);
     }
+    legacy_pitch_lfo(e);
     gd_engine_update(e);
     return r;
 }

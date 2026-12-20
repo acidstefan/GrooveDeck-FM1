@@ -7,7 +7,7 @@
 static const char *const N_FTYPE[] = { "LPF", "HPF", "BPF", "BPF+" };
 static const char *const N_FMODEL[] = { "12 dB", "18 dB", "24 dB", "36 dB" };
 static const char *const N_MTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG" };
-static const char *const N_MDEST[] = { "PITCH", "CUTOFF", "AMP", "PAN" };
+static const char *const N_MDEST[GD_MDEST_N] = { "PITCH", "CUTOFF", "AMP", "PAN", "", "", "", "", "", "" };   /* 4..9: FX-Parameter, Name je Effekttyp */
 static const char *const N_WAVE[] = { "SAW", "SQR", "TRI" };
 static const char *const N_OSCMOD[] = { "AUS", "RING", "SYNC", "CROSS" };
 static const char *const N_SRC[] = { "SAMPLE", "SINUS", "DREIECK" };
@@ -43,7 +43,7 @@ typedef struct { const char *title; gd_pdesc k[4]; } gd_ppage;
 #define NONE { 0, SC_NONE, 0, 0, 0, 0, 0, 0 }
 
 static const gd_ppage P_SPUR_D = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), U("PITCH", PF_PITCH, U_PITCH), U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
-static const gd_ppage P_SPUR_K = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -12, 12, 0, U_ST }, U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
+static const gd_ppage P_SPUR_K = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -36, 36, 0, U_ST }, U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
 static const gd_ppage P_MIXER = { "MIXER", { U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN), SW("FX SEND", PF_FXSEND, N_ONOFF), CH("FX WAHL", PF_FXSEL, 2, N_FXSEL) } };
 static const gd_ppage P_SPUR_0 = { "SPUREN", { NONE, NONE, NONE, NONE } };
 static const gd_ppage P_MIXER_0 = { "MIXER", { NONE, NONE, NONE, NONE } };
@@ -58,7 +58,7 @@ static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), 
 static const gd_ppage P_OSZ2 = { "OSZILLATOR 2", { CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_AKZENT = { "AKZENT", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), NONE } };
 static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), U("LOW BOOST", PF_LOWBOOST, U_PCT) } };
-static const gd_ppage P_LFO = { "LFO", { CH("MOD TYP", PF_MODTYPE, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, 3, N_MDEST) } };
+static const gd_ppage P_LFO = { "LFO", { CH("MOD TYP", PF_MODTYPE, 4, N_MTYPE), U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, GD_MDEST_N - 1, N_MDEST) } };
 static const gd_ppage P_LFO2 = { "LFO 2", { SW("LFO SINUS", PF_MODSINE, N_ONOFF), SW("NOISE", PF_MODNOISE, N_ONOFF), SW("BPM SYNC", PF_MODSYNC, N_ONOFF),
                                            { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 3, N_LMODE, 0 } } };
 static const gd_ppage P_PMOD = { "PMOD (TONHOEHE)", { CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TIEFE", PF_PMDEPTH, U_BIP), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD),
@@ -230,8 +230,10 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
         }
         case U_HZ: fmt_hz(b, cap, 20.0f * pw(1000.0f, v)); return 1;
         case U_BIP: {
-            const int p = gd_roundi((v - 0.5f) * 200.0f);
-            gd_snprintf(b, (size_t)cap, p ? "%+d %%" : "0 %%", p);
+            /* MOD TIEFE bei BS/LD mit Ziel TRANSPOSE: Halbtoene (100 % = 24) */
+            const int st = d->field == PF_MODDEPTH && gd_is_kbd(a->part) && gd_roundi(a->eng.parts[a->part].p[PF_MODDEST]) == 0;
+            const int p = gd_roundi((v - 0.5f) * (st ? 48.0f : 200.0f));
+            gd_snprintf(b, (size_t)cap, p ? (st ? "%+d st" : "%+d %%") : (st ? "0 st" : "0 %%"), p);
             return 1;
         }
         case U_TIME: fmt_time(b, cap, 0.02f * pw(200.0f, v)); return 1;
@@ -276,6 +278,16 @@ GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int 
         case PK_PCT: gd_snprintf(buf, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); break;
         case PK_INT: gd_snprintf(buf, (size_t)cap, d->scope == SC_TRANSP ? "%+d" : "%d", (d->field == PF_ARP_OCT || d->field == PF_CHORD_LEN) && d->scope == SC_PART ? iv + 1 : iv); break;
         case PK_CHOICE:
+            if (d->field == PF_MODDEST && d->scope == SC_PART) {   /* LFO-Ziel: BS/LD transponieren, 4..9 Effektparameter */
+                const int k = gd_clampi(iv, 0, GD_MDEST_N - 1) - 4;
+                if (k >= 0) {
+                    const int t = gd_clampi(gd_roundi(a->eng.g[GP_FX1_TYPE + 3 * (k >> 1)]), 0, 15);
+                    gd_snprintf(buf, (size_t)cap, "FX%d %s", (k >> 1) + 1, (k & 1) ? FX_E2[t] : FX_E1[t]);
+                    break;
+                }
+                if (k == -4 && gd_is_kbd(a->part)) { gd_snprintf(buf, (size_t)cap, "TRANSPOSE"); break; }
+            }
+            /* fall through */
         case PK_SWITCH:
             gd_snprintf(buf, (size_t)cap, "%s", d->names ? d->names[gd_clampi(iv, d->lo, d->hi)] : "?");
             break;

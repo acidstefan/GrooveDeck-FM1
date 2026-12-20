@@ -565,7 +565,7 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
     }
     if (enc == GE_ALGO && (a->btnDown[GB_OCTDN] || a->btnDown[GB_OCTUP])) { /* OCT halten + ALGORITHM: Transpose */
         char m[32];
-        a->transpose = gd_clampi(a->transpose + delta, -12, 12);
+        a->transpose = gd_clampi(a->transpose + delta, -36, 36);
         a->comboUsed[GB_OCTDN] = a->comboUsed[GB_OCTUP] = 1;
         gd_snprintf(m, sizeof m, "Transpose %+d", a->transpose);
         message(a, m);

@@ -31,6 +31,7 @@ enum {
     PF_CHORD_ON, PF_CHORD_FORM, PF_CHORD_VOICING, PF_CHORD_LEN, PF_SLOT0,
     PF_COUNT = PF_SLOT0 + 8
 };
+#define GD_MDEST_N 10   /* LFO-Ziele: PITCH (BS/LD: TRANSPOSE), CUTOFF, AMP, PAN, FX1 EDIT1/2, FX2 EDIT1/2, FX3 EDIT1/2 */
 /* GLIDE ART auf dem frei gewordenen Platz PF_WAVE (Plugin-Wellenform, in keinem Preset gesetzt): 0 Zeit, 1 Intervall */
 #define PF_GLIDEMODE PF_WAVE
 
@@ -87,6 +88,8 @@ typedef struct {
     float meter;      /* Spitzenpegel des Kanals (Mixer-Anzeige), faellt je Block ab */
     int rollIdx;      /* Wiederholungen seit der Note (SCHNELLER/LANGSAMER/ECHO/FLAM) */
     float xl, yl, xr, yr;
+    float fxEnv;      /* Huellkurven-LFO fuer Effekt-Ziele (je Part, nicht je Stimme) */
+    int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
 
 typedef struct gd_fx gd_fx;
@@ -96,6 +99,7 @@ struct gd_fx {
     float clp[2][8];
     float e1, e2, env, decL, decR, eqE1, eqE2;
     float lfo, grainPh, psPh, grainOff[2];
+    int modded;   /* EDIT1/2 werden gerade von LFOs moduliert (Master glaettet, fx_set setzt nicht hart) */
     uint32_t rng;
     float phZ[2][4], phFb[2];
     float bq[5], bqZ[2][2];
@@ -129,6 +133,7 @@ typedef struct {
     gd_good good;
     float mGain, mxl, myl, mxr, myr;
     float meterL, meterR;
+    float fxMod[6];   /* LFO-Modulation der FX-Parameter (FX1 E1, FX1 E2, ...), Mittel aller zugreifenden LFOs */
     int quiet;         /* Samples ohne Eingang und mit stummem Ausgang (Master wird dann uebersprungen) */
     uint32_t activity; /* Bit je Part: Note seit letztem Abholen */
 } gd_engine;
