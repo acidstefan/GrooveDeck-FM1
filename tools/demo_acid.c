@@ -2,7 +2,7 @@
    als Preset-Datensatz fuer das Bedienfeld (web/gd_demo.h). Von dort wird er mit "Klang aufs FM-1 senden" uebertragen.
 
    Bauen und erzeugen (vom Repo aus):
-     cc -O1 -Icore -o /tmp/demo_acid tools/demo_acid.c core/*.c -lm && /tmp/demo_acid > web/gd_demo.h
+     cc -O1 -Icore -o /tmp/demo_acid tools/demo_acid.c (dazu alle .c aus core) -lm && /tmp/demo_acid > web/gd_demo.h
 
    Grundlage sind die Drum-Klaenge von "Hardfloor Rave" (Acid / Rave Acid); Pattern, Bass, Lead, LFOs und Effekte
    sind neu. */
@@ -100,13 +100,12 @@ static void lead(void)
         }
 }
 
-int main(void)
+static int build(int live, uint8_t *buf, int cap)
 {
-    static uint8_t buf[4096];
-    int i, n, p;
+    int i, n;
     gd_engine_init(&eng, 44100.0f);
     gd_seq_init(&seq, &eng);
-    if (gd_preset_load(&seq, 76) != 0) { fprintf(stderr, "Preset 76 fehlt\n"); return 1; }
+    if (gd_preset_load(&seq, 76) != 0) { fprintf(stderr, "Preset 76 fehlt\n"); return -1; }
     memset(&seq.pat.stepMask, 0, sizeof seq.pat.stepMask);
     for (i = 0; i < GD_MAX_STEPS; ++i) { seq.pat.kbdNote[0][i] = seq.pat.kbdNote[1][i] = 60; seq.pat.kbdLen[0][i] = seq.pat.kbdLen[1][i] = 1; }
     seq.pat.patLen = 64;
@@ -137,41 +136,42 @@ int main(void)
 
     /* ---------------------------------------------------------------- Kanaele, LFO und PMOD
        Drums: PMOD als Tonhoehen-Huelle (je Schlag gleich), damit die Webseite die Drums vorrechnen kann und das
-       Geraet sie nur abspielt. Die LFOs der Drums wirken auf Tonhoehe oder auf die Effekte (beides vorrechenbar). */
+       Geraet sie nur abspielt. Fassung "live" (Lasttest): freilaufende PMODs (Drift, S&H, Saege, Sinus) - dann
+       rechnet das Geraet alle Drums selbst. */
     /* BD: LFO Huelle auf die Tonhoehe (Kick-Sweep), PMOD kurzer Klick nach oben */
     lfo(BD, 4, 0.56f, 0, 0, 0.35f);
-    pmod(BD, 4, 0.03f, 0, 0.3f);
+    if (live) pmod(BD, 2, 0.03f, 16, 0); else pmod(BD, 4, 0.03f, 0, 0.3f);
     /* SD: Rolls im vierten Takt; LFO bleibt Rauschen auf die Tonhoehe (Teil des Snare-Klangs),
        PMOD kurzer Tonhoehen-Schnapp */
     set(SD, PF_ROLL, 1.0f);
     set(SD, PF_FXSEND, 1.0f); set(SD, PF_FXSEL, 0.0f);
-    pmod(SD, 4, 0.08f, 0, 0.35f);
+    if (live) pmod(SD, 0, 0.12f, 4, 0); else pmod(SD, 4, 0.08f, 0, 0.35f);
     /* TM: LFO Huelle auf die Tonhoehe, PMOD laengere Huelle (tiefer Fall im Fill) */
     lfo(TM, 4, 0.4f, 0, 0, 0.45f);
-    pmod(TM, 4, 0.1f, 0, 0.5f);
+    if (live) pmod(TM, 3, 0.1f, 1, 0); else pmod(TM, 4, 0.1f, 0, 0.5f);
     set(TM, PF_FXSEND, 1.0f); set(TM, PF_FXSEL, 1.0f);
     /* PC: LFO Dreieck ueber 4 Takte auf FX3 PEGEL (gegenlaeufig zum Drive), PMOD Huelle von unten */
     lfo(PC, 2, -0.35f, 9, 16, 0);
-    pmod(PC, 4, -0.06f, 0, 0.3f);
+    if (live) pmod(PC, 3, 0.08f, 1, 0); else pmod(PC, 4, -0.06f, 0, 0.3f);
     set(PC, PF_PAN, 0.35f);
     /* CP: LFO Dreieck ueber 4 Takte auf FX1 RAUM, PMOD Huelle */
     lfo(CP, 2, 0.7f, 4, 16, 0);
-    pmod(CP, 4, 0.04f, 0, 0.3f);
+    if (live) pmod(CP, 2, 0.02f, 8, 0); else pmod(CP, 4, 0.04f, 0, 0.3f);
     set(CP, PF_FXSEND, 1.0f); set(CP, PF_FXSEL, 0.0f);
     /* CH: LFO Dreieck ueber 2 Takte auf FX3 DRIVE (Acid-Verzerrung atmet), PMOD kurze Huelle */
     lfo(CH, 2, 0.7f, 8, 8, 0);
-    pmod(CH, 4, 0.05f, 0, 0.2f);
+    if (live) pmod(CH, 6, 0.02f, 0, 0.55f); else pmod(CH, 4, 0.05f, 0, 0.2f);
     /* OH: LFO Saege je Takt auf FX2 TIEFE, PMOD Huelle */
     lfo(OH, 0, 0.6f, 7, 4, 0);
-    pmod(OH, 4, 0.03f, 0, 0.4f);
+    if (live) pmod(OH, 2, 0.02f, 16, 0); else pmod(OH, 4, 0.03f, 0, 0.4f);
     set(OH, PF_FXSEND, 1.0f); set(OH, PF_FXSEL, 1.0f);
     /* CY: LFO Dreieck ueber 2 Takte auf FX1 MIX, PMOD Huelle von unten */
     lfo(CY, 2, 0.5f, 5, 8, 0);
-    pmod(CY, 4, -0.04f, 0, 0.5f);
+    if (live) pmod(CY, 0, -0.04f, 16, 0); else pmod(CY, 4, -0.04f, 0, 0.5f);
     set(CY, PF_FXSEND, 1.0f); set(CY, PF_FXSEL, 0.0f);
     /* C2 (Ride, Takt 3-4): LFO Sinus ueber 4 Takte auf FX2 ZEIT (Flanger-Fahrt), PMOD Huelle */
     lfo(C2, 5, 0.8f, 6, 16, 0);
-    pmod(C2, 4, 0.03f, 0, 0.4f);
+    if (live) pmod(C2, 2, 0.02f, 4, 0); else pmod(C2, 4, 0.03f, 0, 0.4f);
     set(C2, PF_FXSEND, 1.0f); set(C2, PF_FXSEL, 1.0f);
     set(C2, PF_PAN, 0.65f);
 
@@ -194,14 +194,24 @@ int main(void)
     pmod(LD, 6, 0.012f, 0, 0.55f);
 
     gd_engine_update(&eng);
-    n = gd_preset_save(&seq, buf, (int)sizeof buf);
-    if (n <= 0) { fprintf(stderr, "Speichern fehlgeschlagen\n"); return 1; }
+    n = gd_preset_save(&seq, buf, cap);
+    if (n <= 0) { fprintf(stderr, "Speichern fehlgeschlagen\n"); return -1; }
+    return n;
+}
+
+int main(void)
+{
+    static uint8_t buf[2][4096];
+    int n[2], k, i;
+    for (k = 0; k < 2; ++k) if ((n[k] = build(k, buf[k], (int)sizeof buf[k])) <= 0) return 1;
     printf("/* AUTOMATISCH ERZEUGT von tools/demo_acid.c - nicht von Hand aendern. */\n");
-    printf("static const char *const gd_demo_names[] = { \"Acid Techno 64\" };\n");
-    printf("static const unsigned gd_demo_len[] = { %d };\n", n);
-    printf("static const unsigned char gd_demo_0[] = {");
-    for (i = 0; i < n; ++i) printf("%s%d,", i % 24 ? "" : "\n    ", buf[i]);
-    printf("\n};\nstatic const unsigned char *const gd_demo_data[] = { gd_demo_0 };\n");
-    (void)p;
+    printf("static const char *const gd_demo_names[] = { \"Acid Techno 64\", \"Acid Techno 64 Lasttest\" };\n");
+    printf("static const unsigned gd_demo_len[] = { %d, %d };\n", n[0], n[1]);
+    for (k = 0; k < 2; ++k) {
+        printf("static const unsigned char gd_demo_%d[] = {", k);
+        for (i = 0; i < n[k]; ++i) printf("%s%d,", i % 24 ? "" : "\n    ", buf[k][i]);
+        printf("\n};\n");
+    }
+    printf("static const unsigned char *const gd_demo_data[] = { gd_demo_0, gd_demo_1 };\n");
     return 0;
 }
