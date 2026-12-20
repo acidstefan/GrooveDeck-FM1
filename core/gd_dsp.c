@@ -1059,9 +1059,8 @@ GD_COLD static void kit_attach(gd_engine *e, int part, gd_voice *v)
 static float mod_val(const lfo_blk *L, int k, int pm, int type, float env);
 static int lfo_type(const float *q);
 
-/* Drum-Sample mit Tonhoehe per LFO/PMOD: mit wechselnder Geschwindigkeit lesen (linear interpoliert). Selten und
-   klein gehalten (Platz im Abbild), daher auf Groesse uebersetzt */
-__attribute__((noinline)) GD_COLD static void play_sample_pitched(const gd_part *P, gd_voice *v, const lfo_blk *L, float gl, float gr, float *pl, float *pr, int c)
+/* Drum-Sample mit Tonhoehe per LFO/PMOD: mit wechselnder Geschwindigkeit lesen (linear interpoliert) */
+__attribute__((noinline)) GD_HOT static void play_sample_pitched(const gd_part *P, gd_voice *v, const lfo_blk *L, float gl, float gr, float *pl, float *pr, int c)
 {
     const float *q = P->p;
     int i;
@@ -1079,14 +1078,20 @@ __attribute__((noinline)) GD_COLD static void play_sample_pitched(const gd_part 
     }
     r = gd_exp2(a * (1.0f / 12.0f));
     dr = (gd_exp2(b * (1.0f / 12.0f)) - r) / (float)c;
-    for (i = 0; i < c; ++i) {
-        float x;
-        if (ip + 1u >= v->slen) { v->active = 0; break; }
-        x = (float)v->smp[ip] + (float)(v->smp[ip + 1] - v->smp[ip]) * pos;
-        if (v->kf > 0.0f) { x *= v->kf; v->kf *= GD_KF_FADE; if (v->kf < 0.001f) { v->active = 0; break; } }
-        pl[i] += x * gl; pr[i] += x * gr;
-        pos += r; r += dr;
-        while (pos >= 1.0f) { pos -= 1.0f; ++ip; }
+    {
+        float kf = v->kf > 0.0f ? v->kf : 1.0f;
+        const float kd = v->kf > 0.0f ? GD_KF_FADE : 1.0f;
+        const uint32_t last = v->slen - 1u;
+        for (i = 0; i < c; ++i) {
+            float x;
+            if (ip >= last) { v->active = 0; break; }
+            x = ((float)v->smp[ip] + (float)(v->smp[ip + 1] - v->smp[ip]) * pos) * kf;
+            kf *= kd;
+            pl[i] += x * gl; pr[i] += x * gr;
+            pos += r; r += dr;
+            while (pos >= 1.0f) { pos -= 1.0f; ++ip; }
+        }
+        if (v->kf > 0.0f) { v->kf = kf; if (kf < 0.001f) v->active = 0; }
     }
     v->spos = ip; v->sfr = pos;
     v->t += (float)c / 44100.0f;
@@ -1478,7 +1483,17 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
         }
         if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
-        if (P->p[PF_TUBE] > 0.001f) {
+        if (P->p[PF_TUBE] > 0.001f && part <= 12 && gd_roundi(P->p[PF_MODDEST]) != 3) {
+            /* Drums (eine Stimme, feste Pan-Position): Tube einmal auf das Monosignal in Mittelstellung, dann nach
+               Pan verteilen - in Mittelstellung genau wie zwei Kanaele, spart je Sample ein tanh */
+            const tube_k tk = tube_coef(P->p[PF_TUBE]);
+            const float pn = gd_clampf(P->p[PF_PAN], 0.0f, 1.0f), cl = gd_cos01(pn * 0.25f), cr = gd_sin01(pn * 0.25f);
+            const float toM = 0.70710678f / (cl + cr), kl = cl / 0.70710678f, kr = cr / 0.70710678f;
+            for (i = 0; i < c; ++i) {
+                const float t = tube_stage(&P->xl, (pl[i] + pr[i]) * toM, P->p[PF_TUBE], &tk, &P->yl);
+                pl[i] = t * kl; pr[i] = t * kr;
+            }
+        } else if (P->p[PF_TUBE] > 0.001f) {
             const tube_k tk = tube_coef(P->p[PF_TUBE]);
             for (i = 0; i < c; ++i) {
                 pl[i] = tube_stage(&P->xl, pl[i], P->p[PF_TUBE], &tk, &P->yl);
