@@ -870,7 +870,7 @@ static inline float tube_stage(float *xs, float x, float drive, const tube_k *k,
 
 
 /* LFO-Ziel PITCH bei BS/LD = TRANSPOSE: ganze Halbtoene, bei CHORD AN nur Stufen des Akkords (Maske der Tonklassen) */
-__attribute__((noinline)) GD_COLD GD_HOT static float transp_q(int m, float t)
+__attribute__((noinline)) GD_COLD static float transp_q(int m, float t)
 {
     int lo = (int)gd_floorf(t), hi = lo + 1;
     for (;;) {
@@ -885,7 +885,7 @@ __attribute__((noinline)) GD_COLD GD_HOT static float transp_q(int m, float t)
    (Drum-LFO RAUSCHEN, PMOD ZUFALL) laeuft weiter im Sample-Takt. */
 typedef struct { float ph[2], sh[2], sm[2], pph[2], psh[2]; } lfo_blk;
 
-GD_HOT static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lfo_blk *L)
+static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, int c, lfo_blk *L)
 {
     static const float barLen[7] = { 1, 2, 4, 8, 16, 32, 64 };
     const float *q = P->p;
@@ -919,7 +919,7 @@ GD_HOT static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, in
 
 /* LFO- bzw. PMOD-Wert (-1..1) zum Zeitpunkt k (0 Blockanfang, 1 Blockende). Formen wie in der Liste TYP:
    0 SAW, 1 SQR, 2 TRI, 3 S&H, 4 EG, 5 NOISE (LFO: geglaettetes S&H; PMOD rechnet je Sample), 6 SINUS */
-__attribute__((noinline)) GD_COLD GD_HOT static float mod_val(const lfo_blk *L, int k, int pm, int type, float env)
+__attribute__((noinline)) GD_COLD static float mod_val(const lfo_blk *L, int k, int pm, int type, float env)
 {
     const float ph = pm ? L->pph[k] : L->ph[k];
     switch (type) {
@@ -932,7 +932,7 @@ __attribute__((noinline)) GD_COLD GD_HOT static float mod_val(const lfo_blk *L, 
         default: return gd_sin01(ph);
     }
 }
-GD_HOT static int lfo_type(const float *q) { return q[PF_MODNOISE] > 0.5f ? 5 : (q[PF_MODSINE] > 0.5f ? 6 : gd_clampi(gd_roundi(q[PF_MODTYPE]), 0, 4)); }
+static int lfo_type(const float *q) { return q[PF_MODNOISE] > 0.5f ? 5 : (q[PF_MODSINE] > 0.5f ? 6 : gd_clampi(gd_roundi(q[PF_MODTYPE]), 0, 4)); }
 
 /* Effekt-Ziel des LFO (0..5 = FX1 EDIT1, FX1 EDIT2, ... FX3 EDIT2) oder -1 */
 __attribute__((noinline)) GD_COLD static int fx_dest(const gd_part *P, int part)
@@ -944,7 +944,7 @@ __attribute__((noinline)) GD_COLD static int fx_dest(const gd_part *P, int part)
 
 /* LFO eines Parts auf einen Effektparameter: laeuft auch ohne klingende Stimme; Wert am Blockende wie in
    render_voice_block (Rauschen geglaettet, Huellkurve je Part) */
-__attribute__((noinline)) GD_COLD GD_HOT static void fx_part_mod(gd_engine *e, gd_part *P, int fxd, float binc, int c, lfo_blk *L, float *acc, int *cnt)
+__attribute__((noinline)) GD_COLD static void fx_part_mod(gd_engine *e, gd_part *P, int fxd, float binc, int c, lfo_blk *L, float *acc, int *cnt)
 {
     const float *q = P->p;
     const int t = lfo_type(q);
@@ -1060,7 +1060,7 @@ static float mod_val(const lfo_blk *L, int k, int pm, int type, float env);
 static int lfo_type(const float *q);
 
 /* Drum-Sample mit Tonhoehe per LFO/PMOD: mit wechselnder Geschwindigkeit lesen (linear interpoliert) */
-__attribute__((noinline)) GD_COLD GD_HOT static void play_sample_pitched(const gd_part *P, gd_voice *v, const lfo_blk *L, float gl, float gr, float *pl, float *pr, int c)
+__attribute__((noinline)) GD_COLD static void play_sample_pitched(const gd_part *P, gd_voice *v, const lfo_blk *L, float gl, float gr, float *pl, float *pr, int c)
 {
     const float *q = P->p;
     int i;
@@ -1125,14 +1125,13 @@ GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v
 }
 
 /* Modulation einer Stimme fuer einen Block: Werte am Anfang (A) und Ende (B) samt Schrittweiten (Platz im Abbild:
-   einmal je Block und Stimme, daher nicht eingebettet und auf Groesse; liegt wie alle Block-Helfer im schnellen
-   Speicher, damit Kern 1 nicht auf den Flash wartet) */
+   einmal je Block und Stimme, daher nicht eingebettet) */
 typedef struct {
     float modA, dMod, pmA, dPm, tq, pmul, dPmul, gL, gR, dgL, dgR;
     int noiseEr, pm5, psPitch;
 } vmod;
 
-__attribute__((noinline)) GD_COLD GD_HOT static void vmod_setup(vmod *M, const gd_part *P, gd_voice *v, const lfo_blk *L, int kbd, int er, int c, int mdest,
+__attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part *P, gd_voice *v, const lfo_blk *L, int kbd, int er, int c, int mdest,
                                                      float gain, float pan0, float gL0, float gR0)
 {
     const float *q = P->p;
