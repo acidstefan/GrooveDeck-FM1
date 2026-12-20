@@ -182,6 +182,7 @@ static int build(int live, uint8_t *buf, int cap)
     set(BS, PF_ACCSWEEP, 0.9f); set(BS, PF_OVERDRIVE, 0.55f);
     set(BS, PF_LEVEL, 0.68f);
     set(BS, PF_FXSEND, 1.0f); set(BS, PF_FXSEL, 2.0f);
+    set(BS, PF_MONO, 1.0f);   /* wie die 303: eine Stimme */
     lfo(BS, 2, 0.55f, 1, 16, 0);
     pmod(BS, 2, 0.01f, 8, 0);
     /* LD: Moll-Akkord, LFO S&H je Takt auf TRANSPOSE (springt in Akkordstufen, bis +-12), PMOD Sinus-Vibrato,

@@ -668,6 +668,16 @@ GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
 }
 
 static int fx_dest(const gd_part *P, int part);
+/* periodische Tonhoehen-Modulation einer Drum (LFO-Ziel PITCH ohne Rauschen/Huelle, PMOD SAW/SQR/TRI/S&H/SINUS):
+   wird nicht ins Kit gerechnet, sondern beim Abspielen des Samples als Tonhoehe angewandt. 1 LFO, 2 PMOD */
+GD_COLD static int smp_pitch_mods(const float *q)
+{
+    int m = 0;
+    if (gd_absf(q[PF_MODDEPTH] - 0.5f) > 0.0005f && gd_roundi(q[PF_MODDEST]) == 0 && q[PF_MODNOISE] <= 0.5f &&
+        (q[PF_MODSINE] > 0.5f || gd_roundi(q[PF_MODTYPE]) < 4)) m |= 1;
+    if (gd_absf(q[PF_PMDEPTH] - 0.5f) > 0.0005f && (gd_roundi(q[PF_PMTYPE]) <= 3 || gd_roundi(q[PF_PMTYPE]) == 6)) m |= 2;
+    return m;
+}
 GD_COLD static void part_update(gd_engine *e, int part)
 {
     gd_part *P = &e->parts[part];
@@ -715,6 +725,7 @@ GD_COLD static void part_update(gd_engine *e, int part)
     P->osc2Ratio = gd_exp2(-1.0f + 5.0f * q[PF_OSC2P]);
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
     P->fxd = fx_dest(P, part);
+    P->smpPm = part < 12 ? smp_pitch_mods(q) : 0;
     P->chordMask = 0xFFF;
     if (gd_is_kbd(part) && q[PF_CHORD_ON] > 0.5f) {
         const int len = gd_clampi(gd_roundi(q[PF_CHORD_LEN]) + 1, 1, 8);
@@ -775,6 +786,9 @@ GD_COLD void gd_engine_note_on(gd_engine *e, int part, int note, int vel127)
     P = &e->parts[part];
     kbd = gd_is_kbd(part);
     if (kbd) {
+        if (P->p[PF_MONO] > 0.5f)   /* MONO: losgelassene, noch klingende Noten in ~5 ms ausblenden */
+            for (i = 0; i < GD_MAX_VOICES; ++i)
+                if (P->v[i].active && !P->v[i].held && P->v[i].kf <= 0.0f) P->v[i].kf = 1.0f;
         idx = -1;
         for (i = 0; i < GD_MAX_VOICES; ++i) if (!P->v[i].active) { idx = i; break; }
         if (idx < 0) {
@@ -1005,12 +1019,12 @@ int gd_part_bakeable(const gd_engine *e, int part)
     mtype = gd_roundi(q[PF_MODTYPE]);
     pmtype = gd_roundi(q[PF_PMTYPE]);
     dest = gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
+    (void)pmOn; (void)pmtype;   /* PMOD: Huelle/Zufall im Kit, periodisch beim Abspielen (smp_pitch_mods) */
     if (modOn && dest < 4) {
         const int noise = q[PF_MODNOISE] > 0.5f, sine = q[PF_MODSINE] > 0.5f;
         if (dest == 3) return 0;
-        if (noise ? !er : (sine || mtype < 4)) return 0;
+        if (noise ? !er : ((sine || mtype < 4) && dest != 0)) return 0;
     }
-    if (pmOn && (pmtype <= 3 || pmtype == 6)) return 0;
     if (q[PF_ACCSWEEP] > 0.001f) return 0;
     return 1;
 }
@@ -1042,13 +1056,46 @@ GD_COLD static void kit_attach(gd_engine *e, int part, gd_voice *v)
     v->sg = (2.0f / 32768.0f) * (float)vel / (float)best->vel;
 }
 
-GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v, float *pl, float *pr, int c)
+static float mod_val(const lfo_blk *L, int k, int pm, int type, float env);
+static int lfo_type(const float *q);
+
+GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
 {
     const float *q = P->p;
     const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX], pan = gd_clampf(q[PF_PAN], 0.0f, 1.0f);
     const float gl = gain * gd_cos01(pan * 0.25f) * v->sg, gr = gain * gd_sin01(pan * 0.25f) * v->sg;
+    int i;
+    if (P->smpPm) {   /* Tonhoehe per LFO/PMOD: Sample mit wechselnder Geschwindigkeit lesen (linear interpoliert) */
+        float a = 0.0f, b = 0.0f, r, dr, pos = v->sfr;
+        uint32_t ip = v->spos;
+        if (P->smpPm & 1) {
+            const float d = (q[PF_MODDEPTH] - 0.5f) * 96.0f;
+            const int t = lfo_type(q);
+            a += mod_val(L, 0, 0, t, 0.0f) * d; b += mod_val(L, 1, 0, t, 0.0f) * d;
+        }
+        if (P->smpPm & 2) {
+            const float d = (q[PF_PMDEPTH] - 0.5f) * 96.0f;
+            const int t = gd_roundi(q[PF_PMTYPE]);
+            a += mod_val(L, 0, 1, t, 0.0f) * d; b += mod_val(L, 1, 1, t, 0.0f) * d;
+        }
+        r = gd_exp2(a * (1.0f / 12.0f));
+        dr = (gd_exp2(b * (1.0f / 12.0f)) - r) / (float)c;
+        for (i = 0; i < c; ++i) {
+            float x;
+            if (ip + 1u >= v->slen) { v->active = 0; break; }
+            x = (float)v->smp[ip] + (float)(v->smp[ip + 1] - v->smp[ip]) * pos;
+            if (v->kf > 0.0f) { x *= v->kf; v->kf *= GD_KF_FADE; if (v->kf < 0.001f) { v->active = 0; break; } }
+            pl[i] += x * gl; pr[i] += x * gr;
+            pos += r; r += dr;
+            while (pos >= 1.0f) { pos -= 1.0f; ++ip; }
+        }
+        v->spos = ip; v->sfr = pos;
+        v->t += (float)c / 44100.0f;
+        return;
+    }
+    {
     const int16_t *s = v->smp + v->spos;
-    int n = (int)(v->slen - v->spos), i;
+    int n = (int)(v->slen - v->spos);
     if (n > c) n = c;
     if (v->kf > 0.0f) {
         for (i = 0; i < n; ++i) {
@@ -1063,6 +1110,7 @@ GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v
     v->spos += (uint32_t)n;
     v->t += (float)n / 44100.0f;
     if (v->spos >= v->slen) v->active = 0;
+    }
 }
 
 /* Modulation einer Stimme fuer einen Block: Werte am Anfang (A) und Ende (B) samt Schrittweiten (Platz im Abbild:
@@ -1420,7 +1468,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         P->pmC = gd_powf(P->pmCoef, (float)c);
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
         for (k = 0; k < nv; ++k) if (P->v[k].active) {
-            if (P->v[k].smp) play_sample(e, P, &P->v[k], pl, pr, c);
+            if (P->v[k].smp) play_sample(e, P, &P->v[k], &L, pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
         }
         if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
@@ -1533,6 +1581,12 @@ int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, i
     int n = 0, i;
     if (!gd_part_bakeable(src, part)) return 0;
     *tmp = *src;
+    {   /* periodische Tonhoehen-Modulation nicht einrechnen: das Geraet wendet sie beim Abspielen an */
+        float *q = tmp->parts[part].p;
+        const int m = smp_pitch_mods(q);
+        if (m & 1) q[PF_MODDEPTH] = 0.5f;
+        if (m & 2) q[PF_PMDEPTH] = 0.5f;
+    }
     gd_engine_all_off(tmp);
     tmp->kitN = 0; tmp->shed = 0; tmp->baking = 1;
     P = &tmp->parts[part];

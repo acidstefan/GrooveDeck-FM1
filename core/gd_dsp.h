@@ -35,6 +35,8 @@ enum {
 #define GD_MDEST_N 10   /* LFO-Ziele: PITCH (BS/LD: TRANSPOSE), CUTOFF, AMP, PAN, FX1 EDIT1/2, FX2 EDIT1/2, FX3 EDIT1/2 */
 /* GLIDE ART auf dem frei gewordenen Platz PF_WAVE (Plugin-Wellenform, in keinem Preset gesetzt): 0 Zeit, 1 Intervall */
 #define PF_GLIDEMODE PF_WAVE
+/* MONO (BS/LD) auf dem bei Keyboards ungenutzten PF_REVERSE: neue Note blendet ausklingende Noten aus (wie die 303) */
+#define PF_MONO PF_REVERSE
 
 /* globale Parameter */
 enum {
@@ -66,6 +68,7 @@ typedef struct {
     const int16_t *smp;   /* Drum-Sample aus dem Kit (statt Synthese), NULL: live */
     uint32_t spos, slen;
     float sg;
+    float sfr;          /* Drum-Sample: Nachkommastelle der Leseposition (Tonhoehe per LFO/PMOD) */
     float amp, nat, fenv, menv, pmenv, semis, nlp, hpA, lbLp, lbLp2, o2, fmOut, mufLp, mufLp2;
     uint32_t rng;
     int fcnt;
@@ -91,6 +94,7 @@ typedef struct {
     float xl, yl, xr, yr;
     float menvC, pmC; /* Huellkurven-Faktor (LFO, PMOD) fuer einen ganzen Block */
     float fxEnv;      /* Huellkurven-LFO fuer Effekt-Ziele (je Part, nicht je Stimme) */
+    int smpPm;        /* Drum-Sample: Tonhoehe beim Abspielen (1 LFO, 2 PMOD), aus gd_part_update */
     int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
