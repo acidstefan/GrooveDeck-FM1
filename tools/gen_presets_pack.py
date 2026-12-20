@@ -129,9 +129,10 @@ def main():
          "   LZ-komprimiert. Alle %d Song-Presets kommen als Paket in den Nutzerspeicher (fm1open/uploader). */" % len(pres),
          '#include "gd_preset.h"', "#if GD_PRESETS_MINI", "",
          "const int gd_num_genres = %d;" % len(genres),
-         "const char *const gd_genre_names[] = { %s };" % ", ".join(c_str(g) for g in genres),
+         "const char *const gd_genre_names[] = { %s };" % ", ".join(c_str(g if i in MINI_GENRES else "") for i, g in enumerate(genres)),
          "const char *const gd_sub_names[][5] = {"]
-    L += ["    { %s }," % ", ".join(c_str(x) for x in row) for row in subs]
+    # nur die Namen der eingebauten Richtungen (Platz im FM1-Abbild); die anderen Presets kommen aus dem Bedienfeld
+    L += ["    { %s }," % ", ".join(c_str(x if i in MINI_GENRES else "") for x in row) for i, row in enumerate(subs)]
     L += ["};", "const int gd_num_presets = %d;" % len(mini), "const gd_preset_entry gd_presets[] = {"]
     L += ["    { %d, %d, %s, %d }," % (g, sb, c_str(n), o) for g, sb, n, o in mini]
     L += ["};", "const int gd_num_chan_presets = %d;" % len(mchans), "const gd_chan_entry gd_chan_presets[] = {"]
