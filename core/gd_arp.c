@@ -7,7 +7,7 @@ enum { T_TOP = 253, T_ALL = 254 };
 
 static int clampi(int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
-const char *gd_arp_form_name(int i)
+GD_COLD const char *gd_arp_form_name(int i)
 {
     static const char *n[GA_FORM_CHOICES] = {
         "Dur", "Moll", "Dom7", "Min7", "Sus4", "Sus2", "Maj7", "Dim", "Aug", "Power", "Add9", "Min9", "Dom9", "Maj9", "6", "Min6",
@@ -17,7 +17,7 @@ const char *gd_arp_form_name(int i)
     return n[clampi(i, 0, GA_FORM_CHOICES - 1)];
 }
 
-const int *gd_arp_form_slots(int i)
+GD_COLD const int *gd_arp_form_slots(int i)
 {
     static const int s[GA_FORMS][GA_SLOTS] = {
         { 0, 4, 7, 12, 16, 12, 7, 4 }, { 0, 3, 7, 12, 15, 12, 7, 3 }, { 0, 4, 7, 10, 12, 10, 7, 4 }, { 0, 3, 7, 10, 12, 10, 7, 3 },
@@ -31,17 +31,17 @@ const int *gd_arp_form_slots(int i)
     return s[clampi(i, 0, GA_FORMS - 1)];
 }
 
-const char *gd_arp_voicing_name(int i)
+GD_COLD const char *gd_arp_voicing_name(int i)
 {
     static const char *n[GA_VOICINGS] = { "Grundst.", "1. Umk.", "2. Umk.", "Drop 2", "Open" };
     return n[clampi(i, 0, GA_VOICINGS - 1)];
 }
-const char *gd_arp_grid_name(int i)
+GD_COLD const char *gd_arp_grid_name(int i)
 {
     static const char *n[6] = { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" };
     return n[clampi(i, 0, 5)];
 }
-float gd_arp_grid_beats(int i)
+GD_COLD float gd_arp_grid_beats(int i)
 {
     static const float g[6] = { 1.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f };
     return g[clampi(i, 0, 5)];
@@ -61,14 +61,14 @@ static const style_def k_styles[GA_FACTORY] = {
     { "Pinky Up", M_TABLE, "0! t 1 t 2! t 3 t 0! t 1 t 2! t 3 t" },
     { "Skip", M_TABLE, "0! r 2 r 1 r 3 r 0! r 2 r 1 r 3 r" } };
 
-const char *gd_arp_style_name(int i)
+GD_COLD const char *gd_arp_style_name(int i)
 {
     static const char *u[GA_USER_STYLES] = { "User 1", "User 2", "User 3", "User 4", "User 5", "User 6", "User 7", "User 8" };
     return i < GA_FACTORY ? k_styles[clampi(i, 0, GA_FACTORY - 1)].name : u[clampi(i - GA_FACTORY, 0, GA_USER_STYLES - 1)];
 }
 
 /* Code: Bits 0-7 Ton, 8-9 Oktave (1 = +1, 2 = -1), Bit 10 Akzent, Bit 11 Pause */
-static int parse_token(const char *t, int len)
+GD_COLD static int parse_token(const char *t, int len)
 {
     int tone, oct = 0, acc = 0, i;
     if (t[0] == 'r') return 0x800;
@@ -98,7 +98,7 @@ GD_COLD int gd_arp_style_code(int style, int step)
     return 0;
 }
 
-static void isort(int *a, int n)
+GD_COLD static void isort(int *a, int n)
 {
     int i, j;
     for (i = 1; i < n; ++i) {
@@ -108,7 +108,7 @@ static void isort(int *a, int n)
     }
 }
 
-static int voice_interval(const gd_arp_params *P, int i)
+GD_COLD static int voice_interval(const gd_arp_params *P, int i)
 {
     const int len = clampi(P->slotLen, 1, GA_SLOTS);
     int pcs[GA_SLOTS], u = 0, j, k, pc, rank = 0, iv;

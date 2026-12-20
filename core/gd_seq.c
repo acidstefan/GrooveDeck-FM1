@@ -8,7 +8,7 @@
 
 static int clampi(int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
-void gd_pattern_clear(gd_pattern *p)
+GD_COLD void gd_pattern_clear(gd_pattern *p)
 {
     int k, i;
     memset(p->stepMask, 0, sizeof p->stepMask);
@@ -17,7 +17,7 @@ void gd_pattern_clear(gd_pattern *p)
     p->patLen = 16;
 }
 
-void gd_seq_init(gd_seq *s, gd_engine *e)
+GD_COLD void gd_seq_init(gd_seq *s, gd_engine *e)
 {
     int k;
     memset(s, 0, sizeof *s);
@@ -33,7 +33,7 @@ void gd_seq_init(gd_seq *s, gd_engine *e)
 }
 
 /* eigene Arp-Muster (User 1-8 je BS/LD) auf die Voreinstellung "Rise" */
-void gd_seq_arp_user_reset(gd_seq *s)
+GD_COLD void gd_seq_arp_user_reset(gd_seq *s)
 {
     int k, u, i;
     for (k = 0; k < 2; ++k)
@@ -63,20 +63,20 @@ GD_COLD void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
         P->user[i] = P->style >= GA_FACTORY ? s->arp[kp].user[P->style - GA_FACTORY][i] : 0;
 }
 
-int gd_seq_muted(const gd_seq *s, int part)
+GD_COLD int gd_seq_muted(const gd_seq *s, int part)
 {
     if ((s->muteMask >> part) & 1u) return 1;
     return s->soloMask && part != GD_ACCENT && !((s->soloMask >> part) & 1u);
 }
 static int is_muted(const gd_seq *s, int part) { return gd_seq_muted(s, part); }
 
-static void emit(gd_seq *s, int part, int note, int vel, int on)
+GD_COLD static void emit(gd_seq *s, int part, int note, int vel, int on)
 {
     if (on) gd_engine_note_on(s->eng, part, note, vel);
     else gd_engine_note_off(s->eng, part, note);
 }
 
-static void add_pending(gd_seq *s, int part, int note, float offBeat)
+GD_COLD static void add_pending(gd_seq *s, int part, int note, float offBeat)
 {
     if (s->nPending >= (int)(sizeof s->pending / sizeof s->pending[0])) return;
     s->pending[s->nPending].part = part;
@@ -85,7 +85,7 @@ static void add_pending(gd_seq *s, int part, int note, float offBeat)
     ++s->nPending;
 }
 
-static void release_route(gd_seq *s, gd_arp_rt *R, int part, int note)
+GD_COLD static void release_route(gd_seq *s, gd_arp_rt *R, int part, int note)
 {
     const int rt = R->route[note];
     int i;
@@ -97,7 +97,7 @@ static void release_route(gd_seq *s, gd_arp_rt *R, int part, int note)
     }
 }
 
-static void kbd_in(gd_seq *s, int part, int note, int vel, int on, int fromSeq)
+GD_COLD static void kbd_in(gd_seq *s, int part, int note, int vel, int on, int fromSeq)
 {
     gd_arp_rt *R;
     gd_arp_params A;
@@ -154,7 +154,7 @@ static void kbd_in(gd_seq *s, int part, int note, int vel, int on, int fromSeq)
     }
 }
 
-void gd_seq_key(gd_seq *s, int part, int note, int vel, int on)
+GD_COLD void gd_seq_key(gd_seq *s, int part, int note, int vel, int on)
 {
     if (part < 0 || part >= GD_PARTS || part == GD_ACCENT) return;
     if (gd_is_kbd(part)) kbd_in(s, part, note, vel, on, 0);
@@ -162,13 +162,13 @@ void gd_seq_key(gd_seq *s, int part, int note, int vel, int on)
     else emit(s, part, note, 0, 0);
 }
 
-static void fire_off(gd_seq *s, const gd_pending *p)
+GD_COLD static void fire_off(gd_seq *s, const gd_pending *p)
 {
     if (gd_is_kbd(p->part)) kbd_in(s, p->part, p->note, 0, 0, 1);
     else emit(s, p->part, p->note, 0, 0);
 }
 
-void gd_seq_panic(gd_seq *s)
+GD_COLD void gd_seq_panic(gd_seq *s)
 {
     int k;
     s->nPending = 0;
@@ -182,12 +182,12 @@ void gd_seq_panic(gd_seq *s)
     gd_engine_all_off(s->eng);
 }
 
-void gd_seq_set_playing(gd_seq *s, int on)
+GD_COLD void gd_seq_set_playing(gd_seq *s, int on)
 {
     s->playing = on ? 1 : 0;
 }
 
-static void process_arp(gd_seq *s, float b0, float b1)
+GD_COLD static void process_arp(gd_seq *s, float b0, float b1)
 {
     int kp, i, j;
     for (kp = 0; kp < 2; ++kp) {
@@ -246,7 +246,7 @@ static void process_arp(gd_seq *s, float b0, float b1)
     }
 }
 
-static void due_offs(gd_seq *s, float b1)
+GD_COLD static void due_offs(gd_seq *s, float b1)
 {
     int i;
     for (i = 0; i < s->nPending;) {
@@ -258,7 +258,7 @@ static void due_offs(gd_seq *s, float b1)
     }
 }
 
-void gd_seq_tick(gd_seq *s, float b0, float b1)
+GD_COLD void gd_seq_tick(gd_seq *s, float b0, float b1)
 {
     const gd_engine *e = s->eng;
     const float gate = gd_clampf(e->g[GP_GATE], 0.05f, 0.95f);
@@ -299,7 +299,7 @@ void gd_seq_tick(gd_seq *s, float b0, float b1)
     else { const float a0 = s->arpFree; s->arpFree = a0 + (b1 - b0); process_arp(s, a0, s->arpFree); }
 }
 
-void gd_seq_wrap(gd_seq *s)
+GD_COLD void gd_seq_wrap(gd_seq *s)
 {
     /* Laufzeit begrenzen (float-Genauigkeit): um ganze Pattern- und 64-Viertel-Vielfache zurueckstellen */
     const float W = 64.0f * (float)clampi(s->pat.patLen, 1, GD_MAX_STEPS);
