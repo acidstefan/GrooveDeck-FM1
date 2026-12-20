@@ -37,6 +37,8 @@
   <select id="min" hidden></select>
   <button id="mlearn" hidden>Lernen</button>
   <button id="mclear" hidden>Zuordnungen löschen</button>
+  <select id="demo" title="Fertige Songs zum Anhören und Senden"><option value="0">Demo: Acid Techno 64 (64 Steps, alle LFOs)</option></select>
+  <button id="demoLoad">Demo laden</button>
   <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1 – mit vorgerechneten Drums, die das Gerät nur noch abspielt">Klang aufs FM-1 senden</button>
   <span id="mstat">Hardware-Regler und -Tasten steuern dieses Bedienfeld (Chrome/Edge).</span>
   <span id="mlog" hidden></span>
@@ -441,6 +443,12 @@ $e("edChord").onclick = () => {
   ex.web_part_set(p, ex.web_const(7), 1);
 };
 edBuild();
+$e("demoLoad").onclick = () => {
+  if (!ex) { mstat("Erst oben auf Start klicken."); return; }
+  const r = ex.web_demo_load(Number($e("demo").value));
+  mstat(r === 0 ? "Demo geladen – PLAY (Leertaste) zum Anhören, dann „Klang aufs FM-1 senden“." : "Demo konnte nicht geladen werden (" + r + ").");
+  edRead();
+};
 
 document.getElementById("start").addEventListener("click", async ev => {
   ev.currentTarget.remove();

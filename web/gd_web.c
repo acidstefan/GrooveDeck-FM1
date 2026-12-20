@@ -88,6 +88,19 @@ EXPORT int web_set_build(int cap)
 }
 EXPORT int web_set_kit_count(void) { const uint32_t *h = (const uint32_t *)setBuf; return h[4] ? (int)((const gd_kit_head *)(setBuf + h[3]))->count : 0; }
 
+/* ---------------------------------------------------------------- Demo-Songs (tools/demo_acid.c -> gd_demo.h) */
+#include "gd_demo.h"
+EXPORT int web_demo_count(void) { return (int)(sizeof gd_demo_len / sizeof gd_demo_len[0]); }
+EXPORT int web_demo_load(int i)
+{
+    if (i < 0 || i >= web_demo_count()) return -1;
+    if (gd_preset_load_data(&app.seq, gd_demo_data[i], (int)gd_demo_len[i]) != 0) return -2;
+    gd_engine_update(&app.eng);
+    app.dirty = 1;
+    ++app.uiStamp;
+    return 0;
+}
+
 /* ---------------------------------------------------------------- Editor fuer eigene Arp-Muster und Akkorde
    (werden mit "Klang aufs FM-1 senden" uebertragen: Muster als Preset-Datensatz 8, Akkord als Kanalwerte) */
 EXPORT int web_arp_user_get(int kp, int st, int i) { return app.seq.arp[kp & 1].user[st & 7][i & 15]; }
