@@ -83,6 +83,23 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Tee-Object -FilePath build-log.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Arbeitsspeicher-Grenze (sonst startet das USB-Update auf dem Geraet nicht mehr)
+        shell: pwsh
+        run: |
+          # Das Update laeuft in der gerade installierten Firmware und braucht freien Heap. Mit 328328 Byte
+          # (ram0_data + ram0_bss, Stand 21.12.2026) lief es nicht mehr an, mit 325864 Byte schon.
+          # Groessere Werte nur nach erfolgreichem Update-Test am Geraet anheben.
+          $limit = 326400
+          $objdump = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objdump.exe'
+          $out = & $objdump -h fm1_open\build\dx7\sdk.elf | Out-String
+          $md = [regex]::Match($out, '\.ram0_data\s+([0-9a-fA-F]+)')
+          $mb = [regex]::Match($out, '\.ram0_bss\s+([0-9a-fA-F]+)')
+          if (!$md.Success -or !$mb.Success) { Write-Host "::error::Abschnitte ram0_data/ram0_bss nicht gefunden"; Write-Host $out; exit 1 }
+          $d = [Convert]::ToInt64($md.Groups[1].Value, 16); $b = [Convert]::ToInt64($mb.Groups[1].Value, 16)
+          $sum = $d + $b
+          Write-Host "RAM: ram0_data $d + ram0_bss $b = $sum Byte (Grenze $limit)"
+          if ($sum -gt $limit) { Write-Host "::error::RAM-Bedarf $sum > $limit: das USB-Update wuerde auf dem Geraet nicht mehr starten"; exit 1 }
+
       - name: Installationsseiten (M-VAVE-Web-Updater mit eingebetteter Firmware)
         shell: pwsh
         run: |
