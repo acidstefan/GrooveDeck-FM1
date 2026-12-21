@@ -88,7 +88,7 @@ static inline float poly_blep(float t, float dt)
     return 0.0f;
 }
 static inline float tri01(float ph) { return ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f); }
-static float ea_osc(int w, float ph, float dt)
+__attribute__((noinline)) GD_HOT static float ea_osc(int w, float ph, float dt)
 {
     dt = gd_minf(dt, 0.4f);
     if (w == 0) return 2.0f * ph - 1.0f - poly_blep(ph, dt);
@@ -1198,7 +1198,7 @@ __attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part 
 
 /* ein Oszillator (Welle wie ea_osc) ueber einen Block, addiert auf x. Eigene Schleife je Welle und kein Aufruf je
    Sample: auf dem Geraet liegt diese Funktion im RAM, jeder Aufruf in den Flash waere teuer */
-GD_HOT static void osc_run(int w, float *pp, const float *d, float r, float g, float *x, int c)
+__attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const float *d, float r, float g, float *x, int c)
 {
     float ph = *pp;
     int i;
@@ -1276,7 +1276,7 @@ GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x,
             o2 = ea_osc(w2, p2, d2);
             if (omode == 1) x[i] += 0.8f * (ga * o1) * (gb * o2);
             else if (omode == 3) x[i] += 0.5f * o1;
-            else x[i] += 0.45f * (ga * o1 + gb * o2);
+            else x[i] += 0.45f * (ga * o1 + gb * o2);   /* 2: SYNC */
         }
         *ps1 = p1; *ps2 = p2; *po = o2;
     }
