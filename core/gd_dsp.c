@@ -111,7 +111,7 @@ __attribute__((noinline)) GD_HOT static float ea_osc(int w, float ph, float dt)
 /* ------------------------------------------------------------- Synth-Defs */
 enum { S_DRUM, S_CLAP, S_COWBELL, S_PAD, S_GLITCH, S_NOISE, S_SYNTHER, S_METAL };
 typedef struct { int kind; float f0, pitchOct, pitchTau, tone, noise, hp, decay; } synth_def;
-static const synth_def k_defs[13] = {
+static GD_RAMTAB synth_def k_defs[13] = {
     { S_SYNTHER, 0, 0, 0, 0, 0, 0, 0.3f }, { S_SYNTHER, 0, 0, 0, 0, 0, 0, 0.3f },
     { S_SYNTHER, 0, 0, 0, 0, 0, 0, 0.3f }, { S_SYNTHER, 0, 0, 0, 0, 0, 0, 0.3f },
     { S_CLAP, 0, 0, 0, 0, 1.0f, 900.0f, 0.28f },
@@ -120,7 +120,7 @@ static const synth_def k_defs[13] = {
     { S_PAD, 130.81f, 0, 0, 1.0f, 0, 0, 1.2f }, { S_PAD, 261.63f, 0, 0, 1.0f, 0, 0, 1.0f },
     { S_GLITCH, 0, 0, 0, 0, 1.0f, 300.0f, 0.3f }, { S_NOISE, 0, 0, 0, 0, 1.0f, 0, 0.5f }
 };
-static const synth_def *sdef(int part) { return &k_defs[gd_clampi(part, 0, 12)]; }
+static inline const synth_def *sdef(int part) { return &k_defs[gd_clampi(part, 0, 12)]; }
 
 /* --------------------------------------------------------------- Defaults */
 typedef struct { float pitch, modType, modDepth, modSpeed, egTime; } er_default;
@@ -1414,7 +1414,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 /* sechs Rechtecke als 32-Bit-Phasen: Ueberlauf ersetzt floor, Vorzeichenbit ist das Rechteck */
                 static const float mr[6] = { 1.0f, 1.4471f, 1.6170f, 1.9265f, 2.5028f, 2.6637f };
                 int sq[GD_BLK], k;
-                GD_COMPACT for (i = 0; i < c; ++i) sq[i] = 0;
+                GD_ZERO(sq, c);
                 for (k = 0; k < 6; ++k) {
                     uint32_t ph = v->mph[k];
                     if (psPitch) GD_COMPACT for (i = 0; i < c; ++i) { ph += (uint32_t)(int32_t)(gd_minf(base * tp[i] * mr[k], 0.49f) * 4294967296.0f); sq[i] += (int)(ph >> 31); }
@@ -1587,7 +1587,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
     int fxCnt[6] = { 0, 0, 0, 0, 0, 0 };
     if (c > GD_BLK) c = GD_BLK;
     bus->c = c;
-    memset(bus->b, 0, sizeof bus->b);
+    GD_ZERO(&bus->b[0][0][0], 8 * GD_BLK);
     for (part = 0; part < GD_PARTS; ++part) {
         gd_part *P;
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
@@ -1629,7 +1629,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (e->shed > 0) shed_part(e, P, part, nv);
         if (fxd < 0) lfo_run(e, P, e->beatPos, binc, c, &L, lfo_needed(P, part));
         if (c != GD_BLK) { P->menvC = gd_powf(P->menvCoef, (float)c); P->pmC = gd_powf(P->pmCoef, (float)c); }
-        for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
+        GD_ZERO(pl, c); GD_ZERO(pr, c);
         for (k = 0; k < nv; ++k) if (P->v[k].active) {
             if (P->v[k].smp) play_sample(e, P, &P->v[k], &L, pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);

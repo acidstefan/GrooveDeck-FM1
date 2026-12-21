@@ -57,6 +57,14 @@
 #ifndef GD_HOT
 #define GD_HOT
 #endif
+/* Puffer im heissen Pfad nullen, ohne dass daraus ein memset-Aufruf (auf dem Geraet im Flash) wird */
+#if defined(__clang__) && defined(GD_FM1OPEN) && GD_FM1OPEN
+#define GD_ZERO(b, n) do { int zi; for (zi = 0; zi < (n); ++zi) { (b)[zi] = 0; __asm__ volatile("" ::: "memory"); } } while (0)
+#define GD_RAMTAB          /* kleine Tabelle fuer den heissen Pfad: nicht const, liegt damit im RAM */
+#else
+#define GD_ZERO(b, n) do { int zi; for (zi = 0; zi < (n); ++zi) (b)[zi] = 0; } while (0)
+#define GD_RAMTAB const
+#endif
 /* vor kleine Schleifen in heissen Funktionen: nicht ausrollen (Platz im Abbild) */
 #if defined(__clang__)
 #define GD_COMPACT _Pragma("clang loop unroll(disable)")
