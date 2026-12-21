@@ -98,7 +98,7 @@ jobs:
           $d = [Convert]::ToInt64($md.Groups[1].Value, 16); $b = [Convert]::ToInt64($mb.Groups[1].Value, 16)
           $sum = $d + $b
           Write-Host "RAM: ram0_data $d + ram0_bss $b = $sum Byte (Grenze $limit)"
-          if ($sum -gt $limit) { Write-Host "::error::RAM-Bedarf $sum > $limit: das USB-Update wuerde auf dem Geraet nicht mehr starten"; exit 1 }
+          if ($sum -gt $limit) { Write-Host "::error::RAM-Bedarf $($sum) > $($limit) - das USB-Update wuerde auf dem Geraet nicht mehr starten"; exit 1 }
 
       - name: Installationsseiten (M-VAVE-Web-Updater mit eingebetteter Firmware)
         shell: pwsh
