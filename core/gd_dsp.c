@@ -100,6 +100,12 @@ static inline float ea_osc(int w, float ph, float dt)
     return tri01(ph);
 }
 
+/* Kanaele 9-12 (Stretch, Slice, Audio-In der ESX-1): am FM-1 weder bedienbar noch in einem Preset benutzt */
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+#define GD_OLD_PARTS 0
+#else
+#define GD_OLD_PARTS 1
+#endif
 /* ------------------------------------------------------------- Synth-Defs */
 enum { S_DRUM, S_CLAP, S_COWBELL, S_PAD, S_GLITCH, S_NOISE, S_SYNTHER, S_METAL };
 typedef struct { int kind; float f0, pitchOct, pitchTau, tone, noise, hp, decay; } synth_def;
@@ -1327,6 +1333,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     } else {
         const synth_def *def = part < 13 ? sdef(part) : sdef(0);
         const float base = def->f0 * P->pitchRatio * dt;
+#if GD_OLD_PARTS
         if (def->kind == S_PAD) {
             float p1 = v->ph1, p2 = v->ph2;
             for (i = 0; i < c; ++i) {
@@ -1336,7 +1343,9 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 x[i] = 0.4f * (2.0f * p1 - 1.0f - poly_blep(p1, d1)) + 0.4f * (2.0f * p2 - 1.0f - poly_blep(p2, d1 * 1.006f));
             }
             v->ph1 = p1; v->ph2 = p2;
-        } else {
+        } else
+#endif
+        {
             const float hpA = v->hpA;   /* 0: ohne Hochpass */
             float lp = v->nlp, g = def->noise;
             uint32_t rng = v->rng;
@@ -1363,17 +1372,21 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 for (i = 0; i < c; ++i) {
                     float b = g;
                     if (def->kind == S_CLAP) b = t < 0.035f && t - 0.011f * gd_floorf(t * (1.0f / 0.011f)) >= 0.006f ? 0.35f : 1.0f;
+#if GD_OLD_PARTS
                     else if (def->kind == S_GLITCH) b = (((int)(t * 30.0f)) & 1) ? 1.0f : 0.15f;
+#endif
                     x[i] *= b;
                     t += dt;
                 }
             }
         }
+#if GD_OLD_PARTS
         if (part > 8) for (i = 0; i < c; ++i) {
             v->nat *= P->natCoef;
             x[i] *= v->nat;
             if (v->nat < endAmp) { c = i + 1; over = 1; }
         }
+#endif
     }
     v->t += dt * (float)c;
 
@@ -1477,16 +1490,15 @@ static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
             if (v->active && v->kf <= 0.0f && (v->stage == 2 || (!v->held && v->amp < 0.1f))) v->kf = 1.0f;
         }
         if (e->shed >= 2) {
-            int keep = 0, j;
+            int j;
             for (k = 0; k < nv; ++k) {
                 gd_voice *v = &P->v[k];
                 int newer = 0;
                 if (!v->active || v->kf > 0.0f) continue;
                 for (j = 0; j < nv; ++j)
                     if (j != k && P->v[j].active && P->v[j].kf <= 0.0f && P->v[j].age > v->age) ++newer;
-                if (newer >= 2) v->kf = 1.0f; else ++keep;
+                if (newer >= 2) v->kf = 1.0f;
             }
-            (void)keep;
         }
     } else if (e->shed >= 2 && part <= 12) {
         gd_voice *v = &P->v[0];
