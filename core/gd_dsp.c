@@ -1202,7 +1202,7 @@ __attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const flo
 {
     float ph = *pp;
     int i;
-    if (g <= 0.0f) for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; }
+    if (g <= 0.0f) GD_COMPACT for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; }
     else if (w == 0) for (i = 0; i < c; ++i) {
         const float inc = d[i] * r, dt = inc < 0.4f ? inc : 0.4f;
         float y;
@@ -1222,42 +1222,15 @@ __attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const flo
         else if (h > 0.5f - dt) { const float t = (h - 0.5f) / dt; y -= y * (t * t + t + t + 1.0f); }
         x[i] += g * y;
     }
-    else for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; x[i] += g * (ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f)); }
+    else GD_COMPACT for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; x[i] += g * (ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f)); }
     *pp = ph;
 }
 
-/* Oszillatoren von BS/LD fuer einen Block. semi[]: Halbtoene aus LFO/PMOD. Weitere Akkordnoten (v->nx) laufen mit dem
-   Frequenzverhaeltnis xr[] zur ersten Note mit und werden aufsummiert */
-GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x, int c, float dt)
+/* OSC MOD RING, SYNC, FM: beide Oszillatoren haengen zusammen (seltener benutzt, daher auf Groesse uebersetzt) */
+__attribute__((noinline)) GD_COLD GD_HOT static void osc_modes(gd_voice *v, int omode, int w1, int w2, const float *d, float r2, float bal,
+                                                            float ga, float gb, float *x, int c)
 {
-    const float *q = P->p;
-    const int w1 = gd_clampi(gd_roundi(q[PF_OSC1]), 0, 2), w2 = gd_clampi(gd_roundi(q[PF_OSC2]), 0, 2);
-    const int omode = gd_clampi(gd_roundi(q[PF_OSCMOD]), 0, 3);
-    const float bal = gd_clampf(q[PF_OSCBAL], 0.0f, 1.0f);
-    const float ga = gd_minf(1.0f, 2.0f * (1.0f - bal)), gb = gd_minf(1.0f, 2.0f * bal);
-    const float tgt = (float)v->note, r2 = P->osc2Ratio;
-    float d[GD_BLK], last = -1e9f, f = 0.0f;
     int i, k;
-    for (i = 0; i < c; ++i) {   /* Phasenschritt der ersten Note */
-        if (P->glideRate > 0.0f) {
-            const float df = tgt - v->semis;
-            v->semis = df > P->glideRate ? v->semis + P->glideRate : (df < -P->glideRate ? v->semis - P->glideRate : tgt);
-        } else if (P->glideCoef < 1.0f) v->semis += (tgt - v->semis) * P->glideCoef;
-        else v->semis = tgt;
-        if ((i & 3) == 0 && v->semis + semi[i] != last) {   /* exp2 nur bei Tonhoehenaenderung, hoechstens alle 4 Samples */
-            last = v->semis + semi[i];
-            f = 440.0f * gd_exp2((last - 69.0f) * (1.0f / 12.0f)) * dt;
-        }
-        d[i] = f;
-        x[i] = 0.0f;
-    }
-    if (omode == 0) {   /* Normalfall: jeder Oszillator eine enge Schleife; stumme (OSC BAL am Anschlag) laufen nur weiter */
-        for (k = -1; k < v->nx; ++k) {
-            const float r = k < 0 ? 1.0f : v->xr[k];
-            osc_run(w1, k < 0 ? &v->ph1 : &v->xph1[k], d, r, 0.45f * ga, x, c);
-            osc_run(w2, k < 0 ? &v->ph2 : &v->xph2[k], d, r * r2, 0.45f * gb, x, c);
-        }
-    } else
     for (k = -1; k < v->nx; ++k) {
         float *const ps1 = k < 0 ? &v->ph1 : &v->xph1[k], *const ps2 = k < 0 ? &v->ph2 : &v->xph2[k], *const po = k < 0 ? &v->o2 : &v->xo2[k];
         const float r = k < 0 ? 1.0f : v->xr[k];
@@ -1280,9 +1253,43 @@ GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x,
         }
         *ps1 = p1; *ps2 = p2; *po = o2;
     }
+}
+
+/* Oszillatoren von BS/LD fuer einen Block. semi[]: Halbtoene aus LFO/PMOD. Weitere Akkordnoten (v->nx) laufen mit dem
+   Frequenzverhaeltnis xr[] zur ersten Note mit und werden aufsummiert */
+GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x, int c, float dt)
+{
+    const float *q = P->p;
+    const int w1 = gd_clampi(gd_roundi(q[PF_OSC1]), 0, 2), w2 = gd_clampi(gd_roundi(q[PF_OSC2]), 0, 2);
+    const int omode = gd_clampi(gd_roundi(q[PF_OSCMOD]), 0, 3);
+    const float bal = gd_clampf(q[PF_OSCBAL], 0.0f, 1.0f);
+    const float ga = gd_minf(1.0f, 2.0f * (1.0f - bal)), gb = gd_minf(1.0f, 2.0f * bal);
+    const float tgt = (float)v->note, r2 = P->osc2Ratio;
+    float d[GD_BLK], last = -1e9f, f = 0.0f;
+    int i, k;
+    GD_COMPACT for (i = 0; i < c; ++i) {   /* Phasenschritt der ersten Note */
+        if (P->glideRate > 0.0f) {
+            const float df = tgt - v->semis;
+            v->semis = df > P->glideRate ? v->semis + P->glideRate : (df < -P->glideRate ? v->semis - P->glideRate : tgt);
+        } else if (P->glideCoef < 1.0f) v->semis += (tgt - v->semis) * P->glideCoef;
+        else v->semis = tgt;
+        if ((i & 3) == 0 && v->semis + semi[i] != last) {   /* exp2 nur bei Tonhoehenaenderung, hoechstens alle 4 Samples */
+            last = v->semis + semi[i];
+            f = 440.0f * gd_exp2((last - 69.0f) * (1.0f / 12.0f)) * dt;
+        }
+        d[i] = f;
+        x[i] = 0.0f;
+    }
+    if (omode == 0) {   /* Normalfall: jeder Oszillator eine enge Schleife; stumme (OSC BAL am Anschlag) laufen nur weiter */
+        for (k = -1; k < v->nx; ++k) {
+            const float r = k < 0 ? 1.0f : v->xr[k];
+            osc_run(w1, k < 0 ? &v->ph1 : &v->xph1[k], d, r, 0.45f * ga, x, c);
+            osc_run(w2, k < 0 ? &v->ph2 : &v->xph2[k], d, r * r2, 0.45f * gb, x, c);
+        }
+    } else osc_modes(v, omode, w1, w2, d, r2, bal, ga, gb, x, c);
     if (v->nx > 3) {   /* grosse Akkorde nicht lauter (und nicht verzerrter) als vier Noten */
         const float g = gd_sqrt(4.0f / (float)(v->nx + 1));
-        for (i = 0; i < c; ++i) x[i] *= g;
+        GD_COMPACT for (i = 0; i < c; ++i) x[i] *= g;
     }
 }
 
@@ -1343,19 +1350,19 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
        mb[] LFO-Wert je Sample (nur wenn der LFO ein Klangziel hat), tp[] Tonhoehenfaktor der Drums */
     if (dest >= 0) {
         float m = M.modA;
-        if (noiseEr) for (i = 0; i < c; ++i) mb[i] = gd_rnd(&v->rng) * depth;
-        else for (i = 0; i < c; ++i) { mb[i] = m; m += M.dMod; }
+        if (noiseEr) { GD_COMPACT for (i = 0; i < c; ++i) mb[i] = gd_rnd(&v->rng) * depth; }
+        else GD_COMPACT for (i = 0; i < c; ++i) { mb[i] = m; m += M.dMod; }
     }
     if (psPitch || kbd) {   /* Halbtoene (PMOD ZUFALL / Rausch-LFO je Sample); BS/LD: Halbtoene bleiben in tp */
         float pm = M.pmA;
-        for (i = 0; i < c; ++i) {
+        GD_COMPACT for (i = 0; i < c; ++i) {
             tp[i] = (M.pm5 ? gd_rnd(&v->rng) * pd * pscale : pm) + (dest == 0 ? (kbd ? M.tq : mb[i] * pscale) : 0.0f);
             pm += M.dPm;
             if (!kbd) tp[i] = gd_exp2(tp[i] * (1.0f / 12.0f));
         }
     } else {
         float t = M.pmul;
-        for (i = 0; i < c; ++i) { tp[i] = t; t += M.dPmul; }
+        GD_COMPACT for (i = 0; i < c; ++i) { tp[i] = t; t += M.dPmul; }
     }
     if (kbd) kbd_osc(P, v, tp, x, c, dt);
     else if (part <= 3) {
@@ -1392,10 +1399,10 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 /* sechs Rechtecke als 32-Bit-Phasen: Ueberlauf ersetzt floor, Vorzeichenbit ist das Rechteck */
                 static const float mr[6] = { 1.0f, 1.4471f, 1.6170f, 1.9265f, 2.5028f, 2.6637f };
                 int sq[GD_BLK], k;
-                for (i = 0; i < c; ++i) sq[i] = 0;
+                GD_COMPACT for (i = 0; i < c; ++i) sq[i] = 0;
                 for (k = 0; k < 6; ++k) {
                     uint32_t ph = v->mph[k];
-                    if (psPitch) for (i = 0; i < c; ++i) { ph += (uint32_t)(int32_t)(gd_minf(base * tp[i] * mr[k], 0.49f) * 4294967296.0f); sq[i] += (int)(ph >> 31); }
+                    if (psPitch) GD_COMPACT for (i = 0; i < c; ++i) { ph += (uint32_t)(int32_t)(gd_minf(base * tp[i] * mr[k], 0.49f) * 4294967296.0f); sq[i] += (int)(ph >> 31); }
                     else {   /* Tonhoehe aendert sich nur je Block */
                         const uint32_t inc = (uint32_t)(int32_t)(gd_minf(base * tp[0] * mr[k], 0.49f) * 4294967296.0f);
                         for (i = 0; i < c; ++i) { ph += inc; sq[i] += (int)(ph >> 31); }
@@ -1406,7 +1413,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 for (i = 0; i < c; ++i) x[i] = (float)(6 - 2 * sq[i]) * 0.1f * def->tone + x[i] * g;
             } else {
                 float t = v->t;
-                for (i = 0; i < c; ++i) {
+                GD_COMPACT for (i = 0; i < c; ++i) {
                     float b = g;
                     if (def->kind == S_CLAP) b = t < 0.035f && t - 0.011f * gd_floorf(t * (1.0f / 0.011f)) >= 0.006f ? 0.35f : 1.0f;
 #if GD_OLD_PARTS

@@ -57,6 +57,12 @@
 #ifndef GD_HOT
 #define GD_HOT
 #endif
+/* vor kleine Schleifen in heissen Funktionen: nicht ausrollen (Platz im Abbild) */
+#if defined(__clang__)
+#define GD_COMPACT _Pragma("clang loop unroll(disable)")
+#else
+#define GD_COMPACT
+#endif
 
 #ifndef GD_FX_HEAP
 #define GD_FX_HEAP 0
