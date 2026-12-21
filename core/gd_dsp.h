@@ -78,9 +78,15 @@ typedef struct {
     gd_ladder lad;
     /* Akkord (paraphon): weitere Noten derselben Stimme, nur eigene Oszillatoren; Filter, Verzerrung und Huellkurve
        rechnet die Stimme einmal fuer alle */
+    float fOct, fRes, fBase;   /* Stand der Filterkoeffizienten: neu gerechnet wird nur bei hoerbarer Aenderung */
+    int fKey;
+    int mOk;                   /* Modulation am Ende des vorigen Blocks (vmod_setup) gueltig */
+    float mB, pB, uB, lB, rB;
     int nx;
     float xr[GD_CHORD_MAX - 1], xph1[GD_CHORD_MAX - 1], xph2[GD_CHORD_MAX - 1], xo2[GD_CHORD_MAX - 1];
 } gd_voice;
+
+typedef struct { float g, tb, is; } tube_k;   /* Roehrenstufe: Verstaerkung, Ruhelage, Ausgleich */
 
 typedef struct {
     gd_voice *v;      /* Zeiger in gd_engine.pool (gd_engine_bind); nv Stimmen */
@@ -99,6 +105,8 @@ typedef struct {
     float meter;      /* Spitzenpegel des Kanals (Mixer-Anzeige), faellt je Block ab */
     int rollIdx;      /* Wiederholungen seit der Note (SCHNELLER/LANGSAMER/ECHO/FLAM) */
     float xl, yl, xr, yr;
+    tube_k tk;
+    float lfoInc, plfoInc;   /* LFO-Phasenschritt je Sample */
     float menvC, pmC; /* Huellkurven-Faktor (LFO, PMOD) fuer einen ganzen Block */
     float fxEnv;      /* Huellkurven-LFO fuer Effekt-Ziele (je Part, nicht je Stimme) */
     int smpPm;        /* Drum-Sample: Tonhoehe beim Abspielen (1 LFO, 2 PMOD), aus gd_part_update */
