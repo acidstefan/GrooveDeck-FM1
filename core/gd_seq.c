@@ -258,6 +258,15 @@ GD_COLD static void due_offs(gd_seq *s, float b1)
     }
 }
 
+/* Uhr weiterstellen, der Rundungsrest geht in den naechsten Schritt (Kahan). Ein Block sind nur ~0,0008 Viertel; bei
+   Position 2048 ist ein float auf 0,00024 genau - ohne Rest lief ein 140-BPM-Song nach 15 Minuten mit 121 BPM. */
+GD_COLD static float clock_add(float t, float inc, float *err)
+{
+    const float y = inc + *err, r = t + y;
+    *err = y - (r - t);
+    return r;
+}
+
 GD_COLD void gd_seq_tick(gd_seq *s, float b0, float b1)
 {
     const gd_engine *e = s->eng;
@@ -296,7 +305,7 @@ GD_COLD void gd_seq_tick(gd_seq *s, float b0, float b1)
     }
     s->wasPlaying = s->playing;
     if (s->playing) { process_arp(s, b0, b1); s->arpFree = b1; }
-    else { const float a0 = s->arpFree; s->arpFree = a0 + (b1 - b0); process_arp(s, a0, s->arpFree); }
+    else { const float a0 = s->arpFree; s->arpFree = clock_add(a0, b1 - b0, &s->arpErr); process_arp(s, a0, s->arpFree); }
 }
 
 GD_COLD void gd_seq_wrap(gd_seq *s)
@@ -318,18 +327,25 @@ GD_COLD void gd_seq_wrap(gd_seq *s)
     }
 }
 
+GD_COLD void gd_seq_advance(gd_seq *s, int n)
+{
+    gd_engine *e = s->eng;
+    const float b0 = s->beat, inc = e->bpm / (60.0f * e->sr) * (float)n;
+    float b1;
+    if (!s->playing) s->beatErr = 0.0f;
+    b1 = clock_add(b0, inc, &s->beatErr);
+    gd_seq_tick(s, b0, b1);
+    if (s->playing) { e->beatPos = b0; s->beat = b1; } else s->beat = 0.0f;
+    gd_seq_wrap(s);
+}
+
 void gd_seq_render(gd_seq *s, float *l, float *r, int n)
 {
     gd_engine *e = s->eng;
     int done = 0;
     while (done < n) {
         const int c = (n - done) < GD_CHUNK ? (n - done) : GD_CHUNK;
-        const float bps = e->bpm / (60.0f * e->sr);
-        const float b0 = s->beat, b1 = b0 + bps * (float)c;
-        gd_seq_tick(s, b0, b1);
-        if (s->playing) { e->beatPos = b0; s->beat = b1; }
-        else s->beat = 0.0f;
-        gd_seq_wrap(s);
+        gd_seq_advance(s, c);
         gd_engine_render(e, l + done, r + done, c);
         done += c;
     }

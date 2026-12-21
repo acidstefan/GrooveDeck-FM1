@@ -36,6 +36,7 @@ typedef struct {
     gd_pattern pat;
     int playing, wasPlaying, seqOn, currentStep;
     float beat, arpFree;
+    float beatErr, arpErr;   /* Rundungsrest der beiden Uhren (gd_seq_advance): ohne ihn driftet das Tempo */
     uint16_t muteMask;
     uint16_t soloMask;   /* gesetzt: nur diese Kanaele (und die Accent-Spur) klingen */
     int transpose;       /* TRANSPOSE (Halbtoene) fuer die gesetzten BS/LD-Noten beim Abspielen */
@@ -55,6 +56,7 @@ void gd_seq_panic(gd_seq *s);
 void gd_seq_render(gd_seq *s, float *l, float *r, int n);
 void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P);
 /* Einzelschritte (fuer die Aufteilung auf zwei Kerne): Ereignisse im Beat-Fenster [b0, b1), Laufzeitbegrenzung */
+void gd_seq_advance(gd_seq *s, int n);   /* Sequencer um n Samples weiter (Ereignisse, Uhr, Wrap), ohne Klang */
 void gd_seq_tick(gd_seq *s, float b0, float b1);
 void gd_seq_wrap(gd_seq *s);
 

@@ -708,18 +708,14 @@ void gd_app_audio(gd_app *a, float *l, float *r, int n)
 
 void gd_app_audio_voices(gd_app *a, gd_bus *bus, int n)
 {
-    /* Sequencer-Ereignisse fuer diesen Block, dann nur die Stimmen (Master/FX rechnet der zweite Kern) */
+    /* Sequencer-Ereignisse fuer diesen Block, dann nur die Stimmen (Master/FX rechnet der zweite Kern).
+       bus = 0: nur die Uhr weiterstellen (Zeit eines Aussetzers nachholen, beliebig viele Samples) */
     gd_seq *s = &a->seq;
-    gd_engine *e = &a->eng;
     const int step = s->currentStep;
-    float bps;
     apply_events(a);
-    if (n > GD_BLK) n = GD_BLK;
-    bps = e->bpm / (60.0f * e->sr);
-    gd_seq_tick(s, s->beat, s->beat + bps * (float)n);
-    if (s->playing) { e->beatPos = s->beat; s->beat += bps * (float)n; } else s->beat = 0.0f;
-    gd_seq_wrap(s);
-    gd_engine_render_voices(e, bus, n);
+    if (bus && n > GD_BLK) n = GD_BLK;
+    gd_seq_advance(s, n);
+    if (bus) gd_engine_render_voices(&a->eng, bus, n);
     mo_clock(a, n);
     advance(a, n);
     if (s->currentStep != step) ++a->uiStamp;
