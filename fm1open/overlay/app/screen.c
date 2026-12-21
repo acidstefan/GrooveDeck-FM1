@@ -158,6 +158,7 @@ __attribute__((unused)) static void render_one_block(void)
 static gd_bus vq[GD_VQ];
 static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
+static volatile uint32_t gd_c0_busy;
 static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max, gd_vstall, gd_c1_idle, gd_shed_n;
 
 /* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen */
@@ -217,8 +218,8 @@ void gd_core0_render(void) { ++gd_posts; }
 /* Ein Ausgabeblock aus fertigen Stimmen: Master, Effekte, Soundgoodizer (Kern 0) */
 static void master_block(void)
 {
-#if GD_DIAG
     const uint32_t t0 = gd_audio_now();
+#if GD_DIAG
     uint32_t used;
 #endif
     int32_t *dst = ring[ring_w % GD_RING];
@@ -236,6 +237,7 @@ static void master_block(void)
     }
     __asm__ volatile("csync" ::: "memory");
     ring_w = ring_w + 1u;
+    gd_c0_busy += gd_audio_since(t0);   /* Auslastung von Kern 0 durch Master/FX (Anzeige beim Spielen) */
 #if GD_DIAG
     used = gd_audio_since(t0);
     gd_c0_sum += used; ++gd_c0_n;
@@ -516,16 +518,23 @@ void groove_screen_control(void)
     {   /* beim Spielen: Aussetzer und Anteil der Bloecke mit Ueberlastschutz je Sekunde melden, nur wenn sie vorkommen */
         static uint32_t d_ms, d_u;
         if (now - d_ms >= 1000u) {
-            const uint32_t u = gd_underruns - d_u, sh = gd_shed_n, busy = gd_c1_busy;
+            struct fm1_audio_stats st;
+            const uint32_t u = gd_underruns - d_u, sh = gd_shed_n, busy = gd_c1_busy, busy0 = gd_c0_busy;
             /* Last von Kern 1 in % (Takte der Stimmen-Berechnung je Sekunde / Takte einer Sekunde) */
             const float full = (float)gd_audio_block_ticks() * (GD_ENGINE_RATE / (float)FM1_BLOCK_FRAMES);
             const int load = full > 0.0f ? (int)(100.0f * (float)busy / full) : 0;
+            const int load0 = full > 0.0f ? (int)(100.0f * (float)busy0 / full) : 0;
+            static uint32_t d_o;
             char m[40];
-            gd_shed_n = 0; gd_c1_busy = 0; d_u = gd_underruns; d_ms = now;
-            if ((u || sh || load >= 80) && gd_state.seq.playing) {
-                gd_snprintf(m, sizeof m, "Last %d%% Aussetzer %d Schutz %d%%", load, (int)u, (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
+            fm1_audio_stats_read(&st);
+            gd_shed_n = 0; gd_c1_busy = 0; gd_c0_busy = 0; d_u = gd_underruns; d_ms = now;
+            /* K1 Stimmen, K0 Master/FX, A Aussetzer, U Ausgabe zu spaet (Ueberlauf), S Schutz */
+            if ((u || sh || load >= 80 || load0 >= 60 || st.overruns != d_o) && gd_state.seq.playing) {
+                gd_snprintf(m, sizeof m, "K1 %d%% K0 %d%% A%d U%d S%d%%", load, load0, (int)u, (int)(st.overruns - d_o),
+                            (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
                 gd_app_message(&gd_state, m);
             }
+            d_o = st.overruns;
         }
     }
 #endif
