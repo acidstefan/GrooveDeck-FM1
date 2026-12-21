@@ -88,13 +88,9 @@ GD_COLD static void add_pending(gd_seq *s, int part, int note, float offBeat)
 GD_COLD static void release_route(gd_seq *s, gd_arp_rt *R, int part, int note)
 {
     const int rt = R->route[note];
-    int i;
     R->route[note] = 0;
     if (rt == 1 || rt == 2) emit(s, part, note, 0, 0);
-    else if (rt == 3) {
-        for (i = 0; i < R->cnN[note]; ++i) emit(s, part, R->cn[note][i], 0, 0);
-        R->cnN[note] = 0;
-    }
+    else if (rt == 3) emit(s, part, R->cn[note], 0, 0);
 }
 
 GD_COLD static void kbd_in(gd_seq *s, int part, int note, int vel, int on, int fromSeq)
@@ -135,9 +131,8 @@ GD_COLD static void kbd_in(gd_seq *s, int part, int note, int vel, int on, int f
         } else if (A.chordOn) {
             int tmp[GA_MAXPOOL];
             const int cnt = gd_arp_chord_notes(&A, note, tmp, 0);
-            const int n = cnt < GA_MAXCHORD ? cnt : GA_MAXCHORD;
-            R->cnN[note] = (uint8_t)n;
-            for (i = 0; i < n; ++i) { R->cn[note][i] = (uint8_t)tmp[i]; emit(s, part, tmp[i], vel, 1); }
+            if (cnt > 0) gd_engine_notes_on(s->eng, part, tmp, cnt, vel);   /* paraphon: eine Stimme */
+            R->cn[note] = (uint8_t)(cnt > 0 ? tmp[0] : note);
             R->route[note] = 3;
         } else {
             emit(s, part, note, vel, 1);
@@ -177,7 +172,6 @@ GD_COLD void gd_seq_panic(gd_seq *s)
         R->nHeld = 0; R->down = 0; R->nOffs = 0; R->wasOn = 0; R->seqLatch = 0;
         memset(R->phys, 0, sizeof R->phys);
         memset(R->route, 0, sizeof R->route);
-        memset(R->cnN, 0, sizeof R->cnN);
     }
     gd_engine_all_off(s->eng);
 }
@@ -226,15 +220,15 @@ GD_COLD static void process_arp(gd_seq *s, float b0, float b1)
                 base = (float)R->lastVel;
                 v = o.acc ? base + A.accent * (127.0f - base) : base * (1.0f - 0.35f * A.accent);
                 vel = clampi(gd_roundi(v), 1, 127);
-                for (i = 0; i < o.n; ++i) {
-                    const int note = o.notes[i];
+                {   /* mehrere Noten zugleich (Muster A): paraphon als eine Stimme */
+                    const int note = o.notes[0];
                     for (j = 0; j < R->nOffs; ++j)
                         if (R->offs[j].note == note) {
                             emit(s, part, note, 0, 0);
                             R->offs[j] = R->offs[--R->nOffs];
                             break;
                         }
-                    emit(s, part, note, vel, 1);
+                    gd_engine_notes_on(s->eng, part, o.notes, o.n, vel);
                     if (R->nOffs < 64) { R->offs[R->nOffs].note = note; R->offs[R->nOffs].offBeat = t + A.gate * g; ++R->nOffs; }
                 }
             }

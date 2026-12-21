@@ -21,8 +21,8 @@ typedef struct { int part, note; float offBeat; } gd_pending;
 typedef struct { int note; float offBeat; } gd_arp_off;
 
 typedef struct {
-    uint8_t phys[128], route[128], cnN[128];
-    uint8_t cn[128][GA_MAXCHORD];
+    uint8_t phys[128], route[128];
+    uint8_t cn[128];      /* CHORD: erste Note des Akkords je Taste (der Akkord ist eine Stimme) */
     int held[16], nHeld, down, lastVel, wasOn;
     int seqLatch;    /* held[] stammt aus gesetzten Noten (ARP AUF = STEPS) */
     uint32_t rng;

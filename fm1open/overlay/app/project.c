@@ -26,6 +26,7 @@ static uint8_t check[256];
 static volatile int save_pending, save_len, save_slot, cfg_pending;
 static uint32_t cfg_kind, cfg_slot;
 static char save_name[16];
+int gd_flash_busy(void) { return save_pending; }
 int gd_boot_set;   /* 1: beim Start den Klang-Satz laden (gd_pack_init) */
 
 static uint32_t sum32(const uint8_t *d, unsigned n)

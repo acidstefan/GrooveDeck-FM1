@@ -56,6 +56,8 @@ typedef struct {
     float g, k, comp, open;
 } gd_ladder;
 
+#define GD_CHORD_MAX 8
+#define GD_POOL (GD_PARTS - 2 + 2 * GD_MAX_VOICES)   /* Drums eine Stimme, BS/LD je GD_MAX_VOICES */
 typedef struct {
     uint8_t active, held, accent, stage;
     int note;
@@ -74,10 +76,15 @@ typedef struct {
     int fcnt;
     gd_svf svf;
     gd_ladder lad;
+    /* Akkord (paraphon): weitere Noten derselben Stimme, nur eigene Oszillatoren; Filter, Verzerrung und Huellkurve
+       rechnet die Stimme einmal fuer alle */
+    int nx;
+    float xr[GD_CHORD_MAX - 1], xph1[GD_CHORD_MAX - 1], xph2[GD_CHORD_MAX - 1], xo2[GD_CHORD_MAX - 1];
 } gd_voice;
 
 typedef struct {
-    gd_voice v[GD_MAX_VOICES];
+    gd_voice *v;      /* Zeiger in gd_engine.pool (gd_engine_bind); nv Stimmen */
+    int nv;
     unsigned ageCtr;
     float p[PF_COUNT];
     /* abgeleitete Koeffizienten (gd_part_update) */
@@ -95,6 +102,8 @@ typedef struct {
     float menvC, pmC; /* Huellkurven-Faktor (LFO, PMOD) fuer einen ganzen Block */
     float fxEnv;      /* Huellkurven-LFO fuer Effekt-Ziele (je Part, nicht je Stimme) */
     int smpPm;        /* Drum-Sample: Tonhoehe beim Abspielen (1 LFO, 2 PMOD), aus gd_part_update */
+    int lfoLag;       /* Samples, um die der Effekt-LFO nachhinkt (laeuft ohne Stimme nur jeden vierten Block) */
+    float fxVal;      /* letzter Wert des Effekt-LFO */
     int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
@@ -136,6 +145,7 @@ typedef struct {
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
     gd_part parts[GD_PARTS];
+    gd_voice pool[GD_POOL];
     gd_fx fx[3];
     gd_good good;
     float mGain, mxl, myl, mxr, myr;
@@ -180,6 +190,8 @@ void gd_engine_reset_patch(gd_engine *e);
 float gd_part_default(int part, int field);
 float gd_global_default(int id);
 void gd_engine_update(gd_engine *e); /* nach Parameteraenderungen aufrufen (pro Block genuegt) */
+/* mehrere Noten als eine Stimme (BS/LD: Akkord); Note-aus mit note[0] */
+void gd_engine_notes_on(gd_engine *e, int part, const int *note, int n, int vel127);
 void gd_engine_note_on(gd_engine *e, int part, int note, int vel127);
 void gd_engine_note_off(gd_engine *e, int part, int note);
 void gd_engine_all_off(gd_engine *e);

@@ -48,6 +48,7 @@ int gd_flash_slot_name(int slot, char *name, int cap);
 void gd_flash_note_last(uint32_t kind, uint32_t slot);  /* 1 Platz, 2 Klang-Satz: beim naechsten Start laden */
 extern int gd_boot_set;
 void gd_flash_poll(void);
+int gd_flash_busy(void);                                /* 1: gd_state.user wartet noch aufs Sichern */
 
 /* gd_presetpack.c: Preset-Paket im Nutzerspeicher, Aufspielen per SysEx */
 void gd_pack_init(void);                                  /* Control-Task, nach gd_flash_load */

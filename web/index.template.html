@@ -40,6 +40,9 @@
   <select id="demo" title="Fertige Songs zum Anhören und Senden"><option value="0">Demo: Acid Techno 64 (64 Steps, alle LFOs)</option><option value="1">Lasttest: Acid Techno 64, alle Drums live gerechnet</option></select>
   <button id="demoLoad">Demo laden</button>
   <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1 – mit vorgerechneten Drums, die das Gerät nur noch abspielt">Klang aufs FM-1 senden</button>
+  <button id="mget" title="Holt den Stand, der gerade auf dem FM-1 geladen ist (am FM-1 vorher STOP)">Vom FM-1 holen</button>
+  <button id="fsave" title="Aktuellen Stand als Datei auf dem Computer sichern">Als Datei sichern</button>
+  <button id="fopen">Datei öffnen</button><input id="ffile" type="file" accept=".gdfm1" hidden>
   <span id="mstat">Hardware-Regler und -Tasten steuern dieses Bedienfeld (Chrome/Edge).</span>
   <span id="mlog" hidden></span>
 </div>
@@ -302,8 +305,24 @@ function sxPack7(b) {
   }
   return r;
 }
+function sxUnpack7(b) {
+  const r = [];
+  for (let i = 0; i < b.length; i += 8) for (let k = 1; k < 8 && i + k < b.length; k++) r.push(b[i + k] | ((b[i] >> (k - 1)) & 1) << 7);
+  return r;
+}
+async function sxOpen() {
+  if (!navigator.requestMIDIAccess) throw new Error("dieser Browser kann kein Web-MIDI – bitte Chrome oder Edge");
+  if (sxAccess) return;
+  sxAccess = await navigator.requestMIDIAccess({ sysex: true });
+  const hook = () => [...sxAccess.inputs.values()].forEach(p => { p.removeEventListener("midimessage", sxOnMsg); p.addEventListener("midimessage", sxOnMsg); });
+  sxAccess.addEventListener("statechange", hook); hook();
+}
 function sxOnMsg(e) {
   const d = e.data;
+  if (d.length >= 11 && d[0] === 0xF0 && d[1] === 0x7D && d[2] === 0x47 && d[3] === 0x44 && d[4] === 0x7E && sxWait) {
+    const w = sxWait; sxWait = null; w({ cmd: 0x16, st: 0, val: sxD35(d.slice(5, 10)), data: sxUnpack7(d.slice(10, d.length - 1)) });
+    return;
+  }
   if (d.length >= 13 && d[0] === 0xF0 && d[1] === 0x7D && d[2] === 0x47 && d[3] === 0x44 && d[4] === 0x7F && sxWait) {
     const w = sxWait; sxWait = null; w({ cmd: d[5], st: d[6], val: sxD35(d.slice(7, 12)) });
   }
@@ -329,14 +348,9 @@ async function sxRetry(bytes, ms) {
 document.getElementById("msend").onclick = async ev => {
   const btn = ev.currentTarget;
   if (!ex) { mstat("Erst oben auf Start klicken und den Klang wählen."); return; }
-  if (!navigator.requestMIDIAccess) { mstat("Dieser Browser kann kein Web-MIDI – bitte Chrome oder Edge."); return; }
   btn.disabled = true;
   try {
-    if (!sxAccess) {
-      sxAccess = await navigator.requestMIDIAccess({ sysex: true });
-      const hook = () => [...sxAccess.inputs.values()].forEach(p => { p.removeEventListener("midimessage", sxOnMsg); p.addEventListener("midimessage", sxOnMsg); });
-      sxAccess.addEventListener("statechange", hook); hook();
-    }
+    await sxOpen();
     let r = await sxRetry([0x14], 1500);
     const space = r.val;
     if (!space) throw new Error("auf dem FM-1 ist kein Platz frei (Nutzerspeicher zu klein)");
@@ -363,6 +377,54 @@ document.getElementById("msend").onclick = async ev => {
           (kits ? "" : " – dieser Browser rechnet nicht mit 44,1 kHz, Drums bleiben live") + ". Am FM-1 per SEL + SAVE wieder ladbar.");
   } catch (e) { mstat("Senden fehlgeschlagen: " + e.message); }
   btn.disabled = false;
+};
+/* ---------- Stand vom FM-1 holen, als Datei sichern und oeffnen */
+const stName = () => { let p = ex.web_state_name(), r = ""; const m = new Uint8Array(ex.memory.buffer); while (m[p]) r += String.fromCharCode(m[p++]); return r; };
+function stLoad(bytes) {
+  new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), bytes.length).set(bytes);
+  if (ex.web_state_load(bytes.length) !== 0) throw new Error("Daten sind unvollständig oder defekt");
+  edRead();
+}
+document.getElementById("mget").onclick = async ev => {
+  const btn = ev.currentTarget;
+  if (!ex) { mstat("Erst oben auf Start klicken."); return; }
+  btn.disabled = true;
+  try {
+    await sxOpen();
+    const r = await sxRetry([0x15], 2000);
+    if (r.st === 3) throw new Error("am FM-1 erst STOP drücken");
+    if (r.st || !r.val || r.val > 4096) throw new Error("diese Firmware kann das noch nicht – bitte erst aktualisieren");
+    const all = [];
+    while (all.length < r.val) {
+      const p = await sxRetry([0x16, ...sxU35(all.length)], 2000);
+      if (!p.data || p.val !== all.length || !p.data.length) throw new Error("Übertragung gestört – bitte wiederholen");
+      all.push(...p.data);
+    }
+    stLoad(Uint8Array.from(all.slice(0, r.val)));
+    mstat("Vom FM-1 geholt: " + (stName() || "ohne Namen") + " (" + r.val + " Byte). Mit „Als Datei sichern“ bleibt er auf dem Computer.");
+  } catch (e) { mstat("Holen fehlgeschlagen: " + e.message); }
+  btn.disabled = false;
+};
+document.getElementById("fsave").onclick = () => {
+  if (!ex) { mstat("Erst oben auf Start klicken."); return; }
+  const n = ex.web_state_save();
+  if (n <= 0) { mstat("Stand konnte nicht gepackt werden."); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([new TextEncoder().encode("GDP1"), new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), n).slice()]));
+  a.download = (stName() || "GrooveDeck").replace(/[^\wäöüÄÖÜß .-]/g, "_") + ".gdfm1";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+document.getElementById("fopen").onclick = () => { if (!ex) mstat("Erst oben auf Start klicken."); else document.getElementById("ffile").click(); };
+document.getElementById("ffile").onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  try {
+    const b = new Uint8Array(await f.arrayBuffer());
+    if (b.length < 6 || b.length > 4100 || String.fromCharCode(...b.slice(0, 4)) !== "GDP1") throw new Error("keine GrooveDeck-Datei");
+    stLoad(b.slice(4));
+    mstat("Geladen: " + (stName() || f.name));
+  } catch (e) { mstat("Öffnen fehlgeschlagen: " + e.message); }
 };
 document.getElementById("mlearn").onclick = ev => {
   learnArmed = !learnArmed; learnTarget = null;

@@ -88,6 +88,22 @@ EXPORT int web_set_build(int cap)
 }
 EXPORT int web_set_kit_count(void) { const uint32_t *h = (const uint32_t *)setBuf; return h[4] ? (int)((const gd_kit_head *)(setBuf + h[3]))->count : 0; }
 
+/* Stand als Datei bzw. vom Geraet geholt (SysEx 0x15/0x16): reine Preset-Daten in setBuf */
+EXPORT int web_state_save(void) { return gd_preset_save(&app.seq, setBuf, 4096); }
+EXPORT int web_state_load(int len)
+{
+    static uint8_t keep[4096];
+    const int old = gd_preset_save(&app.seq, keep, (int)sizeof keep);
+    int r = -1;
+    if (len > 0 && len <= 4096) r = gd_preset_load_data(&app.seq, setBuf, len);
+    if (r != 0 && old > 0) gd_preset_load_data(&app.seq, keep, old);   /* defekte Daten: bisherigen Stand behalten */
+    gd_engine_update(&app.eng);
+    app.dirty = 1;
+    ++app.uiStamp;
+    return r;
+}
+EXPORT const char *web_state_name(void) { return app.seq.name; }
+
 /* ---------------------------------------------------------------- Demo-Songs (tools/demo_acid.c -> gd_demo.h) */
 #include "gd_demo.h"
 EXPORT int web_demo_count(void) { return (int)(sizeof gd_demo_len / sizeof gd_demo_len[0]); }

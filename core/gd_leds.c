@@ -45,7 +45,7 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
         /* PLAY, Bass/Lead: klingende Noten (auch vom Arpeggiator und Sequencer) */
         const gd_part *P = &a->eng.parts[part];
         const int base = GD_KEY_BASE_NOTE + 12 * a->octave + a->transpose;
-        for (k = 0; k < GD_MAX_VOICES; ++k)
+        for (k = 0; k < P->nv; ++k)
             if (P->v[k].active && P->v[k].held) {
                 const int key = P->v[k].note - base;
                 if (key >= 0 && key < GD_KEYS) keys[key] = L_ON;

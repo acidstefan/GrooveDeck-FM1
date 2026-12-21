@@ -11,6 +11,8 @@
  *   F0 7D 47 44 12 o0..o4 daten.. F7    Daten ab Offset o, je 7 Byte als 8 Byte (erst die oberen Bits)
  *   F0 7D 47 44 13 F7                   Ende: pruefen, Preset laden (auch als Benutzerstand sichern), Kit anhaengen
  *   F0 7D 47 44 14 F7                   Abfrage: Platz in Byte
+ *   F0 7D 47 44 15 F7                   Stand vom Geraet holen: packen, Antwort w = Laenge (nur im Stopp)
+ *   F0 7D 47 44 16 o0..o4 F7            Daten des Stands ab Offset o -> F0 7D 47 44 7E o0..o4 daten.. F7 (bis 96 Byte)
  *   Antwort: F0 7D 47 44 7F befehl status w0..w4 F7
  *            (status 0 ok, 1 Fehler, 2 anderer Offset erwartet: w, 3 nur im Stopp)
  *
@@ -27,7 +29,7 @@
 #define GD_SET_MAGIC 0x31534447u   /* "GDS1" */
 
 static struct { uint8_t bytes[300]; volatile unsigned length; unsigned source; } in;
-static uint32_t rx_total, rx_next, erased_to;
+static uint32_t rx_total, rx_next, erased_to, dump_len;
 static int receiving, last_pct = -1;
 
 static void barrier(void) { __asm__ volatile("csync" ::: "memory"); }
@@ -148,6 +150,30 @@ GD_COLD static void handle(const uint8_t *m, unsigned n, unsigned port)
         receiving = 0;
         gd_app_message(&gd_state, k >= 0 ? "Klang geladen" : "Klang defekt");
         reply(port, cmd, k >= 0 ? 0 : 1, k >= 0 ? (uint32_t)k : 0u);
+        return;
+    }
+    if (cmd == 0x15) {
+        dump_len = 0;
+        if (!gd_state.seq.playing && !gd_flash_busy()) {
+            const int k = gd_preset_save(&gd_state.seq, gd_state.user, (int)sizeof gd_state.user);
+            dump_len = k > 0 ? (uint32_t)k : 0u;
+        }
+        reply(port, cmd, dump_len ? 0 : 3, dump_len);
+        return;
+    }
+    if (cmd == 0x16 && n >= 11) {
+        uint8_t r[128] = { 0xF0, 0x7D, 0x47, 0x44, 0x7E };
+        uint32_t off = u35(m + 5), end = off + 96u;
+        unsigned k = 10;
+        memcpy(r + 5, m + 5, 5);
+        if (end > dump_len) end = dump_len;
+        while (off < end) {
+            const unsigned h = k++;
+            unsigned b;
+            for (b = 0; b < 7 && off < end; ++b, ++off) { r[h] |= (uint8_t)((gd_state.user[off] >> 7) << b); r[k++] = gd_state.user[off] & 0x7Fu; }
+        }
+        r[k++] = 0xF7;
+        (void)fm1_midi_send_port(port, r, k);
         return;
     }
     if (cmd <= 0x04) reply(port, cmd, 1, 0);   /* altes Preset-Paket: nicht mehr unterstuetzt */
