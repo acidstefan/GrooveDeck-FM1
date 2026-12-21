@@ -530,12 +530,15 @@ void groove_screen_control(void)
             char m[40];
             fm1_audio_stats_read(&st);
             gd_shed_n = 0; gd_c1_busy = 0; gd_c0_busy = 0; d_u = gd_underruns; d_ms = now;
-            /* K1 Stimmen, K0 Master/FX, A Aussetzer, U Ausgabe zu spaet (Ueberlauf), S Schutz */
+            /* K1 Last gesamt, davon D Drums, B Bass, L Lead (alles % von Kern 1), A Aussetzer/s, S Schutz % */
             if ((u || sh || load >= 80 || load0 >= 60 || st.overruns != d_o) && gd_state.seq.playing) {
-                gd_snprintf(m, sizeof m, "K1 %d%% K0 %d%% A%d U%d S%d%%", load, load0, (int)u, (int)(st.overruns - d_o),
-                            (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
+                const float pc = full > 0.0f ? 100.0f / full : 0.0f;
+                const uint32_t *pf = gd_state.eng.prof;
+                gd_snprintf(m, sizeof m, "K1 %d D%d B%d L%d A%d S%d", load, (int)(pc * (float)pf[0]), (int)(pc * (float)pf[1]),
+                            (int)(pc * (float)pf[2]), (int)u, (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
                 gd_app_message(&gd_state, m);
             }
+            memset(gd_state.eng.prof, 0, sizeof gd_state.eng.prof);
             d_o = st.overruns;
         }
     }

@@ -150,6 +150,7 @@ typedef struct {
     gd_good good;
     float mGain, mxl, myl, mxr, myr;
     float meterL, meterR;
+    uint32_t prof[3];  /* Geraet: Rechenzeit Drums, BS, LD (Timer-Takte, Anzeige beim Spielen) */
     float fxMod[6];   /* LFO-Modulation der FX-Parameter (FX1 E1, FX1 E2, ...), Mittel aller zugreifenden LFOs */
     int quiet;         /* Samples ohne Eingang und mit stummem Ausgang (Master wird dann uebersprungen) */
     uint32_t activity; /* Bit je Part: Note seit letztem Abholen */

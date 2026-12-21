@@ -88,7 +88,7 @@ static inline float poly_blep(float t, float dt)
     return 0.0f;
 }
 static inline float tri01(float ph) { return ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f); }
-static inline float ea_osc(int w, float ph, float dt)
+static float ea_osc(int w, float ph, float dt)
 {
     dt = gd_minf(dt, 0.4f);
     if (w == 0) return 2.0f * ph - 1.0f - poly_blep(ph, dt);
@@ -1196,6 +1196,36 @@ __attribute__((noinline)) GD_COLD static void vmod_setup(vmod *M, const gd_part 
     }
 }
 
+/* ein Oszillator (Welle wie ea_osc) ueber einen Block, addiert auf x. Eigene Schleife je Welle und kein Aufruf je
+   Sample: auf dem Geraet liegt diese Funktion im RAM, jeder Aufruf in den Flash waere teuer */
+GD_HOT static void osc_run(int w, float *pp, const float *d, float r, float g, float *x, int c)
+{
+    float ph = *pp;
+    int i;
+    if (g <= 0.0f) for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; }
+    else if (w == 0) for (i = 0; i < c; ++i) {
+        const float inc = d[i] * r, dt = inc < 0.4f ? inc : 0.4f;
+        float y;
+        ph += inc; if (ph >= 1.0f) ph -= (float)(int)ph;
+        y = 2.0f * ph - 1.0f;
+        if (ph < dt) { const float t = ph / dt; y -= t + t - t * t - 1.0f; }
+        else if (ph > 1.0f - dt) { const float t = (ph - 1.0f) / dt; y -= t * t + t + t + 1.0f; }
+        x[i] += g * y;
+    }
+    else if (w == 1) for (i = 0; i < c; ++i) {
+        const float inc = d[i] * r, dt = inc < 0.4f ? inc : 0.4f;
+        float y = 1.0f, h;
+        ph += inc; if (ph >= 1.0f) ph -= (float)(int)ph;
+        h = ph;                                   /* Phase im halben Durchlauf: beide Flanken gleich behandelt */
+        if (ph >= 0.5f) { y = -1.0f; h = ph - 0.5f; }
+        if (h < dt) { const float t = h / dt; y += y * (t + t - t * t - 1.0f); }
+        else if (h > 0.5f - dt) { const float t = (h - 0.5f) / dt; y -= y * (t * t + t + t + 1.0f); }
+        x[i] += g * y;
+    }
+    else for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; x[i] += g * (ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f)); }
+    *pp = ph;
+}
+
 /* Oszillatoren von BS/LD fuer einen Block. semi[]: Halbtoene aus LFO/PMOD. Weitere Akkordnoten (v->nx) laufen mit dem
    Frequenzverhaeltnis xr[] zur ersten Note mit und werden aufsummiert */
 GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x, int c, float dt)
@@ -1221,6 +1251,13 @@ GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x,
         d[i] = f;
         x[i] = 0.0f;
     }
+    if (omode == 0) {   /* Normalfall: jeder Oszillator eine enge Schleife; stumme (OSC BAL am Anschlag) laufen nur weiter */
+        for (k = -1; k < v->nx; ++k) {
+            const float r = k < 0 ? 1.0f : v->xr[k];
+            osc_run(w1, k < 0 ? &v->ph1 : &v->xph1[k], d, r, 0.45f * ga, x, c);
+            osc_run(w2, k < 0 ? &v->ph2 : &v->xph2[k], d, r * r2, 0.45f * gb, x, c);
+        }
+    } else
     for (k = -1; k < v->nx; ++k) {
         float *const ps1 = k < 0 ? &v->ph1 : &v->xph1[k], *const ps2 = k < 0 ? &v->ph2 : &v->xph2[k], *const po = k < 0 ? &v->o2 : &v->xo2[k];
         const float r = k < 0 ? 1.0f : v->xr[k];
@@ -1508,10 +1545,17 @@ static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
 }
 
 /* Teil 1: alle Stimmen eines Blocks (max. GD_BLK Samples) auf die vier Busse (trocken, FX1-3) mischen */
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+uint32_t gd_audio_now(void);
+uint32_t gd_audio_since(uint32_t start);
+#endif
 GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 {
     const float binc = e->bpm / (60.0f * e->sr);
     int part, k, i;
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+    uint32_t pt = gd_audio_now();
+#endif
     lfo_blk L;
     float fxAcc[6] = { 0, 0, 0, 0, 0, 0 };
     int fxCnt[6] = { 0, 0, 0, 0, 0, 0 };
@@ -1520,6 +1564,13 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
     memset(bus->b, 0, sizeof bus->b);
     for (part = 0; part < GD_PARTS; ++part) {
         gd_part *P;
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+        {   /* Messung je Klanggruppe (Anzeige beim Spielen): Zeit seit dem letzten Punkt gehoert zum vorigen Kanal */
+            const uint32_t t = gd_audio_since(pt);
+            if (part) e->prof[part <= GD_KBD1 ? 0 : 1] += t;
+            pt = gd_audio_now();
+        }
+#endif
         const int nv = e->parts[part].nv;
         int any = 0, b, fxd;
         float pl[GD_BLK], pr[GD_BLK];
@@ -1578,6 +1629,9 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             P->meter = pk;
         }
     }
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+    e->prof[2] += gd_audio_since(pt);
+#endif
     for (k = 0; k < 6; ++k) e->fxMod[k] = fxCnt[k] ? fxAcc[k] / (float)fxCnt[k] : 0.0f;
     e->beatPos += binc * (float)c;
 }
