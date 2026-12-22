@@ -806,6 +806,7 @@ GD_COLD static void part_update(gd_engine *e, int part)
     }
 }
 
+GD_COLD void gd_engine_update_part(gd_engine *e, int part) { if (part != GD_ACCENT) part_update(e, part); }
 GD_COLD void gd_engine_update(gd_engine *e)
 {
     int p;
@@ -1260,7 +1261,7 @@ __attribute__((noinline)) GD_HOT static void tp_noise(const vmod *M, gd_voice *v
     GD_COMPACT for (i = 0; i < c; ++i) {
         float a = pm + gd_rnd(&v->rng) * n;
         if (r != 0.0f) a += gd_rnd(&v->rng) * r;
-        tp[i] = gd_exp2(a);
+        tp[i] = gd_exp2q(a);
         pm += d;
     }
 }
@@ -1352,6 +1353,24 @@ __attribute__((noinline)) GD_HOT static void pole2_run(float g, float *s, float 
     s[0] = z1; s[1] = z2;
 }
 
+/* 36 dB ohne Resonanz: alle sechs Pole in einer Schleife */
+__attribute__((noinline)) GD_HOT static void pole6_run(float g, float *a, float *s, float *x, int n)
+{
+    float z1 = a[0], z2 = a[1], z3 = s[0], z4 = s[1], z5 = s[2], z6 = s[3];
+    int i;
+    GD_COMPACT for (i = 0; i < n; ++i) {
+        float u = (x[i] - z1) * g, y = u + z1;
+        z1 = y + u; u = (y - z2) * g; y = u + z2;
+        z2 = y + u; u = (y - z3) * g; y = u + z3;
+        z3 = y + u; u = (y - z4) * g; y = u + z4;
+        z4 = y + u; u = (y - z5) * g; y = u + z5;
+        z5 = y + u; u = (y - z6) * g; y = u + z6;
+        z6 = y + u;
+        x[i] = y;
+    }
+    a[0] = z1; a[1] = z2; s[0] = z3; s[1] = z4; s[2] = z5; s[3] = z6;
+}
+
 /* Filter einer Stimme fuer einen Block in x[]. Koeffizienten hoechstens alle 8 Samples und nur bei hoerbarer Aenderung.
    m, dm: LFO auf CUTOFF am Blockanfang und je Sample (rnd != 0: Rauschen mit dieser Tiefe) */
 __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, const gd_part *P, gd_voice *v, int kbd, float m, float dm, float rnd, float *x, int c)
@@ -1381,7 +1400,7 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
             if (kbd) oct += trk * (v->semis - 60.0f) * (1.0f / 12.0f);
             /* nur bei hoerbarer Aenderung neu rechnen (0,002 Oktaven = 2 Cent) */
             if (v->fKey != fKey || v->fBase != P->cutBase || gd_absf(oct - v->fOct) > 0.002f || gd_absf(res - v->fRes) > 0.002f) {
-                const float fc = P->cutBase * gd_exp2(oct);
+                const float fc = P->cutBase * gd_exp2q(oct);
                 v->fKey = fKey; v->fBase = P->cutBase; v->fOct = oct; v->fRes = res;
                 if (fmodel > 0) ladder_set(&v->lad, fc, res, e->sr, fmodel);
                 else {
@@ -1398,7 +1417,8 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
             if (ftype == 0 && v->fRes <= 0.0f) {   /* ohne Resonanz (k = 2) dasselbe wie zwei Pole: z1 = ic1 + ic2, z2 = ic2 */
                 float z[2];
                 z[0] = v->svf.ic1 + v->svf.ic2; z[1] = v->svf.ic2;
-                pole2_run(v->opG, z, y, n);
+                if (extra == 3) pole6_run(v->opG, z, v->lad.s, y, n);
+                else pole2_run(v->opG, z, y, n);
                 v->svf.ic1 = z[0] - z[1]; v->svf.ic2 = z[1];
             } else svf_run(&v->svf, &v->svf.ic1, &v->svf.ic2, y, n, ftype);
             if (extra == 1) {
@@ -1409,7 +1429,7 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
                     y[j] = ftype == 1 ? y[j] - lp : lp;
                 }
                 v->lad.open = z;
-            } else GD_COMPACT for (j = 0; j < extra - 1; ++j) {
+            } else if (extra != 3 || ftype || v->fRes > 0.0f) GD_COMPACT for (j = 0; j < extra - 1; ++j) {
                 if (ftype) {   /* SVF ohne Resonanz aus dem Ein-Pol-Wert G: a1 = (1 - G)^2, a2 = G (1 - G), a3 = G^2 */
                     const float G = v->opG;
                     gd_svf h;
@@ -1701,7 +1721,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
 
 /* Ueberlastschutz: statt eines Aussetzers (Stille, Knacksen) werden die unauffaelligsten Stimmen in ~5 ms ausgeblendet.
    Stufe 1: ausklingende Keyboard-Stimmen (losgelassene Taste). Stufe 2: zusaetzlich je Keyboard-Part nur die zwei
-   juengsten gehaltenen Stimmen und leise Drum-Fahnen (unter -26 dB). Bass und Lead verlieren nie ihre neueste Note. */
+   juengsten gehaltenen Stimmen und leise Drum-Fahnen (unter -20 dB). Bass und Lead verlieren nie ihre neueste Note. */
 __attribute__((noinline)) GD_COLD GD_HOT static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
 {
     int k;
@@ -1724,7 +1744,7 @@ __attribute__((noinline)) GD_COLD GD_HOT static void shed_part(gd_engine *e, gd_
     } else if (e->shed >= 2 && part <= 12) {
         gd_voice *v = &P->v[0];
         const float lvl = v->smp ? 0.0f : (part > 8 ? v->nat : v->amp);
-        if (v->active && v->kf <= 0.0f && v->t > (v->smp ? 0.3f : 0.05f) && lvl < 0.05f) v->kf = 1.0f;
+        if (v->active && v->kf <= 0.0f && v->t > (v->smp ? 0.3f : 0.05f) && lvl < 0.1f) v->kf = 1.0f;
     }
 }
 

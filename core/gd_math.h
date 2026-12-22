@@ -35,6 +35,17 @@ static inline float gd_exp2(float x)
     return u.f;
 }
 
+/* 2^x, Naeherung mit Fehler < 0,2 % (3 Cent): fuer Rauschen auf Tonhoehe und Filterfrequenz; -120 < x < 120 */
+static inline float gd_exp2q(float x)
+{
+    union { float f; int32_t i; } u;
+    const float y = x + 127.0f;
+    const int n = (int)y;
+    const float t = y - (float)n;
+    u.i = (int32_t)n << 23;
+    return u.f * (1.0f + t * (0.65651f + t * 0.34349f));
+}
+
 /* log2(x) fuer x > 0: Mantisse auf [0.707, 1.414), atanh-Reihe (Fehler < 1e-7, exakt 0 bei x = 1) */
 static inline float gd_log2(float x)
 {

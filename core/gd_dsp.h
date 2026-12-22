@@ -205,7 +205,8 @@ void gd_engine_init(gd_engine *e, float sampleRate);
 void gd_engine_reset_patch(gd_engine *e);
 float gd_part_default(int part, int field);
 float gd_global_default(int id);
-void gd_engine_update(gd_engine *e); /* nach Parameteraenderungen aufrufen (pro Block genuegt) */
+void gd_engine_update(gd_engine *e);
+void gd_engine_update_part(gd_engine *e, int part);   /* nach Aenderung von Parametern nur eines Kanals */ /* nach Parameteraenderungen aufrufen (pro Block genuegt) */
 /* mehrere Noten als eine Stimme (BS/LD: Akkord); Note-aus mit note[0] */
 void gd_engine_notes_on(gd_engine *e, int part, const int *note, int n, int vel127);
 void gd_engine_note_on(gd_engine *e, int part, int note, int vel127);

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
  * Copyright (c) 2026 M-VAVE.
  * FM1 input wiring and AC791N SPI2 setup.
- * Geaendert (2026-11-18, acidstefan) fuer GrooveDeck FM-1: LED-Helligkeit je LED (0..255) per Sigma-Delta in der Abtastung. */
+ * Geaendert (2026-11-18 bis 2026-12-22, acidstefan) fuer GrooveDeck FM-1: LED-Helligkeit je LED (0..255) per Sigma-Delta in der Abtastung. */
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -22,11 +22,12 @@ static const int8_t fm1_quadrature[16] FM1_AUDIO_DATA = {
 };
 static struct {
     volatile uint32_t notes,buttons;
+    volatile uint32_t hit_notes,hit_buttons; /* GrooveDeck (2026-12-22): Druck bis zum naechsten Lesen merken */
     volatile int16_t enc_steps[FM1_NENC];
     uint8_t rows[FM1_NCOL],press[FM1_NKEY],release[FM1_NKEY];
     uint8_t phase[FM1_NENC],rest[FM1_NENC];
     uint16_t stable[FM1_NENC];
-    int8_t edges[FM1_NENC];
+    int8_t edges[FM1_NENC],dir[FM1_NENC];
     uint8_t column,queued,stalled;
 } fm1_in;
 static volatile uint8_t fm1_led[FM1_NCOL];
@@ -86,7 +87,7 @@ static FM1_AUDIO_CODE void fm1_scan_decode(void)
         volatile uint32_t *bits=key<14?&fm1_in.buttons:&fm1_in.notes;
         if(down) {
             fm1_in.release[key]=0;
-            if(fm1_in.press[key]<2&&++fm1_in.press[key]==2)*bits|=mask;
+            if(fm1_in.press[key]<2&&++fm1_in.press[key]==2){*bits|=mask;if(key<14)fm1_in.hit_buttons|=mask;else fm1_in.hit_notes|=mask;}
         } else {
             fm1_in.press[key]=0;
             if(fm1_in.release[key]<8&&++fm1_in.release[key]==8)*bits&=~mask;
@@ -99,18 +100,24 @@ static FM1_AUDIO_CODE void fm1_scan_decode(void)
         if(phase!=previous) {
             fm1_in.stable[e]=0;
             int delta=fm1_quadrature[previous*4+phase];
-            /* A diagonal transition gives no reliable direction. */
-            if((phase^previous)==3)fm1_in.edges[e]=0;
-            else {
+            /* GrooveDeck (2026-12-22): uebersprungene Stellung = zwei Schritte in der bisherigen Richtung (vorher
+               ging beim schnellen Drehen die ganze Raste verloren); ohne Richtung bleibt es offen */
+            if((phase^previous)==3)delta=2*(fm1_in.edges[e]>0?1:fm1_in.edges[e]<0?-1:fm1_in.dir[e]);
+            {
                 int edges=fm1_in.edges[e]+delta;
-                fm1_in.edges[e]=(int8_t)(edges>8?8:edges<-8?-8:edges);
+                /* Rastpunkt uebersprungen: Raste trotzdem zaehlen */
+                if(edges>5) {edges-=4;fm1_in.enc_steps[e]++;fm1_in.dir[e]=1;}
+                if(edges<-5) {edges+=4;fm1_in.enc_steps[e]--;fm1_in.dir[e]=-1;}
+                fm1_in.edges[e]=(int8_t)edges;
             }
             fm1_in.phase[e]=(uint8_t)phase;
         } else {
             if(fm1_in.stable[e]<900)fm1_in.stable[e]++;
+            if(fm1_in.stable[e]==30)fm1_in.dir[e]=0; /* ~33 ms Ruhe: Richtung wieder offen */
             if(fm1_in.stable[e]==900) {fm1_in.rest[e]=(uint8_t)phase;fm1_in.edges[e]=0;}
             if(phase==fm1_in.rest[e]) {
-                int movement=fm1_in.edges[e]/4;
+                int movement=(fm1_in.edges[e]+(fm1_in.edges[e]>0?1:-1))/4; /* 3 von 4 Flanken genuegen */
+                if(movement)fm1_in.dir[e]=movement>0?1:-1;
                 int pending=fm1_in.enc_steps[e]+movement;
                 fm1_in.enc_steps[e]=(int16_t)(pending>32767?32767:pending<-32768?-32768:pending);
                 fm1_in.edges[e]=0;

@@ -144,7 +144,8 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
                 int i;
                 for (i = 0; i < GA_SLOTS; ++i) a->eng.parts[a->part].p[PF_SLOT0 + i] = (float)sl[i];
             }
-            gd_engine_update(&a->eng);
+            if (d->scope == SC_PART) gd_engine_update_part(&a->eng, a->part);   /* nur dieser Kanal: spart Kern 1 beim Drehen */
+            else gd_engine_update(&a->eng);
             break;
         }
         case SC_PATLEN:
@@ -169,7 +170,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             q[d->field] = m == 2 || m == 3 ? 1.0f : 0.0f;
             q[d->field + 1] = (m & 1) ? 1.0f : 0.0f;
             if (d->field == PF_MODBAR) q[PF_MODSYNC] = m >= 4 ? 1.0f : 0.0f;
-            gd_engine_update(&a->eng);
+            gd_engine_update_part(&a->eng, a->part);
             break;
         }
         case SC_LTYPE: {   /* LFO-Form: 0..4 wie bisher, 5 NOISE, 6 SINUS (intern weiter als Schalter gespeichert) */
@@ -178,7 +179,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             q[PF_MODNOISE] = t == 5 ? 1.0f : 0.0f;
             q[PF_MODSINE] = t == 6 ? 1.0f : 0.0f;
             if (t < 5) q[PF_MODTYPE] = (float)t;
-            gd_engine_update(&a->eng);
+            gd_engine_update_part(&a->eng, a->part);
             break;
         }
         case SC_MUTE:
