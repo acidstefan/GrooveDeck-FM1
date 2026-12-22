@@ -37,7 +37,8 @@ enum {
 #define PF_GLIDEMODE PF_WAVE
 /* MONO (BS/LD) auf dem bei Keyboards ungenutzten PF_REVERSE: neue Note blendet ausklingende Noten aus (wie die 303) */
 #define PF_MONO PF_REVERSE
-/* DUCK ANTEIL auf dem in keinem Preset gesetzten PF_MOTION: wie stark BD DUCKING auf diesen Kanal wirkt, Standard 100 % */
+/* DUCKING auf dem in keinem Preset gesetzten PF_MOTION: so weit senkt die Bassdrum diesen Kanal ab, 0..1 = 0..24 dB bei
+   GOODIZER 100 %, darunter anteilig; Standard 0 (aus) */
 #define PF_DUCK PF_MOTION
 
 /* globale Parameter */
@@ -46,7 +47,6 @@ enum {
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
-    GP_DUCK,       /* Bassdrum senkt alle anderen Kanaele ab: 0..1 = 0..24 dB bei GOODIZER 100 %, darunter anteilig */
     GP_COUNT
 };
 

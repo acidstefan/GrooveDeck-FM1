@@ -168,7 +168,7 @@ float gd_part_default(int part, int f)
     }
     if (f == PF_LEVEL) return 0.8f;
     if (f == PF_PAN) return 0.5f;
-    if (f == PF_CUTOFF || f == PF_DUCK) return 1.0f;
+    if (f == PF_CUTOFF) return 1.0f;
     if (f == PF_EGINT || f == PF_MODDEPTH) return 0.5f;
     if (f == PF_PITCH && !gd_is_kbd(part)) return 0.5f;
     return 0.0f;
@@ -896,7 +896,7 @@ GD_COLD void gd_engine_notes_on(gd_engine *e, int part, const int *notes, int nn
         v->hpA = hp > 0.0f ? 1.0f - gd_exp(-GD_TWO_PI * hp / e->sr) : 0.0f;
     }
     if (!e->rollTrig) {   /* echte Note (keine Roll-Wiederholung): Roll neu starten */
-        if (part == 0 && e->g[GP_DUCK] > 0.0f) e->duckT = 15.0f * e->sr / e->bpm;   /* Absenkung dauert einen Step (1/16) */
+        if (part == 0) e->duckT = 15.0f * e->sr / e->bpm;   /* Absenkung dauert einen Step (1/16) */
         P->rolling = 1;
         P->rollNote = note;
         P->rollVel = P->rollVel0 = v->vel;
@@ -1827,13 +1827,13 @@ __attribute__((noinline)) GD_COLD GD_HOT static void soft_edges(gd_part *P, floa
 
 /* Soundgoodizer, negativer Akzent: jede gesetzte Bassdrum senkt fuer einen Step die anderen Kanaele ab (erste Haelfte voll,
    zweite Haelfte weich zurueck, Anfang in ~3 ms, knackfrei). duck_step: Absenkung in Oktaven (6 dB) am Blockende;
-   duck_run: ein Kanal, a/b Absenkung am Blockanfang/-ende, schon mit dem Anteil des Kanals (PF_DUCK) malgenommen */
+   duck_run: ein Kanal, a/b Absenkung am Blockanfang/-ende, schon mit dem Wert des Kanals (PF_DUCK) malgenommen */
 GD_COLD static float duck_step(gd_engine *e, int c)
 {
     const float n = 15.0f * e->sr / e->bpm;
     float t = 0.0f;
     e->duckT -= (float)c;
-    if (e->duckT > 0.0f && e->good.on) t = (24.0f / 6.0206f) * e->g[GP_DUCK] * e->good.amt * gd_minf(1.0f, 2.0f * e->duckT / n);
+    if (e->duckT > 0.0f && e->good.on) t = (24.0f / 6.0206f) * e->good.amt * gd_minf(1.0f, 2.0f * e->duckT / n);
     if (t > e->duckD) t = e->duckD + 0.3f * (t - e->duckD);
     return t;
 }
@@ -1919,7 +1919,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
                 gl = P->panL; gr = P->panR;
             }
             if (part <= 3) soft_edges(P, P->se, pl, c);
-            if (duck && part) duck_run(pl, dkA * P->p[PF_DUCK], dkB * P->p[PF_DUCK], c);
+            if (duck && part && P->p[PF_DUCK] > 0.0f) duck_run(pl, dkA * P->p[PF_DUCK], dkB * P->p[PF_DUCK], c);
             MESS_OFF(0);
             GD_COMPACT for (i = 0; i < c; ++i) { const float s = pl[i]; bl[i] += s * gl; br[i] += s * gr; }
             GD_COMPACT for (i = 0; i < c; i += 4) if (gd_absf(pl[i]) > pk) pk = gd_absf(pl[i]);   /* Anzeige: jedes vierte Sample */
@@ -1948,7 +1948,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             P->xr = xl; P->yr = yl;
         }
         if (part <= 3) { soft_edges(P, P->se, pl, c); soft_edges(P, P->se + 2, pr, c); }
-        if (duck && part) {
+        if (duck && part && P->p[PF_DUCK] > 0.0f) {
             const float a = dkA * P->p[PF_DUCK], b2 = dkB * P->p[PF_DUCK];
             duck_run(pl, a, b2, c); duck_run(pr, a, b2, c);
         }

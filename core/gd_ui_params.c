@@ -69,11 +69,11 @@ static const gd_ppage P_GLO = { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_T
                                            GU("GATE", GP_GATE, 50, 950, U_PCT), GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT) } };
 static const gd_ppage P_GLO2 = { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                                                GU("MASTER TUBE", GP_TUBEMASTER, 0, 1000, U_PCT), G("GOODIZER AN", GP_GOODON, PK_SWITCH, 0, 1, N_ONOFF) } };
-static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, 100, 1000, 0, U_HEAD }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), GU("BD DUCKING", GP_DUCK, 0, 1000, U_DUCK), NONE } };
-/* letzte SEL-Seite: DUCKING mit Anteil des Kanals; bei der Bassdrum selbst nur die Gesamtwerte */
-#define K_DUCK GU("BD DUCKING", GP_DUCK, 0, 1000, U_DUCK), GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT)
-static const gd_ppage P_DUCK = { "DUCKING", { U("ANTEIL", PF_DUCK, U_PCT), K_DUCK, NONE } };
-static const gd_ppage P_DUCK_BD = { "DUCKING", { NONE, K_DUCK, NONE } };
+static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, 100, 1000, 0, U_HEAD }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } };
+/* letzte SEL-Seite: Absenkung des Kanals durch die Bassdrum bei GOODIZER 100 %; bei der Bassdrum selbst entfaellt sie */
+#define K_GOOD GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT)
+static const gd_ppage P_DUCK = { "DUCKING", { U("DUCKING", PF_DUCK, U_DUCK), K_GOOD, NONE, NONE } };
+static const gd_ppage P_DUCK_BD = { "DUCKING", { NONE, K_GOOD, NONE, NONE } };
 static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_CHORD = { "CHORD", { SW("CHORD", PF_CHORD_ON, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS, 0),
                                              P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), U("ARP GATE", PF_ARP_GATE, U_PCT) } };
