@@ -1640,6 +1640,13 @@ __attribute__((noinline)) GD_COLD GD_HOT static void shed_part(gd_engine *e, gd_
 uint32_t gd_audio_now(void);
 uint32_t gd_audio_since(uint32_t start);
 #endif
+#if defined(GD_MESS) && GD_MESS
+#define MESS_ON const uint32_t mt0 = gd_audio_now()
+#define MESS_OFF(w) do { e->mt[w] += gd_audio_since(mt0); ++e->mn[w]; } while (0)
+#else
+#define MESS_ON (void)0
+#define MESS_OFF(w) (void)0
+#endif
 GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 {
     const float binc = e->bpm / (60.0f * e->sr);
@@ -1698,7 +1705,9 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (P->lean && any && !P->v[0].smp && P->v[0].active) {
             const float gl = P->gl, gr = P->gr;
             float *const bl = bus->b[b][0], *const br = bus->b[b][1];
+            MESS_ON;
             drum_lean(e, P, part, &P->v[0], &L, pl, c);
+            MESS_OFF(0);
             if (P->p[PF_TUBE] <= 0.001f) {   /* direkt auf den Bus */
                 float pk = 0.0f;
                 GD_COMPACT for (i = 0; i < c; ++i) { const float s = pl[i]; bl[i] += s * gl; br[i] += s * gr; if (gd_absf(s) > pk) pk = gd_absf(s); }
@@ -1711,8 +1720,11 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         } else {
         GD_ZERO(pl, c); GD_ZERO(pr, c);
         GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) {
-            if (P->v[k].smp) play_sample(P, &P->v[k], &L, pl, pr, c);
+            const int way = P->v[k].smp ? 2 : 1;
+            MESS_ON;
+            if (way == 2) play_sample(P, &P->v[k], &L, pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
+            if (part < GD_KBD1) MESS_OFF(way);
         }
         }
         if (P->sweep > 1e-6f) GD_COMPACT for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;

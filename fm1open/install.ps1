@@ -12,6 +12,7 @@ param(
     [int]$Voices = 4,                # Stimmen je Bass/Lead
     [switch]$StereoReverb,           # Hall stereo (mehr RAM und Rechenzeit)
     [switch]$GoodFullRate,           # Soundgoodizer-Analyse mit voller Rate (mehr Rechenzeit)
+    [switch]$Mess,                   # Messfassung: zeigt beim Spielen, wo Kern 1 die Zeit verbringt (ohne Kanal-Presets)
     [switch]$Emu                     # Fassung fuer den fm1-emulator (Audio wie die Werks-Firmware), nicht fuers Geraet
 )
 $ErrorActionPreference = 'Stop'
@@ -42,9 +43,19 @@ $settings = "/* Von fm1open\install.ps1 gesetzt (FM1 Open) */`n" +
     "#define GD_TARGET_FM1 1`n#define GD_FM1OPEN 1`n#define GD_FX_HEAP 1`n#define GD_SPLIT 1`n#define GD_HOT __attribute__((section(`".volatile_ram_code`")))`n#define GD_PRESETS_MINI 1`n" +
     "#define GD_DELAY_LEN $DelayLen`n#define GD_MAX_VOICES $Voices`n" +
     "#define GD_REVERB_STEREO $([int][bool]$StereoReverb)`n#define GD_GOOD_FULLRATE $([int][bool]$GoodFullRate)`n" +
-    "#define GD_EMU $([int][bool]$Emu)`n`n"
+    "#define GD_EMU $([int][bool]$Emu)`n#define GD_MESS $([int][bool]$Mess)`n`n"
 $config = Join-Path $gd 'gd_config.h'
 [IO.File]::WriteAllText($config, $settings + [IO.File]::ReadAllText($config), (New-Object Text.UTF8Encoding $false))
+
+if ($Mess) {   # Platz fuer den Messcode: ohne Kanal-Presets
+    $mini = Join-Path $gd 'gd_presets_mini.c'
+    $text = [IO.File]::ReadAllText($mini)
+    $text = $text -replace 'gd_num_chan_presets = \d+;', 'gd_num_chan_presets = 0;'
+    $text = $text -replace '(?s)(gd_chan_presets\[\] = \{).*?\n\};', "`$1 { 0, `"`", 0 } };"
+    $text = $text -replace '(?s)(gd_preset_blob\[\] = \{).*?\n\};', "`$1 0 };"
+    $text = $text -replace 'gd_preset_blob_size = \d+', 'gd_preset_blob_size = 1' -replace 'gd_preset_blob_packed = \d+', 'gd_preset_blob_packed = 1'
+    [IO.File]::WriteAllText($mini, $text, (New-Object Text.UTF8Encoding $false))
+}
 
 Write-Host "GrooveDeck liegt jetzt in $app"
 Write-Host "Bauen:  cd `"$target`"; .\sdk\Build.ps1 -FirmwareOnly -Toolchain C:\JL\pi32"

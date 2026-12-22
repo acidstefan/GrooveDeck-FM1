@@ -83,6 +83,20 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Tee-Object -FilePath build-log.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Messfassung bauen (installer-mess.html, dazu die Emulator-Fassung zum Pruefen)
+        shell: pwsh
+        run: |
+          foreach ($v in @(@('fm1_mess', @('-Mess')), @('fm1_messemu', @('-Mess','-Emu')))) {
+            git clone -q https://github.com/m-vave/fm1_open.git $v[0]
+            git -C $v[0] checkout -q $env:FM1_OPEN_COMMIT
+            $opt = $v[1]
+            powershell -NoProfile -ExecutionPolicy Bypass -File GrooveDeck-FM1\fm1open\install.ps1 -Fm1Open "$pwd\$($v[0])" @opt
+            Push-Location $v[0]
+            powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Select-Object -Last 6
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Pop-Location
+          }
+
       - name: Arbeitsspeicher-Grenze (sonst startet das USB-Update auf dem Geraet nicht mehr)
         shell: pwsh
         run: |
@@ -91,7 +105,8 @@ jobs:
           # Groessere Werte nur nach erfolgreichem Update-Test am Geraet anheben.
           $limit = 326400
           $objdump = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objdump.exe'
-          $out = & $objdump -h fm1_open\build\dx7\sdk.elf | Out-String
+          foreach ($tree in @('fm1_open','fm1_mess')) {
+          $out = & $objdump -h $tree\build\dx7\sdk.elf | Out-String
           $md = [regex]::Match($out, '\.ram0_data\s+([0-9a-fA-F]+)')
           $mb = [regex]::Match($out, '\.ram0_bss\s+([0-9a-fA-F]+)')
           if (!$md.Success -or !$mb.Success) { Write-Host "::error::Abschnitte ram0_data/ram0_bss nicht gefunden"; Write-Host $out; exit 1 }
@@ -99,6 +114,7 @@ jobs:
           $sum = $d + $b
           Write-Host "RAM: ram0_data $d + ram0_bss $b = $sum Byte (Grenze $limit)"
           if ($sum -gt $limit) { Write-Host "::error::RAM-Bedarf $($sum) > $($limit) - das USB-Update wuerde auf dem Geraet nicht mehr starten"; exit 1 }
+          }
 
       - name: Installationsseiten (M-VAVE-Web-Updater mit eingebetteter Firmware)
         shell: pwsh
@@ -145,6 +161,7 @@ jobs:
             Write-Host ("{0}: {1:N0} Byte, Firmware {2:N0} Byte sha {3}, build_id {4}, product {5}" -f $name, $html.Length, $fw.Length, $sha, $id.build_id, $product)
           }
           Make-Installer 'fm1_open' 'installer.html' 'GrooveDeck FM-1 – Installation'
+          Make-Installer 'fm1_mess' 'installer-mess.html' 'GrooveDeck FM-1 – Messfassung'
           Make-Installer 'fm1_ctrl' 'installer-test.html' 'Kontrolltest: FM1 Open aus der GrooveDeck-Bauumgebung'
 
       - name: Emulator-Fassung von GrooveDeck (fm1-emulator)
@@ -164,6 +181,7 @@ jobs:
           New-Item -ItemType Directory -Force rescue_out | Out-Null
           Copy-Item fm1_ctrl\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\fm1open-control.fwsc
           Copy-Item fm1_open\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck.fwsc
+          Copy-Item fm1_messemu\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck-messemu.fwsc
           Copy-Item GrooveDeck-FM1\tools\fm1_make_image.py rescue_out\make_image.py
           Copy-Item fm1_stock\LICENSE.md, fm1_stock\THIRD_PARTY.md, GrooveDeck-FM1\NOTICE.md rescue_out
           Set-Content rescue_out\SOURCE.txt @(
@@ -175,7 +193,7 @@ jobs:
           # Rohes Anwendungsabbild (wie Build.ps1 es vor dem Verpacken zusammensetzt) fuer den fm1-emulator
           $objcopy = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objcopy.exe'
           Copy-Item fm1_emu\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck-emu.fwsc
-          foreach ($pair in @(@('fm1_ctrl','fm1open-control-app.bin'), @('fm1_open','groovedeck-app.bin'), @('fm1_emu','groovedeck-emu-app.bin'))) {
+          foreach ($pair in @(@('fm1_ctrl','fm1open-control-app.bin'), @('fm1_open','groovedeck-app.bin'), @('fm1_emu','groovedeck-emu-app.bin'), @('fm1_messemu','groovedeck-messemu-app.bin'))) {
             $elf = "$($pair[0])\build\dx7\sdk.elf"
             $ms = New-Object IO.MemoryStream
             foreach ($section in @('text','data','ram0_data','cache_ram_data')) {
@@ -265,7 +283,7 @@ jobs:
           name: groovedeck-fm1open
           path: art
       - name: Installationsseite dazu
-        run: cp "$(find art -name installer.html | head -1)" site/installer.html && cp "$(find art -name installer-test.html | head -1)" site/installer-test.html && cp fm1open/uploader/index.html site/presets.html && cp LICENSE.md THIRD_PARTY.md NOTICE.md site/ && ls -l site
+        run: cp "$(find art -name installer.html | head -1)" site/installer.html && cp "$(find art -name installer-test.html | head -1)" site/installer-test.html && cp "$(find art -name installer-mess.html | head -1)" site/installer-mess.html && cp fm1open/uploader/index.html site/presets.html && cp LICENSE.md THIRD_PARTY.md NOTICE.md site/ && ls -l site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

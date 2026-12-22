@@ -158,6 +158,27 @@ static volatile unsigned vq_w, vq_r;
 static float m_l[FM1_BLOCK_FRAMES], m_r[FM1_BLOCK_FRAMES];
 static volatile uint32_t gd_c0_sum, gd_c0_n, gd_c0_max, gd_job_max, gd_vstall, gd_c1_idle, gd_shed_n;
 
+#if defined(GD_MESS) && GD_MESS
+/* Messfassung (install.ps1 -Mess, installer-mess.html): dieselbe Rechenschleife im RAM und im Flash, dazu Lesen aus dem
+   Flash (Zeile fuer Zeile) - einmal je Sekunde auf Kern 1, waehrend beide Kerne arbeiten */
+static volatile uint32_t gd_mx, gd_mb[3];
+static volatile float gd_msink;
+#define MESS_LOOP { float a = 0.3f, b = 0.0f; int i; GD_COMPACT for (i = 0; i < 256; ++i) { b += a * 0.01f; a = a * 0.99f - b * 0.02f; b *= 0.999f; } gd_msink = a + b; }
+__attribute__((noinline)) GD_HOT static void mess_ram(void) MESS_LOOP
+__attribute__((noinline)) static void mess_flash(void) MESS_LOOP
+GD_HOT static void mess_bench(void)
+{
+    static uint32_t last;
+    const uint32_t ms = fm1_millis();
+    uint32_t t; int i;
+    if (ms - last < 1000u) return;
+    last = ms;
+    t = gd_audio_now(); mess_ram(); gd_mb[0] = gd_audio_since(t);
+    t = gd_audio_now(); mess_flash(); gd_mb[1] = gd_audio_since(t);
+    t = gd_audio_now(); for (i = 0; i < 128; ++i) (void)*(const volatile uint8_t *)(0x2030000u + 32u * (unsigned)i); gd_mb[2] = gd_audio_since(t);
+}
+#endif
+
 /* Kern 1 (owner 1): Stimmen-Vorlauf auffuellen */
 void gd_core1_render(void)
 {
@@ -200,6 +221,10 @@ void gd_core1_render(void)
             vq_w = vq_w + 1u;
             ++n;
             gd_c1_busy += gd_audio_since(c0);   /* Auslastung von Kern 1 (Anzeige beim Spielen) */
+#if defined(GD_MESS) && GD_MESS
+            { const uint32_t u = gd_audio_since(c0); if (u > gd_mx) gd_mx = u; }
+            mess_bench();
+#endif
         }
 #if GD_DIAG
         if (n) {   /* Diagnose: Takte je Audioblock */
@@ -532,6 +557,22 @@ void groove_screen_control(void)
                             (int)(pc * (float)pf[2]), (int)u, (int)(sh * 100u / (uint32_t)(GD_ENGINE_RATE / GD_BLK)));
                 gd_app_message(&gd_state, m);
             }
+#if defined(GD_MESS) && GD_MESS
+            if (gd_state.seq.playing && full > 0.0f) {   /* drei Zeilen im Wechsel, je zwei Sekunden */
+                static unsigned line;
+                const uint32_t *mt = gd_state.eng.mt, *mn = gd_state.eng.mn, *pf = gd_state.eng.prof;
+                const float pc = 100.0f / full, bl = 10.0f * (float)GD_BLK / (float)GD_ENGINE_RATE, ns = 1e9f / full;
+                if ((line & 7u) < 2u) {}
+                else if ((line & 7u) < 4u) gd_snprintf(m, sizeof m, "1: %d %d %d REST %d", (int)(pc * (float)mt[0]), (int)(pc * (float)mt[1]), (int)(pc * (float)mt[2]),
+                                                       (int)(pc * ((float)pf[0] - (float)mt[0] - (float)mt[1] - (float)mt[2])));
+                else if ((line & 7u) < 6u) gd_snprintf(m, sizeof m, "2: %d %d %d MAX %d", (int)(bl * (float)mn[0]), (int)(bl * (float)mn[1]), (int)(bl * (float)mn[2]),
+                                                       (int)(pc * (float)gd_mx * (float)GD_ENGINE_RATE / (float)GD_BLK));
+                else gd_snprintf(m, sizeof m, "3: %d %d %d", (int)(ns * (float)gd_mb[0] / 256.0f), (int)(ns * (float)gd_mb[1] / 256.0f), (int)(ns * (float)gd_mb[2] / 128.0f));
+                if (line & 6u) gd_app_message(&gd_state, m);
+                ++line; gd_mx = 0;
+            }
+            memset(gd_state.eng.mt, 0, sizeof gd_state.eng.mt); memset(gd_state.eng.mn, 0, sizeof gd_state.eng.mn);
+#endif
             memset(gd_state.eng.prof, 0, sizeof gd_state.eng.prof);
         }
     }
