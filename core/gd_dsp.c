@@ -1156,7 +1156,7 @@ GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v
     int n = (int)(v->slen - v->spos);
     if (n > c) n = c;
     if (v->kf > 0.0f) {
-        for (i = 0; i < n; ++i) {
+        GD_COMPACT for (i = 0; i < n; ++i) {
             const float x = (float)s[i] * v->kf;
             v->kf *= GD_KF_FADE;
             pl[i] += x * gl; pr[i] += x * gr;
@@ -1608,7 +1608,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
 /* Ueberlastschutz: statt eines Aussetzers (Stille, Knacksen) werden die unauffaelligsten Stimmen in ~5 ms ausgeblendet.
    Stufe 1: ausklingende Keyboard-Stimmen (losgelassene Taste). Stufe 2: zusaetzlich je Keyboard-Part nur die zwei
    juengsten gehaltenen Stimmen und leise Drum-Fahnen (unter -26 dB). Bass und Lead verlieren nie ihre neueste Note. */
-static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
+__attribute__((noinline)) GD_COLD GD_HOT static void shed_part(gd_engine *e, gd_part *P, int part, int nv)
 {
     int k;
     if (nv > 1) {
@@ -1668,17 +1668,17 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         P = &e->parts[part];
         /* LFO auf einen Effektparameter: laeuft auch ohne klingende Stimme weiter */
         fxd = P->fxd;
-        for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }
+        GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }
         if (fxd >= 0) fx_part_mod(e, P, any ? P->need & 2 : 0, binc, c, &L, fxAcc, fxCnt);
         if (!any && !P->rolling) {
             P->meter *= 0.85f;
-            if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
+            if (P->sweep > 1e-6f) GD_COMPACT for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
             continue;
         }
         if (P->rolling && roll_type(P) > 0 && (P->rollCnt -= (float)c) <= 0.0f) {
             const int rt = roll_type(P), n = P->rollIdx + 1;
             float vel = P->rollVel;
-            if (rt == 8) { vel = P->rollVel0; for (i = 0; i < n; ++i) vel *= 0.65f; }
+            if (rt == 8) { vel = P->rollVel0; GD_COMPACT for (i = 0; i < n; ++i) vel *= 0.65f; }
             else if (rt == 9) vel = P->rollVel0 * 0.55f;
             if (vel < 0.06f || (rt == 9 && n > 1)) P->rolling = 0;
             else {
@@ -1709,12 +1709,12 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             same = gl == gr;
         } else {
         GD_ZERO(pl, c); GD_ZERO(pr, c);
-        for (k = 0; k < nv; ++k) if (P->v[k].active) {
+        GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) {
             if (P->v[k].smp) play_sample(e, P, &P->v[k], &L, pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
         }
         }
-        if (P->sweep > 1e-6f) for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
+        if (P->sweep > 1e-6f) GD_COMPACT for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;
         if (P->p[PF_TUBE] > 0.001f) {
             const tube_k tk = P->tk;
             const float drv = P->p[PF_TUBE];
@@ -1732,7 +1732,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         {
             float pk = P->meter * 0.85f;
             for (i = 0; i < c; ++i) { bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i]; }
-            for (i = 0; i < c; i += 4) {   /* Mixer-Anzeige: jedes vierte Sample genuegt */
+            GD_COMPACT for (i = 0; i < c; i += 4) {   /* Mixer-Anzeige: jedes vierte Sample genuegt */
                 const float al = gd_absf(pl[i]), ar = gd_absf(pr[i]);
                 if (al > pk) pk = al;
                 if (ar > pk) pk = ar;
@@ -1743,7 +1743,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
     e->prof[2] += gd_audio_since(pt);
 #endif
-    for (k = 0; k < 6; ++k) e->fxMod[k] = fxCnt[k] ? fxAcc[k] / (float)fxCnt[k] : 0.0f;
+    GD_COMPACT for (k = 0; k < 6; ++k) e->fxMod[k] = fxCnt[k] ? fxAcc[k] / (float)fxCnt[k] : 0.0f;
     e->beatPos += binc * (float)c;
 }
 
