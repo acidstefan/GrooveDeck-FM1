@@ -57,7 +57,12 @@ typedef struct {
 } gd_ladder;
 
 #define GD_CHORD_MAX 8
-#define GD_POOL (GD_PARTS - 2 + 2 * GD_MAX_VOICES)   /* Drums eine Stimme, BS/LD je GD_MAX_VOICES */
+#if defined(GD_FM1OPEN) && GD_FM1OPEN
+#define GD_OLD_PARTS 0
+#else
+#define GD_OLD_PARTS 1
+#endif
+#define GD_POOL ((GD_OLD_PARTS ? GD_PARTS - 2 : 9) + 2 * GD_MAX_VOICES)   /* Drums eine Stimme, BS/LD je GD_MAX_VOICES */
 typedef struct {
     uint8_t active, held, accent, stage;
     int note;
@@ -83,6 +88,7 @@ typedef struct {
     int fKey;
     int mOk;                   /* Modulation am Ende des vorigen Blocks (vmod_setup) gueltig */
     float mB, pB, uB, lB, rB;
+    float last, tail;          /* letzter Ausgabewert; Rest der abgeschnittenen vorigen Note, laeuft in ~2 ms aus (kein Knacks) */
     int nx;
     float xr[GD_CHORD_MAX - 1], xph1[GD_CHORD_MAX - 1], xph2[GD_CHORD_MAX - 1], xo2[GD_CHORD_MAX - 1];
 } gd_voice;
@@ -115,7 +121,7 @@ typedef struct {
     float fxVal;      /* letzter Wert des Effekt-LFO */
     int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
     int need;         /* LFO/PMOD laufen (lfo_needed), aus gd_part_update */
-    int lean;         /* Drum ohne Overdrive und LFO auf Pegel/Pan: kurzer Rechenweg drum_lean, aus part_update */
+    int lean;         /* Drum ohne LFO auf Pegel/Pan: kurzer Rechenweg drum_lean, aus part_update */
     int fopen;        /* Tiefpass ganz offen, nichts moduliert ihn: Filter entfaellt */
     float gl, gr;     /* Pegel links/rechts = gm * panL/panR */
     float gm, panL, panR;   /* Drums (kurzer Weg): Roehre rechnet mono mit gm, danach Panorama */
