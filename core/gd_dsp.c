@@ -168,7 +168,7 @@ float gd_part_default(int part, int f)
     }
     if (f == PF_LEVEL) return 0.8f;
     if (f == PF_PAN) return 0.5f;
-    if (f == PF_CUTOFF) return 1.0f;
+    if (f == PF_CUTOFF || f == PF_DUCK) return 1.0f;
     if (f == PF_EGINT || f == PF_MODDEPTH) return 0.5f;
     if (f == PF_PITCH && !gd_is_kbd(part)) return 0.5f;
     return 0.0f;
@@ -681,7 +681,6 @@ GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
     e->mGain = 1.0f;
     e->relCoef = gd_powf(0.9993f, 44100.0f / e->sr);
     e->g[GP_MASTERVOL] = 0.8f;
-    e->duckG = 1.0f;
     gd_engine_reset_patch(e);
     for (p = 0; p < GD_PARTS; ++p) { e->parts[p].rng = 12345u; e->parts[p].lastNote = 60.0f; }
     g_delayOwner = g_revOwner = -1;
@@ -1826,27 +1825,24 @@ __attribute__((noinline)) GD_COLD GD_HOT static void soft_edges(gd_part *P, floa
     s[0] = p; s[1] = p2;
 }
 
-/* Soundgoodizer, negativer Akzent: jede gesetzte Bassdrum senkt fuer einen Step alle anderen Kanaele ab (erste Haelfte voll,
-   zweite Haelfte weich zurueck, Anfang in ~3 ms, knackfrei). Die Bassdrum liegt als erste in den Bussen: sie wird vorab
-   durch die Rampe geteilt (inv), am Ende werden die Busse mit der Rampe malgenommen; uebrig bleibt sie unveraendert */
-__attribute__((noinline)) GD_COLD GD_HOT static void duck_bus(gd_bus *bus, float g, float d, int inv, int c)
-{
-    int i, k;
-    for (i = 0; i < c; ++i) {
-        const float m = inv ? 1.0f / g : g;
-        for (k = 0; k < 4; ++k) { bus->b[k][0][i] *= m; bus->b[k][1][i] *= m; }
-        g += d;
-    }
-}
+/* Soundgoodizer, negativer Akzent: jede gesetzte Bassdrum senkt fuer einen Step die anderen Kanaele ab (erste Haelfte voll,
+   zweite Haelfte weich zurueck, Anfang in ~3 ms, knackfrei). duck_step: Absenkung in Oktaven (6 dB) am Blockende;
+   duck_run: ein Kanal, a/b Absenkung am Blockanfang/-ende, schon mit dem Anteil des Kanals (PF_DUCK) malgenommen */
 GD_COLD static float duck_step(gd_engine *e, int c)
 {
     const float n = 15.0f * e->sr / e->bpm;
-    const float db = e->good.on ? 24.0f * e->g[GP_DUCK] * e->good.amt : 0.0f;
-    float t = 1.0f;
+    float t = 0.0f;
     e->duckT -= (float)c;
-    if (e->duckT > 0.0f) t = gd_exp2(db * (-1.0f / 6.0206f) * gd_minf(1.0f, 2.0f * e->duckT / n));
-    if (t < e->duckG) t = e->duckG + 0.3f * (t - e->duckG);
+    if (e->duckT > 0.0f && e->good.on) t = (24.0f / 6.0206f) * e->g[GP_DUCK] * e->good.amt * gd_minf(1.0f, 2.0f * e->duckT / n);
+    if (t > e->duckD) t = e->duckD + 0.3f * (t - e->duckD);
     return t;
+}
+__attribute__((noinline)) GD_COLD GD_HOT static void duck_run(float *x, float a, float b, int c)
+{
+    float g = gd_exp2(-a);
+    const float d = (gd_exp2(-b) - g) / (float)c;
+    int i;
+    for (i = 0; i < c; ++i) { x[i] *= g; g += d; }
 }
 
 GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
@@ -1854,7 +1850,9 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
     const float binc = e->bpm / (60.0f * e->sr);
     const float mfall = c > 16 ? 0.7225f : 0.85f;   /* Pegelanzeige faellt unabhaengig von der Blocklaenge */
     int part, k, i;
-    float dk = e->duckG, dd = 0.0f;
+    const float dkA = e->duckD, dkB = e->duckT > 0.0f || dkA > 0.0f ? duck_step(e, c) : 0.0f;
+    const int duck = dkA + dkB > 0.0f;
+    e->duckD = dkB;
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
     uint32_t pt = gd_audio_now();
 #endif
@@ -1877,11 +1875,6 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         const int nv = e->parts[part].nv;
         int any = 0, b, fxd;
         GD_SCRATCH float pl[GD_BLK], pr[GD_BLK];
-        if (part == 1 && (e->duckT > 0.0f || dk < 1.0f)) {   /* nur Bassdrum in den Bussen */
-            e->duckG = duck_step(e, c);
-            dd = (e->duckG - dk) / (float)c;
-            duck_bus(bus, dk, dd, 1, c);
-        }
         if (part == GD_ACCENT) continue;
         P = &e->parts[part];
         /* LFO auf einen Effektparameter: laeuft auch ohne klingende Stimme weiter */
@@ -1926,6 +1919,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
                 gl = P->panL; gr = P->panR;
             }
             if (part <= 3) soft_edges(P, P->se, pl, c);
+            if (duck && part) duck_run(pl, dkA * P->p[PF_DUCK], dkB * P->p[PF_DUCK], c);
             MESS_OFF(0);
             GD_COMPACT for (i = 0; i < c; ++i) { const float s = pl[i]; bl[i] += s * gl; br[i] += s * gr; }
             GD_COMPACT for (i = 0; i < c; i += 4) if (gd_absf(pl[i]) > pk) pk = gd_absf(pl[i]);   /* Anzeige: jedes vierte Sample */
@@ -1954,6 +1948,10 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             P->xr = xl; P->yr = yl;
         }
         if (part <= 3) { soft_edges(P, P->se, pl, c); soft_edges(P, P->se + 2, pr, c); }
+        if (duck && part) {
+            const float a = dkA * P->p[PF_DUCK], b2 = dkB * P->p[PF_DUCK];
+            duck_run(pl, a, b2, c); duck_run(pr, a, b2, c);
+        }
         {
             float pk = P->meter * mfall;
             for (i = 0; i < c; ++i) { bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i]; }
@@ -1968,7 +1966,6 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
     e->prof[2] += gd_audio_since(pt);
 #endif
-    if (dk < 1.0f || dd != 0.0f) duck_bus(bus, dk, dd, 0, c);
     GD_COMPACT for (k = 0; k < 6; ++k) e->fxMod[k] = fxCnt[k] ? fxAcc[k] / (float)fxCnt[k] : 0.0f;
     e->beatPos += binc * (float)c;
 }

@@ -37,6 +37,8 @@ enum {
 #define PF_GLIDEMODE PF_WAVE
 /* MONO (BS/LD) auf dem bei Keyboards ungenutzten PF_REVERSE: neue Note blendet ausklingende Noten aus (wie die 303) */
 #define PF_MONO PF_REVERSE
+/* DUCK ANTEIL auf dem in keinem Preset gesetzten PF_MOTION: wie stark BD DUCKING auf diesen Kanal wirkt, Standard 100 % */
+#define PF_DUCK PF_MOTION
 
 /* globale Parameter */
 enum {
@@ -179,7 +181,7 @@ typedef struct {
     uint32_t mt[3], mn[3];   /* Messfassung: Zeit und Stimmen-Bloecke je Rechenweg der Drums (kurz, voll, Sample) */
 #endif
     float fxMod[6];   /* LFO-Modulation der FX-Parameter (FX1 E1, FX1 E2, ...), Mittel aller zugreifenden LFOs */
-    float duckT, duckG;   /* Absenkung durch die Bassdrum: restliche Samples, aktueller Faktor (0 = 1,0) */
+    float duckT, duckD;   /* Absenkung durch die Bassdrum: restliche Samples, aktuelle Absenkung in Oktaven (6 dB) */
     int quiet;         /* Samples ohne Eingang und mit stummem Ausgang (Master wird dann uebersprungen) */
     uint32_t activity; /* Bit je Part: Note seit letztem Abholen */
 } gd_engine;

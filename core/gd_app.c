@@ -327,6 +327,7 @@ GD_COLD static void key_event(gd_app *a, int key, int down)
 GD_COLD static void select_part(gd_app *a, int delta)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
+    const int duck = a->page == PG_SEL && a->sub == gd_page_count(PG_SEL, a->part) - 1;   /* DUCKING: letzte Seite, bei BS/LD weiter hinten */
     int i, cur = 0, step = delta > 0 ? 1 : -1, left = delta > 0 ? delta : -delta;
     for (i = 0; i < 12; ++i) if (order[i] == a->part) cur = i;
     while (left > 0) {
@@ -342,6 +343,7 @@ GD_COLD static void select_part(gd_app *a, int delta)
         --left;
     }
     a->part = order[cur];
+    if (duck) a->sub = gd_page_count(PG_SEL, a->part) - 1;
 }
 
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
