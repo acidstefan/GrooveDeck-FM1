@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
  * Copyright (c) 2026 珠海笙科智能科技有限公司 (M-VAVE).
  * Connect the FM1 control API to the board scanner.
- * Geaendert fuer GrooveDeck FM-1: LED-Helligkeit (gd_led_level, gd_led_green). */
+ * Geaendert (2026-11-18, acidstefan) fuer GrooveDeck FM-1: LED-Helligkeit (gd_led_level, gd_led_green). */
 #include "fm1.h"
 #include "fm1_device.h"
 #include "fm1_input.h"

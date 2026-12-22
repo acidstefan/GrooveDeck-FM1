@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
- * GrooveDeck FM-1 auf FM1 Open - MIDI. Ersetzt app/midi_router.c von FM1 Open.
+ * GrooveDeck FM-1 auf FM1 Open - MIDI. Ersetzt (seit 2026-11-18, acidstefan) app/midi_router.c von FM1 Open.
  * Eingang (TRS/DIN, USB, Bluetooth): fm1_app_midi_received (Routing-Task) legt die Bytes in einen Ring, der
  * Control-Task gibt sie an den GrooveDeck-Parser (gd_midi_byte). Ausgang: Clock/Start/Stop und live gespielte
  * Noten aus dem GrooveDeck-Kern an alle verfuegbaren Ausgaenge.

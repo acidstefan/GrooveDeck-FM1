@@ -135,6 +135,12 @@ jobs:
             $html = [IO.File]::ReadAllText("$pwd\build\official-web\FM1-Official-Open-Source.html")
             Pop-Location
             $html = $html.Replace('<title>FM1 工作台</title>', "<title>$title</title>")
+            # GPLv3 Abschnitt 5a: Seite und Firmware als geaenderte Fassung kennzeichnen (Dialog "About")
+            $mark = '<h2 id="about-title">M-VAVE FM1</h2>'
+            if (!$html.Contains($mark)) { throw 'Stelle fuer den Aenderungshinweis nicht gefunden' }
+            $day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+            $html = $html.Replace($mark, "$mark<p lang=`"de`"><b>$title</b><br>Ge&auml;nderte Fassung von FM1 Open, gebaut am $day von acidstefan. Kein Produkt von M-VAVE. Lizenz GPLv3, ohne Gew&auml;hrleistung.<br><a href=`"$src`" target=`"_blank`" rel=`"noopener noreferrer`">Quellcode dieser Fassung</a> &middot; <a href=`"https://github.com/m-vave/fm1_open/archive/$env:FM1_OPEN_COMMIT.zip`" target=`"_blank`" rel=`"noopener noreferrer`">Quellcode FM1 Open</a> &middot; <a href=`"LICENSE.md`">LICENSE</a> &middot; <a href=`"THIRD_PARTY.md`">THIRD_PARTY</a></p>")
+            if (!$html.Contains('===== THIRD_PARTY.md =====') -or !$html.Contains('===== LICENSE.md =====')) { throw 'Lizenztexte fehlen in der Installationsseite' }
             [IO.File]::WriteAllText("$pwd\installer\$name", $html, (New-Object Text.UTF8Encoding $false))
             Write-Host ("{0}: {1:N0} Byte, Firmware {2:N0} Byte sha {3}, build_id {4}, product {5}" -f $name, $html.Length, $fw.Length, $sha, $id.build_id, $product)
           }
@@ -159,6 +165,13 @@ jobs:
           Copy-Item fm1_ctrl\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\fm1open-control.fwsc
           Copy-Item fm1_open\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck.fwsc
           Copy-Item GrooveDeck-FM1\tools\fm1_make_image.py rescue_out\make_image.py
+          Copy-Item fm1_stock\LICENSE.md, fm1_stock\THIRD_PARTY.md, GrooveDeck-FM1\NOTICE.md rescue_out
+          Set-Content rescue_out\SOURCE.txt @(
+            'GrooveDeck FM-1 (GPLv3, siehe LICENSE.md und THIRD_PARTY.md), geaenderte Fassung von FM1 Open. Ohne Gewaehrleistung.',
+            'groovedeck*: Quellcode und Bauskripte dieser Fassung:',
+            "  https://github.com/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip",
+            'fm1open-control*: FM1 Open, nur um die Markierungsdatei app/ci_marker.h ergaenzt. Quellcode FM1 Open:',
+            "  https://github.com/m-vave/fm1_open/archive/$env:FM1_OPEN_COMMIT.zip")
           # Rohes Anwendungsabbild (wie Build.ps1 es vor dem Verpacken zusammensetzt) fuer den fm1-emulator
           $objcopy = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objcopy.exe'
           Copy-Item fm1_emu\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck-emu.fwsc
@@ -252,7 +265,7 @@ jobs:
           name: groovedeck-fm1open
           path: art
       - name: Installationsseite dazu
-        run: cp "$(find art -name installer.html | head -1)" site/installer.html && cp "$(find art -name installer-test.html | head -1)" site/installer-test.html && cp fm1open/uploader/index.html site/presets.html && ls -l site
+        run: cp "$(find art -name installer.html | head -1)" site/installer.html && cp "$(find art -name installer-test.html | head -1)" site/installer-test.html && cp fm1open/uploader/index.html site/presets.html && cp LICENSE.md THIRD_PARTY.md NOTICE.md site/ && ls -l site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

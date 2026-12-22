@@ -1,5 +1,13 @@
 # Fremdanteile und Herkunft
 
+GrooveDeck FM-1: Copyright (c) 2026 acidstefan, weitergegeben unter GNU GPL Version 3 mit der Linking-Ausnahme aus
+[LICENSE.md](LICENSE.md). `LICENSE.md` und `THIRD_PARTY.md` sind unverändert aus FM1 Open übernommen (Commit
+`4c7496daac04a95ff10d1afdcc8f9ead2dbabc41`); der dort genannte Urheber M-VAVE bezieht sich auf die Anteile aus FM1 Open.
+
+- **FM1 Open** (https://github.com/m-vave/fm1_open, Copyright (c) 2026 珠海笙科智能科技有限公司 (M-VAVE), GPLv3 mit
+  Linking-Ausnahme): Grundlage der Geräte-Firmware. Geänderte Dateien liegen in `fm1open/overlay/` und sind im
+  Dateikopf mit Datum gekennzeichnet; `fm1open/install.ps1` zeigt, welche Dateien entfallen. Der Rest wird beim Bauen
+  aus dem genannten Commit geholt. Die Installationsseite ist M-VAVEs Workbench mit eingebetteter GrooveDeck-Firmware.
 - **Klangerzeugung, Sequencer, Arpeggiator, Presets:** portiert aus dem eigenen Projekt GrooveDeck (acidstefan/GrooveDeck).
 - **Pixelfont** (`core/gd_font.c`, `tools/gen_font.py`): eigene Zeichnung.
 - **Tastenmatrix-Tabelle** (`core/gd_input.c`, `k_cells`): Belegung der Werks-Firmware FM-1_010, wie sie fm1-nes dokumentiert (Keitark/fm1-nes, `firmware/nes/src/fm1_stock_keys.c`, Apache-2.0). Die Drehgeber-Kontakte sind aus der Board-Beschreibung des fm1-emulator abgeleitet (Fakten, kein Code übernommen).

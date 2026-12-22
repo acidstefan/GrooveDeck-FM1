@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
  * Copyright (c) 2026 M-VAVE.
  * FM1 input wiring and AC791N SPI2 setup.
- * Geaendert fuer GrooveDeck FM-1: LED-Helligkeit je LED (0..255) per Sigma-Delta in der Abtastung. */
+ * Geaendert (2026-11-18, acidstefan) fuer GrooveDeck FM-1: LED-Helligkeit je LED (0..255) per Sigma-Delta in der Abtastung. */
 #pragma once
 #include <stdint.h>
 #include <string.h>

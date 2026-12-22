@@ -23,10 +23,15 @@ kommen GrooveDeck-Klang, Sequencer, Display und Bedienung (Ordner `core`, diesel
 
 ## Lizenz
 
-Die App-Schicht von FM1 Open steht unter **GPLv3 mit SDK-Linking-Ausnahme**. Diese Fassung von GrooveDeck
-ist ein darauf aufbauendes Werk und wird ebenso unter GPLv3 weitergegeben (Dateien in `fm1open/`, und
-zusammen mit ihnen der Kern in `core/`). Die Systembibliothek `libfm1_engine.a` behält M-VAVEs eigene
-Bedingungen (Weitergabe nur als Teil von Firmware für FM1-Geräte), siehe `THIRD_PARTY.md` in FM1 Open.
+Die App-Schicht von FM1 Open steht unter **GPLv3 mit SDK-Linking-Ausnahme** ([LICENSE.md](../LICENSE.md)). Diese
+Fassung von GrooveDeck ist ein darauf aufbauendes Werk und wird ebenso unter GPLv3 weitergegeben (Dateien in
+`fm1open/`, und zusammen mit ihnen der Kern in `core/`). Die Systembibliothek `libfm1_engine.a` behält M-VAVEs
+eigene Bedingungen (nur für FM1-Geräte), siehe [THIRD_PARTY.md](../THIRD_PARTY.md).
+
+Wer die Firmware weitergibt, legt `LICENSE.md` und `THIRD_PARTY.md` bei und nennt den passenden Quellcode:
+- GrooveDeck: `https://github.com/acidstefan/GrooveDeck-FM1/archive/<Commit>.zip` (die Installationsseite verlinkt
+  den Commit, aus dem sie gebaut ist, unter „About“)
+- FM1 Open: `https://github.com/m-vave/fm1_open/archive/4c7496daac04a95ff10d1afdcc8f9ead2dbabc41.zip`
 
 ## Bauen (Windows)
 

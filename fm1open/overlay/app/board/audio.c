@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
- * Geaendert fuer GrooveDeck FM-1: rendert gd_render_block statt fm1_engine_render. */
+ * Geaendert (2026-11-18 bis 2026-12-19, acidstefan) fuer GrooveDeck FM-1: rendert gd_render_block statt fm1_engine_render. */
 #include "fm1_audio.h"
 #include "fm1_gpio.h"
 #include "fm1_engine_control.h"

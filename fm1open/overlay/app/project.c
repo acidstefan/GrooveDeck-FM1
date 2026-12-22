@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
  * GrooveDeck FM-1 auf FM1 Open - Speichern und Platzhalter fuer die FM1-Bibliothek.
- * Ersetzt app/project.c, presets.c, samples.c, transfer.c, fm_library.c und fm_factory.c von FM1 Open.
+ * Ersetzt (seit 2026-11-18, acidstefan) app/project.c, presets.c, samples.c, transfer.c, fm_library.c und fm_factory.c von FM1 Open.
  *
  * Speicherplaetze U01..U16 (SAVE kurz: Auswahl, SAVE halten: sichern, SEL + SAVE: laden), Aufteilung unten. Achtung: FM1 Open legt seine Projekte in dieselbe Partition - vor dem
  * Wechsel auf GrooveDeck Projekte in der Workbench sichern. */

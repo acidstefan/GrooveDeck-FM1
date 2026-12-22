@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
- * Geaendert fuer GrooveDeck FM-1: feste Verstaerkung, MASTER sitzt in der GrooveDeck-Engine. */
+ * Geaendert (2026-11-18 bis 2026-12-18, acidstefan) fuer GrooveDeck FM-1: feste Verstaerkung, MASTER sitzt in der GrooveDeck-Engine. */
 #include "audio_output.h"
 #include "fm1_engine_control.h"
 #include "fm1_audio_io.h"

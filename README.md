@@ -2,7 +2,7 @@
 
 Eigene Firmware für den **M-VAVE FM-1** auf Basis der Klangerzeugung von [GrooveDeck](https://github.com/acidstefan/GrooveDeck) (Stufe 1): Step-Sequencer mit 16–64 Steps, synthetische ESX-1-artige Drums, Bass und Lead mit 303-Filter, LFOs mit Takt-Sync, Arpeggiator und Chord Variator (32 + 8 Akkordformen), FX und Soundgoodizer mit Auto-Pegel, 440 Werkspresets und 92 Kanal-Presets.
 
-Eigener Code, ohne GPL-Abhängigkeit. Die Hardware-Treiber kommen aus [fm1-nes](https://github.com/Keitark/fm1-nes) (Apache-2.0) und werden nur eingebunden, nicht kopiert (siehe `NOTICE.md`).
+**Lizenz: GNU GPL Version 3** mit der Ausnahme zum Verlinken der FM1-Systembibliothek, siehe [LICENSE.md](LICENSE.md). Die Firmware für das Gerät (`fm1open/`) baut auf **FM1 Open** von M-VAVE auf; Fremdanteile und ihre Bedingungen stehen in [THIRD_PARTY.md](THIRD_PARTY.md) und [NOTICE.md](NOTICE.md). Ohne Gewährleistung. Dies ist kein Produkt von M-VAVE.
 
 ## Stand
 
@@ -23,8 +23,8 @@ Eigener Code, ohne GPL-Abhängigkeit. Die Hardware-Treiber kommen aus [fm1-nes](
 
 ## Fassungen für das Gerät
 
-- **`fm1open/`**: GrooveDeck auf **FM1 Open**, dem offiziellen Entwicklungspaket von M-VAVE. USB-Update, MIDI (Klinke/USB/Bluetooth), Display, Flash usw. kommen aus M-VAVEs Systembibliothek; Bau unter Windows. Lizenz dieser Fassung: GPLv3. Anleitung: [fm1open/README.md](fm1open/README.md)
-- **`target/`**: eigenständige Fassung auf dem JieLi-AC79-SDK und fm1-nes, zum Testen im fm1-emulator (Linux/WSL).
+- **`fm1open/`**: GrooveDeck auf **FM1 Open**, dem offiziellen Entwicklungspaket von M-VAVE. USB-Update, MIDI (Klinke/USB/Bluetooth), Display, Flash usw. kommen aus M-VAVEs Systembibliothek; Bau unter Windows. Lizenz: GPLv3, siehe [LICENSE.md](LICENSE.md). Anleitung: [fm1open/README.md](fm1open/README.md)
+- **`target/`**: eigenständige Fassung auf dem JieLi-AC79-SDK und fm1-nes, zum Testen im fm1-emulator (Linux/WSL). Die Hardware-Treiber kommen dort aus [fm1-nes](https://github.com/Keitark/fm1-nes) (Apache-2.0) und werden beim Bauen eingebunden, nicht kopiert.
 
 ## PC-Werkzeuge bauen (Windows, Linux, macOS)
 

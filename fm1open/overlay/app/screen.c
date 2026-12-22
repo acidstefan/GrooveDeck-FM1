@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
  * GrooveDeck FM-1 auf FM1 Open - Bedienung und Display.
- * Ersetzt die Oberflaeche von FM1 Open (app/screen.c). Die Bibliothek ruft groove_screen_init einmal und
+ * Ersetzt (seit 2026-11-18, acidstefan) die Oberflaeche von FM1 Open (app/screen.c). Die Bibliothek ruft groove_screen_init einmal und
  * groove_screen_control laufend aus dem Control-Task; von dort kommen Tasten, Regler, MASTER, Akku und LEDs
  * (SDK-Panel-API), gezeichnet wird mit gd_ui_draw in 16-Zeilen-Streifen; der Ton wird hier vorausgerechnet. */
 #include "fm1.h"
