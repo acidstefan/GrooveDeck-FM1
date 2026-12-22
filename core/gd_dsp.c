@@ -706,6 +706,7 @@ GD_COLD static int smp_pitch_mods(const float *q)
     if (gd_absf(q[PF_PMDEPTH] - 0.5f) > 0.0005f && (gd_roundi(q[PF_PMTYPE]) <= 3 || gd_roundi(q[PF_PMTYPE]) == 6)) m |= 2;
     return m;
 }
+__attribute__((noinline)) GD_COLD static float sin01_n(float x) { return gd_sin01(x); }
 static int lfo_needed(const gd_part *P, int part);
 static int lfo_type(const float *q);
 GD_COLD static void part_update(gd_engine *e, int part)
@@ -765,11 +766,13 @@ GD_COLD static void part_update(gd_engine *e, int part)
     {   /* kurzer Rechenweg: Tiefpass ganz offen, keine Verzerrung, LFO nur auf Tonhoehe oder Effekt, kein Rauschen */
         const int lfo = gd_absf(q[PF_MODDEPTH] - 0.5f) > 0.0004f, dst = gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
         const float g = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX], pan = 0.25f * gd_clampf(q[PF_PAN], 0.0f, 1.0f);
-        P->lean = part <= 8 && gd_roundi(q[PF_FTYPE]) == 0 && gd_roundi(q[PF_FLTMODEL]) == 0 && q[PF_CUTOFF] >= 0.999f && q[PF_RESO] <= 0.001f &&
-                  gd_absf(q[PF_EGINT] - 0.5f) < 4e-5f && q[PF_ACCSWEEP] <= 0.0f && q[PF_FLTFM] <= 0.0f && q[PF_OVERDRIVE] <= 0.001f &&
+        static const uint8_t zero[6] = { PF_FTYPE, PF_FLTMODEL, PF_RESO, PF_ACCSWEEP, PF_FLTFM, PF_OVERDRIVE };
+        int k;
+        P->lean = part <= 8 && q[PF_CUTOFF] >= 0.999f && gd_absf(q[PF_EGINT] - 0.5f) < 4e-5f &&
                   !(lfo && ((dst > 0 && dst < 4) || (dst == 0 && lfo_type(q) == 5))) &&
                   !(gd_absf(q[PF_PMDEPTH] - 0.5f) > 0.0004f && gd_roundi(q[PF_PMTYPE]) == 5);
-        P->gl = g * gd_cos01(pan); P->gr = g * gd_sin01(pan);
+        GD_COMPACT for (k = 0; k < 6; ++k) if (q[zero[k]] > 0.001f) P->lean = 0;
+        P->gl = g * sin01_n(pan + 0.25f); P->gr = g * sin01_n(pan);
     }
     P->chordMask = 0xFFF;
     if (gd_is_kbd(part) && q[PF_CHORD_ON] > 0.5f) {
@@ -1144,11 +1147,9 @@ __attribute__((noinline)) GD_COLD static void play_sample_pitched(const gd_part 
     v->t += (float)c / 44100.0f;
 }
 
-GD_HOT static void play_sample(const gd_engine *e, const gd_part *P, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
+GD_HOT static void play_sample(const gd_part *P, gd_voice *v, const lfo_blk *L, float *pl, float *pr, int c)
 {
-    const float *q = P->p;
-    const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX], pan = gd_clampf(q[PF_PAN], 0.0f, 1.0f);
-    const float gl = gain * gd_cos01(pan * 0.25f) * v->sg, gr = gain * gd_sin01(pan * 0.25f) * v->sg;
+    const float gl = P->gl * v->sg, gr = P->gr * v->sg;
     int i;
     if (P->smpPm) { play_sample_pitched(P, v, L, gl, gr, pl, pr, c); return; }
     {
@@ -1449,8 +1450,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const float gain = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX];
     const float pan0 = q[PF_PAN];
     /* beim Vorrechnen (Kit) kommt die Stimme ohne Level/Pan nach pl */
-    const float gL0 = e->baking ? 1.0f : gain * gd_cos01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f);
-    const float gR0 = e->baking ? 0.0f : gain * gd_sin01(gd_clampf(pan0, 0.0f, 1.0f) * 0.25f);
+    const float gL0 = e->baking ? 1.0f : P->gl;
+    const float gR0 = e->baking ? 0.0f : P->gr;
     const float fcoef = v->accent ? P->accCoef : P->decayCoef;
     const float trk = kbd ? q[PF_FLTTRACK] : 0.0f;
     const float egIntB = (q[PF_EGINT] - 0.5f) * 2.0f * (1.0f - 0.6f * trk) * (v->accent ? 1.0f + 0.5f * q[PF_ACCSWEEP] : 1.0f);
@@ -1710,7 +1711,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         } else {
         GD_ZERO(pl, c); GD_ZERO(pr, c);
         GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) {
-            if (P->v[k].smp) play_sample(e, P, &P->v[k], &L, pl, pr, c);
+            if (P->v[k].smp) play_sample(P, &P->v[k], &L, pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);
         }
         }
