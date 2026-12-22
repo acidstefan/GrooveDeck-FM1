@@ -118,7 +118,8 @@ typedef struct {
     int need;         /* LFO/PMOD laufen (lfo_needed), aus gd_part_update */
     int lean;         /* Drum ohne Overdrive und LFO auf Pegel/Pan: kurzer Rechenweg drum_lean, aus part_update */
     int fopen;        /* Tiefpass ganz offen, nichts moduliert ihn: Filter entfaellt */
-    float gl, gr;     /* dazu: Pegel links/rechts */
+    float gl, gr;     /* Pegel links/rechts = gm * panL/panR */
+    float gm, panL, panR;   /* Drums (kurzer Weg): Roehre rechnet mono mit gm, danach Panorama */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
 
