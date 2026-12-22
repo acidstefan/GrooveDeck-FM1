@@ -76,8 +76,7 @@ typedef struct {
     int fcnt;
     gd_svf svf;
     gd_ladder lad;
-    gd_svf x2;         /* Filter 18/24/36 dB: Koeffizienten der weiteren Stufen (Zustand in lad.s) */
-    float opG;         /* 18 dB: Ein-Pol-Stufe */
+    float opG;         /* Ein-Pol-Koeffizient der Stufen ohne Resonanz (Zustand in lad.s) */
     /* Akkord (paraphon): weitere Noten derselben Stimme, nur eigene Oszillatoren; Filter, Verzerrung und Huellkurve
        rechnet die Stimme einmal fuer alle */
     float fOct, fRes, fBase;   /* Stand der Filterkoeffizienten: neu gerechnet wird nur bei hoerbarer Aenderung */

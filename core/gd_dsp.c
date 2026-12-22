@@ -1386,10 +1386,7 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
                 if (fmodel > 0) ladder_set(&v->lad, fc, res, e->sr, fmodel);
                 else {
                     v->opG = pole_set(fc, e->sr);
-                    if (ftype || res > 0.0f) {   /* Tiefpass ohne Resonanz rechnet nur mit opG */
-                        svf_set(&v->svf, fc, res, e->sr);
-                        if (extra >= 2 && ftype) svf_set(&v->x2, fc, 0.0f, e->sr);
-                    }
+                    if (ftype || res > 0.0f) svf_set(&v->svf, fc, res, e->sr);   /* Tiefpass ohne Resonanz rechnet nur mit opG */
                 }
             }
         }
@@ -1413,7 +1410,12 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
                 }
                 v->lad.open = z;
             } else GD_COMPACT for (j = 0; j < extra - 1; ++j) {
-                if (ftype) svf_run(&v->x2, &v->lad.s[2 * j], &v->lad.s[2 * j + 1], y, n, ftype);
+                if (ftype) {   /* SVF ohne Resonanz aus dem Ein-Pol-Wert G: a1 = (1 - G)^2, a2 = G (1 - G), a3 = G^2 */
+                    const float G = v->opG;
+                    gd_svf h;
+                    h.k = 2.0f; h.a1 = (1.0f - G) * (1.0f - G); h.a2 = G * (1.0f - G); h.a3 = G * G;
+                    svf_run(&h, &v->lad.s[2 * j], &v->lad.s[2 * j + 1], y, n, ftype);
+                }
                 else pole2_run(v->opG, &v->lad.s[2 * j], y, n);
             }
         }
