@@ -2,21 +2,21 @@
  * GrooveDeck FM-1 auf FM1 Open - Klang-Satz von der Webseite im Nutzerspeicher.
  *
  * Die Firmware enthaelt nur einen kleinen Preset-Satz (core/gd_presets_mini.c). Alle Presets waehlt man im
- * Bedienfeld auf der Webseite (web/) und schickt den Stand mit "Klang aufs FM-1 senden": das Preset plus
- * vorgerechnete Drum-Stimmen (Kit, core/gd_dsp.h), die das Geraet nur noch abspielt statt sie zu synthetisieren.
+ * Bedienfeld auf der Webseite (web/) und schickt den Stand mit "Klang aufs FM-1 senden". Aeltere Saetze enthalten
+ * zusaetzlich vorgerechnete Drum-Stimmen (Kit); die werden nicht mehr benutzt, alle Drums rechnet das Geraet live.
  * Der Satz liegt ab GD_SET_BASE bis zum Ende des Nutzerspeichers (davor die Speicherplaetze, project.c).
  * Das fruehere Preset-Paket (presets.html) lag an derselben Stelle und wird nicht mehr gelesen.
  *
  *   F0 7D 47 44 11 n0..n4 F7            Beginn, Gesamtlaenge (5 x 7 Bit, niedrigstes zuerst)
  *   F0 7D 47 44 12 o0..o4 daten.. F7    Daten ab Offset o, je 7 Byte als 8 Byte (erst die oberen Bits)
- *   F0 7D 47 44 13 F7                   Ende: pruefen, Preset laden (auch als Benutzerstand sichern), Kit anhaengen
+ *   F0 7D 47 44 13 F7                   Ende: pruefen, Preset laden (auch als Benutzerstand sichern)
  *   F0 7D 47 44 14 F7                   Abfrage: Platz in Byte
  *   F0 7D 47 44 15 F7                   Stand vom Geraet holen: packen, Antwort w = Laenge (nur im Stopp)
  *   F0 7D 47 44 16 o0..o4 F7            Daten des Stands ab Offset o -> F0 7D 47 44 7E o0..o4 daten.. F7 (bis 96 Byte)
  *   Antwort: F0 7D 47 44 7F befehl status w0..w4 F7
  *            (status 0 ok, 1 Fehler, 2 anderer Offset erwartet: w, 3 nur im Stopp)
  *
- * Satz: Kopf (5 x u32: magic "GDS1", total, presetLen, kitOff, kitLen), Preset-Daten ab 20, Kit ab kitOff.
+ * Satz: Kopf (5 x u32: magic "GDS1", total, presetLen, kitOff, kitLen), Preset-Daten ab 20, Kit ab kitOff (kitLen jetzt 0).
  * fm1_app_sysex laeuft im Routing-Task und kopiert nur; Flash-Zugriffe macht gd_pack_poll im Control-Task. */
 #include "gd_fm1open.h"
 #include "fm1_device.h"
@@ -41,14 +41,12 @@ static uint32_t set_space(void)
     return size > GD_SET_BASE + 4096u ? size - GD_SET_BASE : 0u;
 }
 
-/* Satz pruefen; Kit an die Engine haengen; apply 1 (empfangen) oder 2 (Start): auch das Preset laden */
+/* Satz pruefen; apply 1 (empfangen) oder 2 (Start): auch das Preset laden */
 GD_COLD static int set_open(int apply)
 {
     const uint32_t space = set_space();
     const uint8_t *m;
     uint32_t h[5];
-    int n = 0;
-    gd_engine_set_kit(&gd_state.eng, 0, 0);
     if (!space || fm1_flash_read(GD_SET_BASE, h, sizeof h) != FM1_FLASH_OK) return -1;
     if (h[0] != GD_SET_MAGIC || h[1] > space || h[1] < 20u || h[2] > sizeof gd_state.user || 20u + h[2] > h[3]
         || h[3] + h[4] > h[1] || (h[3] & 3u)) return -1;
@@ -60,16 +58,15 @@ GD_COLD static int set_open(int apply)
         gd_state.dirty = 0;
         if (apply == 1) gd_flash_note_last(2u, 0u);   /* beim naechsten Start wieder diesen Klang laden */
     }
-    if (h[4]) n = gd_engine_set_kit(&gd_state.eng, m + h[3], h[4]);
     ++gd_state.uiStamp;
-    return n;
+    return 0;
 }
 
 GD_COLD void gd_pack_init(void)
 {
     in.length = 0;
     receiving = 0;
-    (void)set_open(gd_boot_set ? 2 : 0);   /* Kit immer anhaengen; Preset nur, wenn zuletzt der Klang-Satz benutzt wurde */
+    if (gd_boot_set) (void)set_open(2);   /* nur, wenn zuletzt der Klang-Satz benutzt wurde */
 }
 
 /* ---------------------------------------------------------------- SysEx */
@@ -112,7 +109,6 @@ GD_COLD static void handle(const uint8_t *m, unsigned n, unsigned port)
         const uint32_t total = u35(m + 5);
         if (gd_state.seq.playing) { gd_app_message(&gd_state, "Erst STOP, dann senden"); reply(port, cmd, 3, 0); return; }
         if (total < 20u || total > set_space()) { reply(port, cmd, 1, set_space()); return; }
-        gd_engine_set_kit(&gd_state.eng, 0, 0);           /* altes Kit wird ueberschrieben */
         rx_total = total; rx_next = 0; erased_to = GD_SET_BASE; receiving = 1; last_pct = -1;
         gd_app_message(&gd_state, "Klang empfangen...");
         reply(port, cmd, 0, 0);

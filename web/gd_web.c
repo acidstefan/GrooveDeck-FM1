@@ -51,42 +51,24 @@ EXPORT int web_find(int kind, int id) { return find(kind, id); }
 EXPORT void web_midi_byte(int b) { gd_midi_byte(&midiIn, &app, (uint8_t)b); }
 
 /* ---------------------------------------------------------------- Klang-Satz fuers Geraet
-   Preset (wie SAVE) plus vorgerechnete Drum-Stimmen (gd_kit_build). Vorher wird das Preset hier neu geladen,
-   damit die Parameter genau denen entsprechen, die das Geraet nach dem Laden hat (Schluessel des Kits).
+   Preset wie SAVE; ohne vorgerechnete Drums (kitLen 0), das Geraet rechnet alles live.
    Format: 5 x u32 (magic "GDS1", total, presetLen, kitOff, kitLen), Preset ab 20, Kit ab kitOff. */
-static gd_engine bakeTmp;
 static uint8_t setBuf[1u << 21];
 EXPORT uint8_t *web_set_ptr(void) { return setBuf; }
 EXPORT int web_set_build(int cap)
 {
     uint32_t h[5];
-    int plen, koff, klen = 0;
+    int plen, koff;
     if (cap > (int)sizeof setBuf) cap = (int)sizeof setBuf;
     plen = gd_preset_save(&app.seq, setBuf + 20, 4096);
     if (plen <= 0 || 20 + plen + 4 > cap) return -1;
     if (gd_preset_load_data(&app.seq, setBuf + 20, plen) != 0) return -2;
     gd_engine_update(&app.eng);
     koff = (20 + plen + 3) & ~3;
-    if (app.eng.sr == 44100.0f) {   /* das Geraet rechnet mit 44,1 kHz */
-        /* nur Parts und Anschlaege, die das Pattern spielt (Akzent-Spur), damit der Satz in den Nutzerspeicher passt */
-        const gd_pattern *pt = &app.seq.pat;
-        const int len = pt->patLen < 1 ? 1 : (pt->patLen > GD_MAX_STEPS ? GD_MAX_STEPS : pt->patLen);
-        const uint64_t lm = len >= 64 ? ~(uint64_t)0 : (((uint64_t)1 << len) - 1u), acc = pt->stepMask[GD_ACCENT] & lm;
-        uint32_t used = 0;
-        int p;
-        for (p = 0; p < 12; ++p) {
-            const uint64_t st = pt->stepMask[p] & lm;
-            if (st & ~acc) used |= 1u << (2 * p);
-            if (st & acc) used |= 2u << (2 * p);
-        }
-        klen = gd_kit_build(&bakeTmp, &app.eng, setBuf + koff, cap - koff, used);
-        if (klen < 0) klen = 0;
-    }
-    h[0] = 0x31534447u; h[1] = (uint32_t)(koff + klen); h[2] = (uint32_t)plen; h[3] = (uint32_t)koff; h[4] = (uint32_t)klen;
+    h[0] = 0x31534447u; h[1] = (uint32_t)koff; h[2] = (uint32_t)plen; h[3] = (uint32_t)koff; h[4] = 0;
     memcpy(setBuf, h, sizeof h);
-    return koff + klen;
+    return koff;
 }
-EXPORT int web_set_kit_count(void) { const uint32_t *h = (const uint32_t *)setBuf; return h[4] ? (int)((const gd_kit_head *)(setBuf + h[3]))->count : 0; }
 
 /* Stand als Datei bzw. vom Geraet geholt (SysEx 0x15/0x16): reine Preset-Daten in setBuf */
 EXPORT int web_state_save(void) { return gd_preset_save(&app.seq, setBuf, 4096); }

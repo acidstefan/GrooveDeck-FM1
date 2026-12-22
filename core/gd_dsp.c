@@ -781,7 +781,7 @@ GD_COLD static void part_update(gd_engine *e, int part)
     P->osc2Ratio = gd_exp2(-1.0f + 5.0f * q[PF_OSC2P]);
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
     P->fxd = fx_dest(P, part);
-    P->smpPm = part < 12 ? smp_pitch_mods(q) : 0;
+    P->smpPm = GD_KIT && part < 12 ? smp_pitch_mods(q) : 0;
     P->need = lfo_needed(P, part);
     {   /* kurzer Rechenweg der Drums, Filter offen */
         const int lfo = gd_absf(q[PF_MODDEPTH] - 0.5f) > 0.0004f, dst = gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
@@ -870,7 +870,7 @@ GD_COLD void gd_engine_notes_on(gd_engine *e, int part, const int *notes, int nn
         }
     }
     v = &P->v[idx];
-    tail = !v->active ? 0.0f : v->tail + (v->smp ? (float)v->smp[v->spos < v->slen ? v->spos : 0] * v->sg : v->last);   /* klingende Note wird ersetzt: ihren letzten Wert weich auslaufen lassen */
+    tail = !v->active ? 0.0f : v->tail + (GD_KIT && v->smp ? (float)v->smp[v->spos < v->slen ? v->spos : 0] * v->sg : v->last);   /* klingende Note wird ersetzt: ihren letzten Wert weich auslaufen lassen */
     memset(v, 0, sizeof *v);
     v->tail = tail;
     v->active = 1;
@@ -885,7 +885,7 @@ GD_COLD void gd_engine_notes_on(gd_engine *e, int part, const int *notes, int nn
     P->fxEnv = 1.0f;
     if (v->accent && P->p[PF_ACCSWEEP] > 0.001f) P->sweep = gd_minf(1.5f, P->sweep + 0.6f * (float)(v->nx + 1));   /* je Akkordnote */
     v->rng = ((uint32_t)note * 2654435761u + P->ageCtr * 97u + 1u) | 1u;
-    if (e->kitN > 0 && !kbd && part < 12) kit_attach(e, part, v);
+    if (GD_KIT && e->kitN > 0 && !kbd && part < 12) kit_attach(e, part, v);
     v->semis = (kbd && P->glideCoef < 1.0f) ? P->lastNote : (float)note;
     P->lastNote = (float)note;
     sample = part <= 8 ? gd_roundi(P->p[PF_SRC]) == 0 : gd_roundi(P->p[PF_SRC]) == 1;
@@ -1774,8 +1774,8 @@ __attribute__((noinline)) GD_COLD GD_HOT static void shed_part(gd_engine *e, gd_
         }
     } else if (e->shed >= 2 && part <= 12) {
         gd_voice *v = &P->v[0];
-        const float lvl = v->smp ? 0.0f : (part > 8 ? v->nat : v->amp);
-        if (v->active && v->kf <= 0.0f && v->t > (v->smp ? 0.3f : 0.05f) && lvl < 0.1f) v->kf = 1.0f;
+        const float lvl = GD_KIT && v->smp ? 0.0f : (part > 8 ? v->nat : v->amp);
+        if (v->active && v->kf <= 0.0f && v->t > (GD_KIT && v->smp ? 0.3f : 0.05f) && lvl < 0.1f) v->kf = 1.0f;
     }
 }
 
@@ -1796,7 +1796,7 @@ __attribute__((noinline)) GD_COLD GD_HOT static void shed_quietest(gd_engine *e)
         const float l = v->amp * v->vel * e->parts[p].gm;
         if (!v->active) continue;
         if (v->kf > 0.0f) return;
-        if (!v->smp && v->t > 0.05f && v->amp < 0.3f && l < ql) { q = v; ql = l; }
+        if (!(GD_KIT && v->smp) && v->t > 0.05f && v->amp < 0.3f && l < ql) { q = v; ql = l; }
     }
     if (q) q->kf = 1.0f;
 }
@@ -1912,7 +1912,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         if (fxd < 0) lfo_run(e, P, e->beatPos, binc, c, &L, P->need);
         if (c != GD_BLK) { P->menvC = gd_powf(P->menvCoef, (float)c); P->pmC = gd_powf(P->pmCoef, (float)c); }
         b = P->p[PF_FXSEND] > 0.5f ? 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2) : 0;
-        if (P->lean && any && !P->v[0].smp && P->v[0].active) {
+        if (P->lean && any && !(GD_KIT && P->v[0].smp) && P->v[0].active) {
             float gl = P->gl, gr = P->gr, pk = 0.0f;
             float *const bl = bus->b[b][0], *const br = bus->b[b][1];
             MESS_ON;
@@ -1935,7 +1935,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         }
         GD_ZERO(pl, c); GD_ZERO(pr, c);
         GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) {
-            const int way = P->v[k].smp ? 2 : 1;
+            const int way = GD_KIT && P->v[k].smp ? 2 : 1;
             MESS_ON;
             if (way == 2) play_sample(P, &P->v[k], &L, pl, pr, c);
             else render_voice_block(e, P, part, &P->v[k], &L, pl, pr, c);

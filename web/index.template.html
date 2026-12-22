@@ -39,7 +39,7 @@
   <button id="mclear" hidden>Zuordnungen löschen</button>
   <select id="demo" title="Fertige Songs zum Anhören und Senden"><option value="0">Demo: Acid Techno 64 (64 Steps, alle LFOs)</option><option value="1">Lasttest: Acid Techno 64, alle Drums live gerechnet</option></select>
   <button id="demoLoad">Demo laden</button>
-  <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1 – mit vorgerechneten Drums, die das Gerät nur noch abspielt">Klang aufs FM-1 senden</button>
+  <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1">Klang aufs FM-1 senden</button>
   <button id="mget" title="Holt den Stand, der gerade auf dem FM-1 geladen ist (am FM-1 vorher STOP)">Vom FM-1 holen</button>
   <button id="fsave" title="Aktuellen Stand als Datei auf dem Computer sichern">Als Datei sichern</button>
   <button id="fopen">Datei öffnen</button><input id="ffile" type="file" accept=".gdfm1" hidden>
@@ -94,7 +94,7 @@ function controlForCode(code) {
 
 async function boot() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  audio = new AC({ latencyHint: "interactive", sampleRate: 44100 });   /* wie das FM-1: Voraussetzung fuer vorgerechnete Drums */       /* noch im Klick erzeugen, sonst bleibt der Ton stumm */
+  audio = new AC({ latencyHint: "interactive", sampleRate: 44100 });   /* wie das FM-1 */       /* noch im Klick erzeugen, sonst bleibt der Ton stumm */
   const { instance } = await WebAssembly.instantiate(WASM, {});
   ex = instance.exports;
   ex.web_init(audio.sampleRate);
@@ -292,7 +292,7 @@ document.getElementById("mconn").onclick = async () => {
     midiPorts();
   } catch (err) { mstat("MIDI-Zugriff nicht erlaubt (" + err.name + ")."); }
 };
-/* ---------- Klang-Satz senden: Preset + vorgerechnete Drums (SysEx 0x11..0x14, siehe fm1open/overlay/app/gd_presetpack.c) */
+/* ---------- Klang-Satz senden (SysEx 0x11..0x14, siehe fm1open/overlay/app/gd_presetpack.c) */
 const SX = [0xF0, 0x7D, 0x47, 0x44], SX_CHUNK = 224;
 let sxAccess = null, sxWait = null;
 const sxU35 = v => { const r = []; for (let i = 0; i < 5; i++) { r.push(v & 0x7F); v = Math.floor(v / 128); } return r; };
@@ -357,7 +357,6 @@ document.getElementById("msend").onclick = async ev => {
     if (!space) throw new Error("auf dem FM-1 ist kein Platz frei (Nutzerspeicher zu klein)");
     const total = ex.web_set_build(space);
     if (total <= 0) throw new Error("Stand konnte nicht gepackt werden");
-    const kits = ex.web_set_kit_count();
     const data = new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), total).slice();
     r = await sxRetry([0x11, ...sxU35(total)], 3000);
     if (r.st === 3) throw new Error("am FM-1 erst STOP drücken");
@@ -374,8 +373,8 @@ document.getElementById("msend").onclick = async ev => {
     }
     r = await sxRetry([0x13], 15000);
     if (r.st) throw new Error("Prüfung auf dem FM-1 fehlgeschlagen – bitte erneut senden");
-    mstat(`Fertig (${((performance.now() - t0) / 1000).toFixed(0)} s): Klang geladen, ${r.val} vorgerechnete Drum-Stimmen` +
-          (kits ? "" : " – dieser Browser rechnet nicht mit 44,1 kHz, Drums bleiben live") + ". Am FM-1 per SEL + SAVE wieder ladbar.");
+    mstat(`Fertig (${((performance.now() - t0) / 1000).toFixed(0)} s): Klang geladen` +
+          ". Am FM-1 per SEL + SAVE wieder ladbar.");
   } catch (e) { mstat("Senden fehlgeschlagen: " + e.message); }
   btn.disabled = false;
 };

@@ -60,8 +60,10 @@ typedef struct {
 #define GD_CHORD_MAX 8
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
 #define GD_OLD_PARTS 0
+#define GD_KIT 0   /* vorgerechnete Drums: am Geraet seit 2026-12-22 nicht mehr benutzt (umgehen soft_edges, gelten nur bis zum ersten Reglerdreh) */
 #else
 #define GD_OLD_PARTS 1
+#define GD_KIT 1
 #endif
 #define GD_POOL ((GD_OLD_PARTS ? GD_PARTS - 2 : 9) + 2 * GD_MAX_VOICES)   /* Drums eine Stimme, BS/LD je GD_MAX_VOICES */
 typedef struct {
