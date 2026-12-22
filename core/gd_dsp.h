@@ -44,6 +44,7 @@ enum {
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
+    GP_DUCK,       /* Bassdrum senkt alle anderen Kanaele ab: 0..1 = 0..24 dB bei GOODIZER 100 %, darunter anteilig */
     GP_COUNT
 };
 
@@ -176,6 +177,7 @@ typedef struct {
     uint32_t mt[3], mn[3];   /* Messfassung: Zeit und Stimmen-Bloecke je Rechenweg der Drums (kurz, voll, Sample) */
 #endif
     float fxMod[6];   /* LFO-Modulation der FX-Parameter (FX1 E1, FX1 E2, ...), Mittel aller zugreifenden LFOs */
+    float duckT, duckG;   /* Absenkung durch die Bassdrum: restliche Samples, aktueller Faktor (0 = 1,0) */
     int quiet;         /* Samples ohne Eingang und mit stummem Ausgang (Master wird dann uebersprungen) */
     uint32_t activity; /* Bit je Part: Note seit letztem Abholen */
 } gd_engine;
