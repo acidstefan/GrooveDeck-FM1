@@ -65,10 +65,9 @@ static inline float gd_tanh(float x)
 }
 
 /* sin(2*pi*ph) fuer ph in [0,1) */
-static inline float gd_sin01(float ph)
+static inline float gd_sin01u(float ph)   /* ph schon in [0, 1) */
 {
     float x, x2;
-    ph -= gd_floorf(ph);
     /* auf [-0.25, 0.25] falten */
     if (ph > 0.75f) ph -= 1.0f;
     else if (ph > 0.25f) ph = 0.5f - ph;
@@ -76,6 +75,7 @@ static inline float gd_sin01(float ph)
     x2 = x * x;
     return x * (1.0f + x2 * (-0.166666667f + x2 * (0.00833333333f + x2 * (-0.000198412698f + x2 * 2.75573192e-6f))));
 }
+static inline float gd_sin01(float ph) { return gd_sin01u(ph - gd_floorf(ph)); }
 static inline float gd_cos01(float ph) { return gd_sin01(ph + 0.25f); }
 
 /* tan(x) fuer 0 <= x < ~1.45 (Filterkoeffizienten, x = pi*fc/sr) */
