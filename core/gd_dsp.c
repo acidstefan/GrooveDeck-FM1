@@ -217,13 +217,13 @@ static float g_rev[GD_REVERB_LEN];
 static int g_delayOwner = -1, g_revOwner = -1;
 static int g_combOff[2][8], g_combLen[2][8], g_apOff[2][4], g_apLen[2][4];
 
-static inline float s16f(int16_t v) { return (float)v * (1.0f / 16384.0f); }
+/* Delay-Speicher: 16 Bit mit Wurzel-Kennlinie (Wert = 2 * (z/32768)^2). Leise Toene bekommen viel feinere Stufen als
+   laute; gleichmaessige Stufen rauschten hoerbar, solange ein leiser Ton ausklang. Lesen kostet nur eine Multiplikation */
+static inline float s16f(int16_t v) { const float f = (float)v; return f * gd_absf(f) * (1.0f / 536870912.0f); }
 static inline int16_t f16s(float x)
 {
-    x *= 16384.0f;
-    if (x > 32767.0f) x = 32767.0f;
-    if (x < -32768.0f) x = -32768.0f;
-    return (int16_t)(x >= 0.0f ? x + 0.5f : x - 0.5f);
+    float y = gd_sqrt(gd_minf(gd_absf(x), 1.999f) * 536870912.0f) + 0.5f;
+    return (int16_t)(x < 0.0f ? -y : y);
 }
 
 static void reverb_layout(float sr)
@@ -280,6 +280,11 @@ static void fx_set(gd_fx *f, int idx, int t, float a, float b)
     fx_clear(f);
 }
 
+__attribute__((noinline)) GD_COLD static void fx_wr(const gd_fx *f, float l, float r)
+{
+    g_delay[0][f->wp] = f16s(l);
+    g_delay[1][f->wp] = f16s(r);
+}
 static inline float fx_rd(const gd_fx *f, int ch, float d)
 {
     const int N = GD_DELAY_LEN;
@@ -346,8 +351,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             d = gd_clampf(d, 2.0f, (float)(GD_DELAY_LEN - 4));
             fb = f->e2 * 0.9f;
             wl = fx_rd(f, 0, d); wr = fx_rd(f, 1, d);
-            g_delay[0][f->wp] = f16s(in[0] + fb * (f->type == 1 ? wr : wl));
-            g_delay[1][f->wp] = f16s(in[1] + fb * (f->type == 1 ? wl : wr));
+            fx_wr(f, in[0] + fb * (f->type == 1 ? wr : wl), in[1] + fb * (f->type == 1 ? wl : wr));
             out[0] = in[0] * 0.7f + wl * 0.7f;
             out[1] = in[1] * 0.7f + wr * 0.7f;
             break;
@@ -364,8 +368,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
                 const float sn = gd_sin01(f->lfo + (ch == 1 ? 0.5f : 0.0f));
                 w[ch] = fx_rd(f, ch, gd_clampf((base + dep * sn) * sr, 2.0f, (float)(GD_DELAY_LEN - 4)));
             }
-            g_delay[0][f->wp] = f16s(in[0] + fb * w[0]);
-            g_delay[1][f->wp] = f16s(in[1] + fb * w[1]);
+            fx_wr(f, in[0] + fb * w[0], in[1] + fb * w[1]);
             out[0] = in[0] * 0.6f + w[0] * 0.6f;
             out[1] = in[1] * 0.6f + w[1] * 0.6f;
             break;
@@ -374,8 +377,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             const float len = gd_clampf((0.01f + 0.11f * f->e1) * sr, 64.0f, (float)(GD_DELAY_LEN - 4) * 0.5f);
             float w[2] = { 0.0f, 0.0f }, before;
             int h;
-            g_delay[0][f->wp] = f16s(in[0]);
-            g_delay[1][f->wp] = f16s(in[1]);
+            fx_wr(f, in[0], in[1]);
             GD_COMPACT for (h = 0; h < 2; ++h) {
                 const float ph = f->grainPh + (h == 1 ? 0.5f : 0.0f);
                 const float pp = ph - gd_floorf(ph);
@@ -440,8 +442,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             const float ratio = gd_exp2((f->e1 - 0.5f) * 2.0f);
             float w[2] = { 0.0f, 0.0f };
             int h;
-            g_delay[0][f->wp] = f16s(in[0]);
-            g_delay[1][f->wp] = f16s(in[1]);
+            fx_wr(f, in[0], in[1]);
             GD_COMPACT for (h = 0; h < 2; ++h) {
                 float p = f->psPh + (h == 1 ? 0.5f : 0.0f), g;
                 p -= gd_floorf(p);
