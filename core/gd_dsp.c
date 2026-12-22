@@ -1280,6 +1280,7 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
             x[i] = tri ? tri01(ph) : gd_sin01u(ph);
         }
         v->ph1 = ph;
+        v->o2 = perS ? hz : hz * tp[c - 1];   /* Tonhoehe fuer soft_edges (o2 brauchen sonst nur BS/LD) */
     } else {
         const synth_def *def = &k_defs[part];
         const float hpA = v->hpA;   /* 0: ohne Hochpass */
@@ -1804,6 +1805,24 @@ __attribute__((noinline)) GD_COLD GD_HOT static void shed_quietest(gd_engine *e)
 #define MESS_ON (void)0
 #define MESS_OFF(w) (void)0
 #endif
+/* Hinter allen Verzerrern einer Drum (LOW BOOST, OVERDRIVE, TUBE): Tiefpass, der der Tonhoehe folgt. Tiefe Toene werden
+   dort zum Rechteck, dessen Flanken ein kleiner Lautsprecher als Knacksen wiedergibt. Der helle Anschlag (hohe Tonhoehe)
+   und Toene ueber ~200 Hz bleiben, wie sie sind; ohne Verzerrung ist der Filter aus */
+__attribute__((noinline)) GD_COLD GD_HOT static void soft_edges(gd_part *P, float *s, float *x, int c)
+{
+    const float f = P->v[0].o2, m = gd_minf(1.0f, 2.0f * (P->p[PF_LOWBOOST] + P->p[PF_OVERDRIVE] + P->p[PF_TUBE]));
+    const float a = GD_TWO_PI * 5.0f * f * (1.0f + f * f * 135000.0f);   /* 1/(120 Hz / 44100)^2 */
+    float p = s[0], p2 = s[1];
+    int i;
+    if (f <= 0.0f || a >= 1.0f || m <= 0.0f) p = p2 = x[c - 1];
+    else GD_COMPACT for (i = 0; i < c; ++i) {
+        p += a * (x[i] - p);
+        p2 += a * (p - p2);
+        x[i] += m * (p2 - x[i]);
+    }
+    s[0] = p; s[1] = p2;
+}
+
 GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 {
     const float binc = e->bpm / (60.0f * e->sr);
@@ -1874,6 +1893,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
                 P->xl = P->xr = xl; P->yl = P->yr = yl;
                 gl = P->panL; gr = P->panR;
             }
+            if (part <= 3) soft_edges(P, P->se, pl, c);
             MESS_OFF(0);
             GD_COMPACT for (i = 0; i < c; ++i) { const float s = pl[i]; bl[i] += s * gl; br[i] += s * gr; }
             GD_COMPACT for (i = 0; i < c; i += 4) if (gd_absf(pl[i]) > pk) pk = gd_absf(pl[i]);   /* Anzeige: jedes vierte Sample */
@@ -1901,6 +1921,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             GD_COMPACT for (i = 0; i < c; ++i) pr[i] = tube_stage(&xl, pr[i], drv, &tk, &yl);
             P->xr = xl; P->yr = yl;
         }
+        if (part <= 3) { soft_edges(P, P->se, pl, c); soft_edges(P, P->se + 2, pr, c); }
         {
             float pk = P->meter * mfall;
             for (i = 0; i < c; ++i) { bus->b[b][0][i] += pl[i]; bus->b[b][1][i] += pr[i]; }

@@ -112,6 +112,7 @@ typedef struct {
     float meter;      /* Spitzenpegel des Kanals (Mixer-Anzeige), faellt je Block ab */
     int rollIdx;      /* Wiederholungen seit der Note (SCHNELLER/LANGSAMER/ECHO/FLAM) */
     float xl, yl, xr, yr;
+    float se[4];      /* soft_edges: Zustand links/rechts */
     tube_k tk;
     float lfoInc, plfoInc;   /* LFO-Phasenschritt je Sample */
     float menvC, pmC; /* Huellkurven-Faktor (LFO, PMOD) fuer einen ganzen Block */
