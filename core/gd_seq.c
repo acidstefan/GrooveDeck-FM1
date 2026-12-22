@@ -206,7 +206,7 @@ GD_COLD static void process_arp(gd_seq *s, float b0, float b1)
             gd_arp_pool pool;
             const float g = gd_arp_grid_beats(A.grid);
             long k, k0, k1;
-            gd_arp_build_pool(&A, R->held, R->nHeld, &pool, A.style != 5);
+            int built = 0;
             k0 = gd_floorl(b0 / g) - 1;
             k1 = gd_ceill(b1 / g) + 1;
             for (k = k0; k <= k1; ++k) {
@@ -215,6 +215,8 @@ GD_COLD static void process_arp(gd_seq *s, float b0, float b1)
                 float base, v;
                 int vel;
                 if (t < b0 || t >= b1) continue;
+                /* erst wenn eine Note faellig ist (je Block gerechnet kostete das ~10 % von Kern 1) */
+                if (!built) { gd_arp_build_pool(&A, R->held, R->nHeld, &pool, A.style != 5); built = 1; }
                 o = gd_arp_pick(k, &pool, &A, &R->rng);
                 if (o.n == 0) continue;
                 base = (float)R->lastVel;

@@ -76,6 +76,8 @@ typedef struct {
     int fcnt;
     gd_svf svf;
     gd_ladder lad;
+    gd_svf x2;         /* Filter 18/24/36 dB: Koeffizienten der weiteren Stufen (Zustand in lad.s) */
+    float opG;         /* 18 dB: Ein-Pol-Stufe */
     /* Akkord (paraphon): weitere Noten derselben Stimme, nur eigene Oszillatoren; Filter, Verzerrung und Huellkurve
        rechnet die Stimme einmal fuer alle */
     float fOct, fRes, fBase;   /* Stand der Filterkoeffizienten: neu gerechnet wird nur bei hoerbarer Aenderung */
@@ -114,7 +116,8 @@ typedef struct {
     float fxVal;      /* letzter Wert des Effekt-LFO */
     int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
     int need;         /* LFO/PMOD laufen (lfo_needed), aus gd_part_update */
-    int lean;         /* Drum ohne Filter, Verzerrung usw.: kurzer Rechenweg drum_lean, aus gd_part_update */
+    int lean;         /* Drum ohne Overdrive und LFO auf Pegel/Pan: kurzer Rechenweg drum_lean, aus part_update */
+    int fopen;        /* Tiefpass ganz offen, nichts moduliert ihn: Filter entfaellt */
     float gl, gr;     /* dazu: Pegel links/rechts */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
@@ -170,12 +173,10 @@ typedef struct {
     uint32_t activity; /* Bit je Part: Note seit letztem Abholen */
 } gd_engine;
 
+/* Rechenblock: am Geraet auch das Sequencer-Raster (0,73 ms). 16 Samples kosteten dort je Haeppchen zu viel Verwaltung
+   (fester Anteil ~13 % fuer die Drums und ~16 % fuer Sequencer/Bedienung von Kern 1) */
 #ifndef GD_BLK
-#ifdef GD_TARGET_FM1
-#define GD_BLK 16   /* = Sequencer-Raster; kleinere Bus-Puffer fuer die Zwei-Kern-Pipeline */
-#else
 #define GD_BLK 32
-#endif
 #endif
 typedef struct { float b[4][2][GD_BLK]; int c; } gd_bus;
 
