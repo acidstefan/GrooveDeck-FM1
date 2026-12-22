@@ -1720,11 +1720,13 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             const tube_k tk = P->tk;
             const float drv = P->p[PF_TUBE];
             float xl = P->xl, yl = P->yl;
-            GD_COMPACT for (i = 0; i < c; ++i) pl[i] = tube_stage(&xl, pl[i], drv, &tk, &yl);
+            GD_COMPACT for (i = 0; i < c; ++i) {
+                const float y = tube_stage(&xl, pl[i], drv, &tk, &yl);
+                pl[i] = y;
+                if (same) pr[i] = y;   /* links = rechts (Panorama Mitte): nur einmal rechnen */
+            }
             P->xl = xl; P->yl = yl;
-            if (same) {   /* links = rechts (Panorama Mitte): nur einmal rechnen */
-                GD_COMPACT for (i = 0; i < c; ++i) pr[i] = pl[i];
-            } else {
+            if (!same) {
                 xl = P->xr; yl = P->yr;
                 GD_COMPACT for (i = 0; i < c; ++i) pr[i] = tube_stage(&xl, pr[i], drv, &tk, &yl);
             }
