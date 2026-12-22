@@ -743,9 +743,10 @@ GD_COLD static void part_update(gd_engine *e, int part)
     rel = (gd_clampf(q[PF_ACCDECAY], 0.0f, 1.0f) - 0.5f) * 2.0f;
     P->accCoef = gd_exp(-6.9f / (decayT * gd_exp2(2.0f * rel) * sr));
     P->sweepCoef = gd_exp(-6.9f / (swT[gd_clampi(gd_roundi(q[PF_SWEEPSPD]), 0, 2)] * sr));
-    {   /* MUFFLER: 1, 2 wie bisher (5 kHz, 2,2 kHz, 6 dB); 3-5 weitere 6 dB; 6-10 mit 12 dB (zwei Stufen) */
-        static const float mfHz[11] = { 2200.0f, 5000.0f, 2200.0f, 8000.0f, 3500.0f, 1200.0f, 8000.0f, 5000.0f, 3500.0f, 2200.0f, 1200.0f };
-        mf = gd_clampi(gd_roundi(q[PF_MUFFLER]), 0, 10);
+    {   /* MUFFLER: 1, 2 wie bisher (5 kHz, 2,2 kHz, 6 dB); 3-5 weitere 6 dB; 6-12 mit 12 dB (zwei Stufen); 11, 12 (600, 250 Hz)
+           halten bei Bassdrums die Rechteckflanken von OVERDRIVE aus kleinen Lautsprechern heraus */
+        static const float mfHz[13] = { 2200.0f, 5000.0f, 2200.0f, 8000.0f, 3500.0f, 1200.0f, 8000.0f, 5000.0f, 3500.0f, 2200.0f, 1200.0f, 600.0f, 250.0f };
+        mf = gd_clampi(gd_roundi(q[PF_MUFFLER]), 0, 12);
         P->mufA = 1.0f - gd_exp(-GD_TWO_PI * mfHz[mf] / sr);
         P->mufTwo = mf >= 6 ? 1.0f : 0.0f;
     }

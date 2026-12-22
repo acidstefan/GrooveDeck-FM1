@@ -22,7 +22,7 @@ static const char *const N_STEREO[] = { "STEREO", "MONO", "NUR LINKS", "NUR RECH
 static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 
 static const char *const N_PMTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG", "NOISE", "SINUS" };
-static const char *const N_MUFF[] = { "AUS", "5k 6dB", "2.2k 6dB", "8k 6dB", "3.5k 6dB", "1.2k 6dB", "8k 12dB", "5k 12dB", "3.5k 12dB", "2.2k 12dB", "1.2k 12dB" };
+static const char *const N_MUFF[] = { "AUS", "5k 6dB", "2.2k 6dB", "8k 6dB", "3.5k 6dB", "1.2k 6dB", "8k 12dB", "5k 12dB", "3.5k 12dB", "2.2k 12dB", "1.2k 12dB", "600 12dB", "250 12dB" };
 static const char *const N_AMPEG[] = { "HALTEN", "AUSKLINGEN" };
 static const char *const N_GLIDE[] = { "ZEIT", "INTERVALL" };
 static const char *const N_LMODE[] = { "EINMAL", "LOOP", "TAKT", "TAKT+LOOP", "BPM EINMAL", "BPM LOOP" };
@@ -50,7 +50,7 @@ static const gd_ppage P_KANAL = { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN,
                                              U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT) } };
 static const gd_ppage P_FILTER = { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } };
 static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_FTYPE), CH("STEILHEIT", PF_FLTMODEL, 3, N_FMODEL), U("OVERDRIVE", PF_OVERDRIVE, U_PCT),
-                                                  CH("MUFFLER", PF_MUFFLER, 10, N_MUFF) } };
+                                                  CH("MUFFLER", PF_MUFFLER, 12, N_MUFF) } };
 static const gd_ppage P_KLANG = { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), CH("QUELLE", PF_SRC, 2, N_SRC) } };
 static const gd_ppage P_AKZ_D = { "AKZENT/ROLL", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), CH("ROLL", PF_ROLL, 9, N_ROLL) } };
 static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };
