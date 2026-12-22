@@ -381,15 +381,15 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             int h;
             g_delay[0][f->wp] = f16s(in[0]);
             g_delay[1][f->wp] = f16s(in[1]);
-            for (h = 0; h < 2; ++h) {
+            GD_COMPACT for (h = 0; h < 2; ++h) {
                 const float ph = f->grainPh + (h == 1 ? 0.5f : 0.0f);
                 const float pp = ph - gd_floorf(ph);
                 const float win = 1.0f - gd_absf(2.0f * pp - 1.0f);
-                for (ch = 0; ch < 2; ++ch) w[ch] += fx_rd(f, ch, 4.0f + f->grainOff[h] * len * 0.5f + pp * len) * win;
+                GD_COMPACT for (ch = 0; ch < 2; ++ch) w[ch] += fx_rd(f, ch, 4.0f + f->grainOff[h] * len * 0.5f + pp * len) * win;
             }
             before = f->grainPh;
             f->grainPh += 1.0f / len;
-            for (h = 0; h < 2; ++h) {
+            GD_COMPACT for (h = 0; h < 2; ++h) {
                 const float a = before + (h == 1 ? 0.5f : 0.0f), b = f->grainPh + (h == 1 ? 0.5f : 0.0f);
                 if (gd_floorf(b) > gd_floorf(a)) f->grainOff[h] = 0.5f * (gd_rnd(&f->rng) + 1.0f);
             }
@@ -405,9 +405,9 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             t = gd_tan(GD_PI * gd_minf(fc, sr * 0.45f) / sr);
             a = (t - 1.0f) / (t + 1.0f);
             fb = 0.85f * f->e2;
-            for (ch = 0; ch < 2; ++ch) {
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) {
                 float x = in[ch] + fb * f->phFb[ch];
-                for (s = 0; s < 4; ++s) {
+                GD_COMPACT for (s = 0; s < 4; ++s) {
                     const float y = a * x + f->phZ[ch][s];
                     f->phZ[ch][s] = x - a * y;
                     x = y;
@@ -421,7 +421,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             float c;
             f->lfo += 20.0f * pw_n(100.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             c = gd_sin01(f->lfo);
-            for (ch = 0; ch < 2; ++ch) out[ch] = in[ch] * (1.0f - f->e2) + in[ch] * c * f->e2;
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) out[ch] = in[ch] * (1.0f - f->e2) + in[ch] * c * f->e2;
             break;
         }
         case 8: { /* TALKING MOD */
@@ -432,9 +432,9 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
                 f->fcnt = 0;
                 svf_set(&f->formA, 700.0f + (300.0f - 700.0f) * m, 0.85f, sr);
                 svf_set(&f->formB, 1200.0f + (2300.0f - 1200.0f) * m, 0.85f, sr);
-                for (ch = 0; ch < 2; ++ch) { svf_copy(&f->svfA[ch], &f->formA); svf_copy(&f->svfB[ch], &f->formB); }
+                GD_COMPACT for (ch = 0; ch < 2; ++ch) { svf_copy(&f->svfA[ch], &f->formA); svf_copy(&f->svfB[ch], &f->formB); }
             }
-            for (ch = 0; ch < 2; ++ch) {
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) {
                 const float wet = svf_n(&f->svfA[ch], in[ch], 2) + svf_n(&f->svfB[ch], in[ch], 2);
                 out[ch] = in[ch] * (1.0f - 0.8f * f->e2) + wet * 1.5f * f->e2;
             }
@@ -447,15 +447,15 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             int h;
             g_delay[0][f->wp] = f16s(in[0]);
             g_delay[1][f->wp] = f16s(in[1]);
-            for (h = 0; h < 2; ++h) {
+            GD_COMPACT for (h = 0; h < 2; ++h) {
                 float p = f->psPh + (h == 1 ? 0.5f : 0.0f), g;
                 p -= gd_floorf(p);
                 g = 1.0f - gd_absf(2.0f * p - 1.0f);
-                for (ch = 0; ch < 2; ++ch) w[ch] += fx_rd(f, ch, 2.0f + p * win) * g;
+                GD_COMPACT for (ch = 0; ch < 2; ++ch) w[ch] += fx_rd(f, ch, 2.0f + p * win) * g;
             }
             f->psPh += (1.0f - ratio) / win;
             f->psPh -= gd_floorf(f->psPh);
-            for (ch = 0; ch < 2; ++ch) out[ch] = in[ch] * (1.0f - f->e2) + w[ch] * f->e2;
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) out[ch] = in[ch] * (1.0f - f->e2) + w[ch] * f->e2;
             break;
         }
         case 10: { /* COMPRESSOR */
@@ -473,7 +473,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         case 11: { /* DISTORTION */
             const float g = 1.0f + 40.0f * f->e1 * f->e1;
             const float lv = (0.3f + 0.9f * f->e2) / gd_sqrt(gd_sqrt(g));
-            for (ch = 0; ch < 2; ++ch) out[ch] = gd_tanh(g * in[ch]) * lv;
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) out[ch] = gd_tanh(g * in[ch]) * lv;
             break;
         }
         case 12: { /* DECIMATOR */
@@ -505,7 +505,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
                 f->bq[3] = (-2.0f * cw) / a0;
                 f->bq[4] = (1.0f - alpha / A) / a0;
             }
-            for (ch = 0; ch < 2; ++ch) {
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) {
                 const float y = f->bq[0] * in[ch] + f->bqZ[ch][0];
                 f->bqZ[ch][0] = f->bq[1] * in[ch] - f->bq[3] * y + f->bqZ[ch][1];
                 f->bqZ[ch][1] = f->bq[2] * in[ch] - f->bq[4] * y;
@@ -521,7 +521,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
                 svf_set(&f->filt, fc, f->e2, sr);
                 svf_set(&f->filt2, fc, 0.0f, sr);   /* zweite Stufe ohne Resonanz: zusammen 24 dB/Oktave */
             }
-            for (ch = 0; ch < 2; ++ch) {
+            GD_COMPACT for (ch = 0; ch < 2; ++ch) {
                 svf_copy(&f->svfF[ch], &f->filt);
                 svf_copy(&f->svfF2[ch], &f->filt2);
                 out[ch] = svf_n(&f->svfF2[ch], svf_n(&f->svfF[ch], in[ch], f->type == 14 ? 0 : 1), f->type == 14 ? 0 : 1);
@@ -1753,6 +1753,23 @@ __attribute__((noinline)) GD_COLD GD_HOT static void shed_part(gd_engine *e, gd_
 uint32_t gd_audio_now(void);
 uint32_t gd_audio_since(uint32_t start);
 #endif
+/* Notstufe des Ueberlastschutzes (shed 3, weniger als 4,4 ms Vorrat): klingen viele Drums zugleich und keine ist schon
+   leise, die leiseste (unter -10 dB, aelter als 50 ms) ausblenden - immer nur eine zur Zeit */
+__attribute__((noinline)) GD_COLD GD_HOT static void shed_quietest(gd_engine *e)
+{
+    gd_voice *q = 0;
+    float ql = 1e9f;
+    int p;
+    GD_COMPACT for (p = 0; p <= 8; ++p) {
+        gd_voice *v = &e->parts[p].v[0];
+        const float l = v->amp * v->vel * e->parts[p].gm;
+        if (!v->active) continue;
+        if (v->kf > 0.0f) return;
+        if (!v->smp && v->t > 0.05f && v->amp < 0.3f && l < ql) { q = v; ql = l; }
+    }
+    if (q) q->kf = 1.0f;
+}
+
 #if defined(GD_MESS) && GD_MESS
 #define MESS_ON const uint32_t mt0 = gd_audio_now()
 #define MESS_OFF(w) do { e->mt[w] += gd_audio_since(mt0); ++e->mn[w]; } while (0)
@@ -1774,6 +1791,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
     if (c > GD_BLK) c = GD_BLK;
     bus->c = c;
     GD_ZERO(&bus->b[0][0][0], 8 * GD_BLK);
+    if (e->shed > 2) shed_quietest(e);
     for (part = 0; part < GD_PARTS; ++part) {
         gd_part *P;
 #if defined(GD_FM1OPEN) && GD_FM1OPEN

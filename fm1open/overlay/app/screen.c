@@ -203,7 +203,8 @@ void gd_core1_render(void)
                 int sh = gd_state.eng.shed;
                 /* Stufe 1 schon bei zwei fehlenden Bloecken, Stufe 2 kurz vor dem Aussetzer (zu fruehes Eingreifen
                    schneidet hoerbar Fahnen ab, obwohl Kern 1 nur kurz hinterherhinkt) */
-                if (fill < 2u * GD_VPB) sh = 2;   /* 5,8 ms Vorrat: das Ausblenden dauert selbst ~5 ms */
+                if (fill < GD_VPB + GD_VPB / 2u) sh = 3;   /* Notstufe */
+                else if (fill < 2u * GD_VPB) sh = 2;   /* 5,8 ms Vorrat: das Ausblenden dauert selbst ~5 ms */
                 else if (fill >= 3u * GD_VPB) sh = 0;
                 gd_state.eng.shed = sh;
                 if (sh) ++gd_shed_n;
