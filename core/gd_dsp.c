@@ -1206,7 +1206,7 @@ __attribute__((noinline)) GD_HOT static void vmod_setup(vmod *M, const gd_part *
         }
         if (dest == 3 && !M->noiseEr) {
             const float pn = 0.25f * gd_clampf(pan0 + m * 0.5f, 0.0f, 1.0f);
-            l = gain * gd_cos01(pn); r = gain * gd_sin01(pn);
+            l = gain * sin01_n(pn + 0.25f); r = gain * sin01_n(pn);
         }
         if (k) {
             M->modA = v->mB; M->dMod = (m - v->mB) * ic;
@@ -1293,16 +1293,14 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
 /* n Samples durch einen SVF (Zustand in Registern, je Art eine Schleife) */
 __attribute__((noinline)) GD_HOT static void svf_run(const gd_svf *f, float *s1, float *s2, float *x, int n, int type)
 {
-    const float a1 = f->a1, a2 = f->a2, a3 = f->a3;
-    /* Ausgang = x * mx + v1 * m1 + v2 * m2: Tiefpass, Hochpass, Bandpass, Bandpass+ */
-    const float mx = type == 1 ? 1.0f : 0.0f, m1 = type == 1 ? -f->k : (type == 2 ? f->k : (type ? 1.0f : 0.0f)), m2 = type ? -mx : 1.0f;
+    const float a1 = f->a1, a2 = f->a2, a3 = f->a3, k = f->k;
     float c1 = *s1, c2 = *s2;
     int i;
     GD_COMPACT for (i = 0; i < n; ++i) {
         const float v3 = x[i] - c2, v1 = a1 * c1 + a2 * v3, v2 = c2 + a2 * c1 + a3 * v3;
         c1 = 2.0f * v1 - c1;
         c2 = 2.0f * v2 - c2;
-        x[i] = type ? x[i] * mx + v1 * m1 + v2 * m2 : v2;
+        x[i] = type == 0 ? v2 : (type == 1 ? x[i] - k * v1 - v2 : (type == 2 ? k * v1 : v1));
     }
     *s1 = c1; *s2 = c2;
 }
@@ -1630,8 +1628,8 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
         if (v->kf > 0.0f) { pre *= v->kf; v->kf *= GD_KF_FADE; if (v->kf < 0.001f) ended = 1; }   /* ~5 ms Ausblenden */
         if (dest == 3 && noiseEr) {
             const float pn = gd_clampf(pan0 + mod * 0.5f, 0.0f, 1.0f);
-            pl[i] += pre * gain * gd_cos01(pn * 0.25f);
-            pr[i] += pre * gain * gd_sin01(pn * 0.25f);
+            pl[i] += pre * gain * sin01_n(pn * 0.25f + 0.25f);   /* selten: PAN als Rauschen */
+            pr[i] += pre * gain * sin01_n(pn * 0.25f);
         } else {
             pl[i] += pre * gL;
             pr[i] += pre * gR;
