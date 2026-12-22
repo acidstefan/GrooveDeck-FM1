@@ -65,7 +65,7 @@ typedef struct {
     unsigned age;
     float t;
     float ph1, ph2;
-    uint32_t mph[6];   /* Metall-Oszillatoren als Festkomma-Phasen (Vorzeichenbit = Rechteck) */
+    uint32_t mph[3];   /* sechs Metall-Oszillatoren, je zwei 16-Bit-Phasen in einem Wort (oberstes Bit = Rechteck) */
     float kf;          /* >0: Stimme wird wegen Ueberlast schnell ausgeblendet (Faktor) */
     const int16_t *smp;   /* Drum-Sample aus dem Kit (statt Synthese), NULL: live */
     uint32_t spos, slen;
@@ -113,6 +113,9 @@ typedef struct {
     int lfoLag;       /* Samples, um die der Effekt-LFO nachhinkt (laeuft ohne Stimme nur jeden vierten Block) */
     float fxVal;      /* letzter Wert des Effekt-LFO */
     int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
+    int need;         /* LFO/PMOD laufen (lfo_needed), aus gd_part_update */
+    int lean;         /* Drum ohne Filter, Verzerrung usw.: kurzer Rechenweg drum_lean, aus gd_part_update */
+    float gl, gr;     /* dazu: Pegel links/rechts */
     int chordMask;    /* Tonstufen (Bit 0..11) fuer LFO-TRANSPOSE bei BS/LD; 0xFFF = Halbtoene */
 } gd_part;
 
