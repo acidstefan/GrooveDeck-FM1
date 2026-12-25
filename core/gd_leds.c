@@ -37,7 +37,8 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
             for (p = 0; p < 11; ++p) {
                 const int muted = gd_seq_muted(s, chan[p]);
                 uint8_t v = muted ? L_OFF : L_DIM;
-                if (chan[p] == part) v = muted ? blink(now, 600u, L_ON, L_OFF) : L_ON;
+                if (a->btnDown[GB_OCTDN] != a->btnDown[GB_OCTUP]) v = muted ? L_OFF : L_ON;   /* Mute/Solo gehalten: hoerbar = hell */
+                else if (chan[p] == part) v = muted ? blink(now, 600u, L_ON, L_OFF) : L_ON;
                 keys[gd_black_key(p)] = v;
             }
         }
@@ -59,12 +60,11 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
     /* ------------------------------------------------ Buttons (14) */
     for (k = 0; k < GB_COUNT; ++k) btn[k] = L_OFF;
     if (a->page >= 0 && a->page < PG_COUNT)
-    {   /* Kanalseiten: ENV leuchtet bei den Filterseiten, EDIT bei Klang/Oszillator; Folgeseiten pulsieren langsam */
-        int pb = pageBtn[a->page];
-        if (a->page == PG_SEL) pb = (a->sub == 1 || a->sub == 2) ? GB_ENV : ((a->sub == 3 || a->sub == 4) ? GB_EDIT : GB_SEL);
-        const int later = a->page == PG_SEL ? (a->sub == 2 || a->sub == 4 || a->sub >= 5) : a->sub > 0;
-        btn[pb] = later ? blink(now, 1000u, L_ON, L_MID) : L_ON;
+    {   /* Kanalseiten: SEL (zurueck) und ENV (vor) leuchten; sonst Folgeseiten pulsierend */
+        btn[pageBtn[a->page]] = a->sub > 0 && a->page != PG_SEL ? blink(now, 1000u, L_ON, L_MID) : L_ON;
+        if (a->page == PG_SEL) btn[GB_ENV] = L_ON;
     }
+    if (a->btnDown[GB_EDIT]) btn[GB_EDIT] = L_ON;
     if (a->page != PG_ARP && (a->eng.parts[GD_KBD1].p[PF_ARP_ON] > 0.5f || a->eng.parts[GD_KBD2].p[PF_ARP_ON] > 0.5f))
         btn[GB_ARP] = L_DIM;                         /* Arp laeuft auf Bass oder Lead */
     btn[GB_SEQ] = a->stepMode ? L_ON : L_OFF;
@@ -72,9 +72,10 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
     *playGreen = s->playing ? (a->extClock ? blink(now, 500u, L_ON, L_MID) : L_ON) : L_OFF;
     btn[GB_REC] = a->rec ? (s->playing ? L_ON : blink(now, 1000u, L_ON, L_OFF)) : L_OFF;
     btn[GB_SAVE] = a->btnDown[GB_SAVE] ? L_ON : (a->dirty ? L_DIM : L_OFF);
-    if (a->stepMode) {                               /* STEP: Oktavtasten zeigen, ob es links/rechts weitere Seiten gibt */
-        btn[GB_OCTDN] = a->stepPage > 0 ? L_MID : L_OFF;
-        btn[GB_OCTUP] = a->stepPage < pages - 1 ? L_MID : L_OFF;
+    if (a->stepMode) {                               /* STEP: OCT- Mute aktiv, OCT+ Solo aktiv; mit EDIT: weitere Step-Seiten */
+        const int ed = a->btnDown[GB_EDIT];
+        btn[GB_OCTDN] = (ed ? a->stepPage > 0 : s->muteMask != 0) ? L_ON : L_OFF;
+        btn[GB_OCTUP] = (ed ? a->stepPage < pages - 1 : s->soloMask != 0) ? L_ON : L_OFF;
     } else {                                         /* PLAY: Oktave wie die Werks-Firmware */
         const int o = a->octave, m = o < 0 ? -o : o;
         const uint8_t v = m == 0 ? L_OFF : m == 1 ? blink(now, 1000u, L_ON, L_OFF) : m == 2 ? blink(now, 300u, L_ON, L_OFF) : L_ON;

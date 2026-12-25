@@ -81,12 +81,14 @@ Status: **umgesetzt** = Verhalten in `core/` programmiert und am PC getestet. **
 
 | Button | Drücken | Halten / Kombination | LED |
 |---|---|---|---|
-| HOME, ENV, LFO, EDIT, FX, GLO, ARP, SEL | Reglerseite wählen; erneut drücken = Seite B | HOME lang: Bluetooth (noch nicht unterstützt) | Seite A: an, Seite B: pulsiert; ARP glimmt, wenn ein Arpeggiator läuft |
+| HOME, LFO, FX, GLO, ARP | Reglerseite wählen; erneut drücken = nächste Seite | – | erste Seite: an, weitere: pulsiert; ARP glimmt, wenn ein Arpeggiator läuft |
+| SEL, ENV | Kanalseiten: SEL zurück, ENV vor; von anderen Seiten zur zuletzt benutzten Kanalseite | SEL + SAVE: Gesichertes laden | beide an auf den Kanalseiten |
+| EDIT | frei | halten + OCT−/OCT+: Step-Seite | an, solange gehalten |
 | SEQ | Tastatur: STEP (weiße Tasten = Steps, schwarze = Zusatzfunktionen) ↔ PLAY (Tasten spielen) | – | an im STEP-Modus |
 | PLAY/STOP | Start/Stopp | – | grün beim Spielen (blinkt bei externer Clock), weiß im Stopp |
 | REC | Live-Aufnahme an/aus | – | rot; blinkt, solange angehalten |
 | SAVE | – | halten (0,8 s): sichern; SEL + SAVE: Gesichertes laden | glimmt bei ungesicherten Änderungen, hell beim Halten |
-| OCT−, OCT+ | STEP: Step-Seite (beim Loslassen); PLAY: Oktave ±3 | beide zusammen: Oktave, Transpose und Step-Seite auf 0; halten + ALGORITHM: Transpose | STEP: zeigt weitere Seiten links/rechts; PLAY: Oktave wie Werks-Firmware (±1 langsam, ±2 schnell blinkend, ±3 an) |
+| OCT−, OCT+ | PLAY: Oktave ±3; STEP: OCT+ kurz = Solo und Mute aufheben | STEP: OCT− halten + Kanal = Mute, OCT+ halten + Kanal = Solo; beide zusammen: Oktave, Transpose und Step-Seite auf 0; halten + ALGORITHM: Transpose | STEP: OCT− Mute aktiv, OCT+ Solo aktiv; PLAY: Oktave |
 
 ### Tastatur und Tasten-LEDs
 
@@ -95,7 +97,7 @@ Die Klaviatur hat 27 Tasten: unten 16 weiße, oben 11 schwarze. SEQ schaltet zwi
 | Modus | Tasten | LEDs |
 |---|---|---|
 | STEP | weiße Tasten 1–16: Step an/aus auf der aktuellen Seite (Bass/Lead mit der Step-Note); es klingt nichts | Steps an; laufender Step blinkt; Zählzeiten schwach |
-| STEP | schwarze Tasten 1–11: Kanal wählen (BD SD TM PC CP CH OH CY C2 BS LD) · mit OCT− und OCT+ gehalten: Kanal stumm/an · Step-Seiten mit OCT−/OCT+ | gewählter Kanal hell (stumm: blinkt), stumme aus, übrige schwach |
+| STEP | schwarze Tasten 1–11: Kanal wählen (BD SD TM PC CP CH OH CY C2 BS LD) · OCT− gehalten: Mute, OCT+ gehalten: Solo (ein gemeinsamer Zustand wie bei den Electribes) · Step-Seiten mit EDIT + OCT−/OCT+ | gewählter Kanal hell (stumm: blinkt), stumme aus, übrige schwach |
 | PLAY, Drums | 1–9 (von links, chromatisch): die neun Drums (Fingerdrumming) | Taste blitzt beim Auslösen des Drums auf, auch vom Sequencer |
 | PLAY, Bass/Lead | chromatisch (Oktave/Transpose), über Arp/Chord, falls an; die zuletzt gespielte Note wird Step-Note | alle klingenden Töne, auch vom Arpeggiator und Sequencer |
 
@@ -119,14 +121,33 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 | Seite | A | B |
 |---|---|---|
 | HOME | Cutoff, Reso, EG Int, Level | Pan, EG Time, Tube, Mute |
-| ENV | Cutoff, Reso, EG Int, EG Time | Filtertyp, Modell (SVF/303/Ladder), Acc Sweep, Overdrive |
-| LFO | Typ, Tiefe, Tempo, Ziel | Sinus, Noise, BPM-Sync, Takt-LFO |
-| EDIT Drums | Pitch, Amp Decay, Low Boost, Pan | Quelle (Sinus/Dreieck), Tube, Roll, Pitch-Mod |
-| EDIT Bass/Lead | OSC1, OSC2, OSC2 Pitch, OSC Bal | OSC Mod, Glide, Dist, Tracking |
 | FX | FX1 Typ, Edit 1, Edit 2, FX Send | FX2 Typ, Edit 1, Edit 2, FX-Wahl |
 | GLO | Tempo, Pattern-Länge (1–64), Gate, Soundgoodizer | Stil, Auto-Pegel, Master Tube, FX-Kette |
 | ARP | Arp an, Style, Grid, Oktaven | Chord an, Akkordform, Voicing, Arp Gate |
-| SEL | Kanal-Preset, Mute, Level, Sweep-Tempo | – |
+
+### Kanalseiten (SEL zurück, ENV vor) und LFO
+
+| Drums | Regler 1 | Regler 2 | Regler 3 | Regler 4 |
+|---|---|---|---|---|
+| 1 KANAL | KANAL-PRESET | QUELLE | PITCH | AMP DECAY |
+| 2 PMOD | PMOD TYP | PMOD TIEFE | PMOD TEMPO | LOW BOOST |
+| 3 FILTER | CUTOFF | RESO | EG INT | EG TIME |
+| 4 FILTER 2 | FLT TYP | STEILHEIT | OVERDRIVE | MUFFLER |
+| 5 TUBE/DUCKING | TUBE | FLT FM | DUCKING (nicht BD) | GOODIZER |
+| 6 AKZENT/ROLL | ACC SWEEP | ACC DECAY | SWEEP TEMPO | ROLL |
+
+| Bass/Lead | Regler 1 | Regler 2 | Regler 3 | Regler 4 |
+|---|---|---|---|---|
+| 1 OSZILLATOR | KANAL-PRESET | OSC1 | OSC2 | OSC2 PITCH |
+| 2 OSZ/AMP | OSC BAL | OSC MOD | AMP DECAY | AMP EG |
+| 3–6 | wie Drums 2–5 | | | |
+| 7 AKZENT | ACC SWEEP | ACC DECAY | SWEEP TEMPO | MONO |
+| 8 GLIDE/DIST | GLIDE | GLIDE ART | DIST | TRACKING |
+
+| LFO | Regler 1 | Regler 2 | Regler 3 | Regler 4 |
+|---|---|---|---|---|
+| 1 | MOD TYP | MOD TIEFE | MOD TEMPO | MOD ZIEL |
+| 2 | LFO MODUS | LFO AN/AUS | – | – |
 
 ![Bildschirm und Bedienfeld-LEDs aus der PC-Simulation](docs/leds.png)
 

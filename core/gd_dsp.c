@@ -174,7 +174,7 @@ float gd_part_default(int part, int f)
     }
     if (f == PF_LEVEL) return 0.8f;
     if (f == PF_PAN) return 0.5f;
-    if (f == PF_CUTOFF) return 1.0f;
+    if (f == PF_CUTOFF || f == PF_LFOON) return 1.0f;
     if (f == PF_EGINT || f == PF_MODDEPTH) return 0.5f;
     if (f == PF_PITCH && !gd_is_kbd(part)) return 0.5f;
     return 0.0f;
@@ -720,6 +720,8 @@ GD_COLD static tube_k tube_coef(float drive)
     return k;
 }
 static int fx_dest(const gd_part *P, int part);
+/* wirkt der LFO (oder blendet er gerade aus)? */
+static int lfo_on(const gd_part *P) { return gd_maxf(gd_absf(P->md - 0.5f), gd_absf(P->mdT - 0.5f)) > 0.0005f; }
 /* periodische Tonhoehen-Modulation einer Drum (LFO-Ziel PITCH ohne Rauschen/Huelle, PMOD SAW/SQR/TRI/S&H/SINUS):
    wird nicht ins Kit gerechnet, sondern beim Abspielen des Samples als Tonhoehe angewandt. 1 LFO, 2 PMOD */
 GD_COLD static int smp_pitch_mods(const float *q)
@@ -785,11 +787,17 @@ GD_COLD static void part_update(gd_engine *e, int part)
     P->erBase = 20.0f * gd_powf(600.0f, gd_clampf(q[PF_PITCH], 0.0f, 1.0f));
     P->osc2Ratio = gd_exp2(-1.0f + 5.0f * q[PF_OSC2P]);
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
+    {   /* LFO AN/AUS blendet, alles andere wirkt sofort (TRANSPOSE bei BS/LD ebenso: ganze Toene) */
+        const int on = q[PF_LFOON] > 0.5f ? 2 : 1, still = !P->lfoOn || (P->md == P->mdT && on == P->lfoOn);
+        P->mdT = on > 1 ? q[PF_MODDEPTH] : 0.5f;
+        if (still || (gd_is_kbd(part) && gd_roundi(q[PF_MODDEST]) == 0)) P->md = P->mdT;
+        P->lfoOn = on;
+    }
     P->fxd = fx_dest(P, part);
     P->smpPm = GD_KIT && part < 12 ? smp_pitch_mods(q) : 0;
     P->need = lfo_needed(P, part);
     {   /* kurzer Rechenweg der Drums, Filter offen */
-        const int lfo = gd_absf(q[PF_MODDEPTH] - 0.5f) > 0.0004f, dst = gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
+        const int lfo = lfo_on(P), dst = gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
         const float g = gd_maxf(0.0f, q[PF_LEVEL]) * 0.5f * 1.41421356f * e->g[GP_LEVELMAX], pan = 0.25f * gd_clampf(q[PF_PAN], 0.0f, 1.0f);
         const int sl = gd_roundi(q[PF_FLTMODEL]);
         P->lean = part <= 8 && !(lfo && (dst == 2 || dst == 3));
@@ -992,7 +1000,7 @@ GD_HOT static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, in
     }
     if (need & 2) {
         L->pph[0] = P->plfoPh; L->psh[0] = P->plfoSh;
-        lfo_step(P, &P->plfoPh, &P->plfoSh, q[PF_PMSPEED], q[PF_PMBAR] > 0.5f, q[PF_PMLOOP] > 0.5f, P->plfoInc * (float)c, beat, e->barBase);
+        lfo_step(P, &P->plfoPh, &P->plfoSh, q[PF_PMSPEED], q[PF_PMBAR] > 0.5f, 1, P->plfoInc * (float)c, beat, e->barBase);
         L->pph[1] = P->plfoPh; L->psh[1] = P->plfoSh;
     }
 }
@@ -1018,7 +1026,7 @@ GD_HOT static int lfo_type(const float *q) { return q[PF_MODNOISE] > 0.5f ? 5 : 
 __attribute__((noinline)) GD_COLD static int fx_dest(const gd_part *P, int part)
 {
     const int d = gd_roundi(P->p[PF_MODDEST]);
-    if (part == GD_AUDIOIN || d < 4 || gd_absf((P->p[PF_MODDEPTH] - 0.5f) * 2.0f) <= 0.001f) return -1;
+    if (part == GD_AUDIOIN || d < 4 || !lfo_on(P)) return -1;
     return gd_clampi(d, 4, GD_MDEST_N - 1) - 4;
 }
 
@@ -1034,7 +1042,7 @@ __attribute__((noinline)) GD_HOT static void fx_part_mod(gd_engine *e, gd_part *
         P->lfoLag = 0;
         lfo_run(e, P, e->beatPos - binc * (float)(n - c), binc, n, L, 1 | need);
         if (t == 4) P->fxEnv *= gd_powf(P->menvCoef, (float)n);
-        P->fxVal = mod_val(L, 1, 0, t, P->fxEnv) * (q[PF_MODDEPTH] - 0.5f) * 2.0f;
+        P->fxVal = mod_val(L, 1, 0, t, P->fxEnv) * (P->md - 0.5f) * 2.0f;
     }
     acc[P->fxd] += P->fxVal;
     ++cnt[P->fxd];
@@ -1063,7 +1071,7 @@ GD_COLD static int lfo_needed(const gd_part *P, int part)   /* Bit 0 LFO, Bit 1 
 {
     const float *q = P->p;
     int need = 0;
-    if (gd_absf(q[PF_MODDEPTH] - 0.5f) > 0.0005f) {
+    if (lfo_on(P)) {
         const int t = lfo_type(q);
         if (t != 4 && (t != 5 || part > 8)) need = 1;
     }
@@ -1155,7 +1163,7 @@ __attribute__((noinline)) GD_COLD static void play_sample_pitched(const gd_part 
     float a = 0.0f, b = 0.0f, r, dr, pos = v->sfr;
     uint32_t ip = v->spos;
     if (P->smpPm & 1) {
-        const float d = (q[PF_MODDEPTH] - 0.5f) * 96.0f;
+        const float d = (P->md - 0.5f) * 96.0f;
         const int t = lfo_type(q);
         a += mod_val(L, 0, 0, t, 0.0f) * d; b += mod_val(L, 1, 0, t, 0.0f) * d;
     }
@@ -1221,7 +1229,7 @@ __attribute__((noinline)) GD_HOT static void vmod_setup(vmod *M, const gd_part *
                                                      float gain, float pan0, float gL0, float gR0)
 {
     const float *q = P->p;
-    const float depth = (q[PF_MODDEPTH] - 0.5f) * 2.0f, pd = (q[PF_PMDEPTH] - 0.5f) * 2.0f;
+    const float depth = (P->md - 0.5f) * 2.0f, pd = (q[PF_PMDEPTH] - 0.5f) * 2.0f;
     const int modOn = gd_absf(depth) > 0.001f && mdest < 4, pmOn = gd_absf(pd) > 0.001f, pmtype = gd_roundi(q[PF_PMTYPE]);
     const int mtype = lfo_type(q), noise = mtype == 5;
     const int dest = modOn ? mdest : -1;
@@ -1483,12 +1491,12 @@ GD_HOT static void drum_lean(gd_engine *e, const gd_part *P, int part, gd_voice 
         vmod_setup(&M, P, v, L, 0, 1, c, P->fxd >= 0 ? 4 : cut, 0.0f, 0.0f, 0.0f, 0.0f);   /* 4: LFO wirkt auf einen Effekt, nicht auf die Stimme */
         t = M.pmul;
         perS = M.psPitch;
-        if (perS) tp_noise(&M, v, cut ? 0.0f : (P->p[PF_MODDEPTH] - 0.5f) * 96.0f, (P->p[PF_PMDEPTH] - 0.5f) * 96.0f, tp, c);
+        if (perS) tp_noise(&M, v, cut ? 0.0f : (P->md - 0.5f) * 96.0f, (P->p[PF_PMDEPTH] - 0.5f) * 96.0f, tp, c);
         else GD_COMPACT for (i = 0; i < c; ++i) { tp[i] = t; t += M.dPmul; }
     }
     drum_src(P, v, part, tp, perS, x, c, dt);
     v->t += dt * (float)c;
-    if (!P->fopen) filt_block(e, P, v, 0, cut ? M.modA : 0.0f, cut ? M.dMod : 0.0f, cut && M.noiseEr ? (P->p[PF_MODDEPTH] - 0.5f) * 2.0f : 0.0f, x, c);
+    if (!P->fopen) filt_block(e, P, v, 0, cut ? M.modA : 0.0f, cut ? M.dMod : 0.0f, cut && M.noiseEr ? (P->md - 0.5f) * 2.0f : 0.0f, x, c);
     i = 0;
     if (v->stage == 0) GD_COMPACT for (; i < c; ++i) {
         a += dt * 500.0f;
@@ -1636,7 +1644,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const int kbd = gd_is_kbd(part);
     const float sr = e->sr, dt = 1.0f / sr;
     const int er = part <= 8;
-    const float depth = (q[PF_MODDEPTH] - 0.5f) * 2.0f;
+    const float depth = (P->md - 0.5f) * 2.0f;
     const int mdest = part == GD_AUDIOIN ? gd_clampi(gd_roundi(q[PF_MODDEST]), 0, 2) + 1 : gd_clampi(gd_roundi(q[PF_MODDEST]), 0, GD_MDEST_N - 1);
     const int modOn = gd_absf(depth) > 0.001f && mdest < 4;   /* Ziel 4..9: Effektparameter (gd_engine_render_voices) */
     const int dest = modOn ? mdest : -1;
@@ -1888,6 +1896,10 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         GD_SCRATCH float pl[GD_BLK], pr[GD_BLK];
         if (part == GD_ACCENT) continue;
         P = &e->parts[part];
+        if (P->md != P->mdT) {
+            P->md += 0.12f * (P->mdT - P->md);
+            if (gd_absf(P->mdT - P->md) < 0.002f) { P->md = P->mdT; part_update(e, part); }
+        }
         /* LFO auf einen Effektparameter: laeuft auch ohne klingende Stimme weiter */
         fxd = P->fxd;
         GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }

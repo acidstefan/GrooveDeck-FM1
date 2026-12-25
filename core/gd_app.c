@@ -104,7 +104,6 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
         case SC_PART: return a->eng.parts[a->part].p[d->field];
         case SC_PATLEN: return (float)a->seq.pat.patLen;
         case SC_CHAN: return (float)a->chanSel[a->part];
-        case SC_MUTE: return (float)((a->seq.muteMask >> a->part) & 1u);
         case SC_TRANSP: return (float)a->transpose;
         case SC_MODE: {   /* LFO zusaetzlich 4/5: BPM SYNC (ohne TAKT) */
             const float *q = a->eng.parts[a->part].p;
@@ -123,7 +122,17 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
-    if (d->unit == U_MODSPD && gd_mod_bars(a->eng.parts[a->part].p, d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
+    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(a->eng.parts[a->part].p, 1)) {
+        /* eine Folge aus Takten und Hz; schnelles Drehen haelt an der Grenze an, langsames geht hinueber */
+        float *q = a->eng.parts[a->part].p;
+        const int k = gd_pmod_step(q), bar = k <= GD_BARSTEPS;
+        int n = gd_clampi(k + delta, 0, GD_BARSTEPS + 101);
+        if ((n <= GD_BARSTEPS) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARSTEPS : GD_BARSTEPS + 1;
+        q[PF_PMBAR] = n <= GD_BARSTEPS ? 2.0f : 0.0f;
+        if (n <= GD_BARSTEPS) v = (float)n / (float)GD_BARSTEPS;
+        else if (bar) v = 0.0f;
+        else v = gd_clampf(v + 0.01f * (float)(n - k), 0.0f, 1.0f);
+    } else if (d->unit == U_MODSPD && gd_mod_bars(a->eng.parts[a->part].p, d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
         v = (float)gd_clampi(gd_roundi(v * (float)GD_BARSTEPS) + delta, 0, GD_BARSTEPS) / (float)GD_BARSTEPS;
     else if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
         v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(gd_param_pos(a, d, v) + 0.01f * (float)delta, 0.0f, 1.0f)),
@@ -186,10 +195,6 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             gd_engine_update_part(&a->eng, a->part);
             break;
         }
-        case SC_MUTE:
-            if (gd_roundi(v)) a->seq.muteMask |= (uint16_t)(1u << a->part);
-            else a->seq.muteMask &= (uint16_t)~(1u << a->part);
-            break;
         default: break;
     }
 }
@@ -276,11 +281,15 @@ GD_COLD static void step_key(gd_app *a, int key)
             /* STEP: OCT- halten + Kanal = Mute, OCT+ halten + Kanal = Solo (beides umschalten) */
             char m[32];
             const int solo = a->btnDown[GB_OCTUP];
-            uint16_t *mask = solo ? &a->seq.soloMask : &a->seq.muteMask;
-            *mask ^= (uint16_t)(1u << p);
+            gd_seq *s = &a->seq;
+            const int had = s->soloMask != 0;
+            /* ein gemeinsamer Zustand wie bei den Electribes: Solo hebt Mutes auf; bei aktivem Solo nehmen
+               Solo UND Mute weitere Kanaele dazu bzw. heraus */
+            if (solo || had) { s->muteMask = 0; s->soloMask ^= (uint16_t)(1u << p); }
+            else s->muteMask ^= (uint16_t)(1u << p);
             a->comboUsed[solo ? GB_OCTUP : GB_OCTDN] = 1;
             gd_snprintf(m, sizeof m, "%s %s", gd_part_short(p),
-                        solo ? (((*mask >> p) & 1u) ? "SOLO" : "Solo aus") : (((*mask >> p) & 1u) ? "stumm" : "an"));
+                        !gd_seq_muted(s, p) ? (s->soloMask ? "SOLO" : "an") : "stumm");
             message(a, m);
         } else {
             a->part = p;
@@ -331,7 +340,6 @@ GD_COLD static void key_event(gd_app *a, int key, int down)
 GD_COLD static void select_part(gd_app *a, int delta)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
-    const int duck = a->page == PG_SEL && a->sub == gd_page_count(PG_SEL, a->part) - 1;   /* DUCKING: letzte Seite, bei BS/LD weiter hinten */
     int i, cur = 0, step = delta > 0 ? 1 : -1, left = delta > 0 ? delta : -delta;
     for (i = 0; i < 12; ++i) if (order[i] == a->part) cur = i;
     while (left > 0) {
@@ -347,7 +355,6 @@ GD_COLD static void select_part(gd_app *a, int delta)
         --left;
     }
     a->part = order[cur];
-    if (duck) a->sub = gd_page_count(PG_SEL, a->part) - 1;
 }
 
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
@@ -401,21 +408,17 @@ GD_COLD static void do_load(gd_app *a)
 
 GD_COLD static void button_event(gd_app *a, int b, int down)
 {
-    static const int pageOf[GB_COUNT] = { PG_FX, PG_SEL, PG_ENV, PG_LFO, PG_EDIT, PG_GLO, PG_HOME, -1, PG_ARP, -1, -1, -1, -1, -1 };
+    static const int pageOf[GB_COUNT] = { PG_FX, PG_SEL, PG_SEL, PG_LFO, -1, PG_GLO, PG_HOME, -1, PG_ARP, -1, -1, -1, -1, -1 };
     if (b < 0 || b >= GB_COUNT) return;
     a->btnDown[b] = down;
     if (down) { a->btnDownMs[b] = a->audioMs; a->holdDone[b] = 0; a->comboUsed[b] = 0; }
     if (pageOf[b] >= 0) {
-        int pg = pageOf[b], first = 0, n;
-        if (!down) return;
+        const int pg = pageOf[b], n = gd_page_count(pg, a->part);
+        /* SEL blaettert zurueck (beim Loslassen, wegen SEL + SAVE), ENV vor; EDIT ist frei (EDIT + OCT: Step-Seite) */
+        if (b == GB_SEL ? down || a->comboUsed[b] : !down) return;
         if (pg == PG_ARP && !gd_is_kbd(a->part)) { message(a, "ARP nur fuer BS/LD"); return; }
-        /* ENV und EDIT sind Teil der Kanalseiten (SEL): sie springen zu Filter bzw. Klang/Oszillator */
-        if (pg == PG_ENV) { pg = PG_SEL; first = 1; }
-        else if (pg == PG_EDIT) { pg = PG_SEL; first = 3; }
-        n = gd_page_count(pg, a->part);
-        if (a->page == pg && b != GB_SEL && first) a->sub = (a->sub == first) ? first + 1 : first;   /* ENV/EDIT: zwei Seiten */
-        else if (a->page == pg) a->sub = a->sub + 1 < n ? a->sub + 1 : 0;   /* erneut druecken: naechste Seite */
-        else { a->page = pg; a->sub = first; }
+        if (a->page == pg) a->sub = (a->sub + (b == GB_SEL ? n - 1 : 1)) % n;   /* erneut druecken: naechste Seite */
+        else { a->page = pg; a->sub = pg == PG_SEL && a->selSub < n ? a->selSub : 0; }   /* SEL: zuletzt benutzte Seite */
         return;
     }
     switch (b) {
@@ -430,7 +433,7 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
             break;
         case GB_SAVE:   /* SAVE halten = sichern (wie die Werks-Firmware); SEL + SAVE = gesicherten Stand laden */
             if (down && a->btnDown[GB_SEL]) {
-                a->holdDone[b] = 1;
+                a->holdDone[b] = a->comboUsed[GB_SEL] = 1;
                 do_load(a);
             } else if (!down && !a->holdDone[b]) { a->page = PG_MEM; a->sub = 0; }   /* kurz: Speicherplaetze */
             break;
@@ -438,6 +441,15 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
         case GB_OCTUP: {   /* wirkt beim Loslassen, damit OCT + ALGORITHM (Transpose) die Oktave nicht verstellt */
             const int d = b == GB_OCTUP ? 1 : -1;
             const int other = b == GB_OCTUP ? GB_OCTDN : GB_OCTUP;
+            if (down && a->btnDown[GB_EDIT]) {   /* EDIT halten + OCT-/OCT+: Step-Seite */
+                const int pages = (a->seq.pat.patLen + 15) / 16;
+                char m[32];
+                a->comboUsed[b] = 1;
+                a->stepPage = gd_clampi(a->stepPage + d, 0, pages - 1);
+                gd_snprintf(m, sizeof m, "Steps %d-%d", a->stepPage * 16 + 1, a->stepPage * 16 + 16);
+                message(a, m);
+                break;
+            }
             if (down && a->btnDown[other]) {
                 /* beide gehalten: im STEP-Modus schalten die schwarzen Tasten jetzt Mute; ohne Taste beim
                    Loslassen: Oktave und Transpose auf 0 */
@@ -455,8 +467,10 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
             }
             if (down || a->comboUsed[b]) break;
             if (a->stepMode) {
-                const int pages = (a->seq.pat.patLen + 15) / 16;
-                a->stepPage = gd_clampi(a->stepPage + d, 0, pages - 1);
+                if (d > 0 && (a->seq.soloMask || a->seq.muteMask)) {   /* Solo kurz: Solo und Mute aus */
+                    a->seq.soloMask = a->seq.muteMask = 0;
+                    message(a, "alle Kanaele an");
+                }
             } else a->octave = gd_clampi(a->octave + d, -3, 3);
             break;
         }
@@ -661,6 +675,7 @@ GD_COLD static void apply_events(gd_app *a)
 {
     while (a->qr != a->qw) {
         const gd_evt e = a->q[a->qr];
+        const int k0 = gd_is_kbd(a->part), sub0 = a->sub;
         a->qr = (a->qr + 1u) % GD_EVQ;
         switch (e.type) {
             case EV_KEY: key_event(a, e.a, e.b); break;
@@ -669,6 +684,11 @@ GD_COLD static void apply_events(gd_app *a)
             case EV_MASTER: a->eng.g[GP_MASTERVOL] = (float)e.b / 1000.0f; break;
             case EV_MIDI: midi_event(a, e.a, e.b & 127, (e.b >> 7) & 127); break;
             default: break;
+        }
+        if (a->page == PG_SEL) {   /* Kanalwechsel Drums <-> BS/LD: auf derselben Funktion bleiben (dort ab PMOD eine Seite weiter) */
+            const int k1 = gd_is_kbd(a->part);
+            if (k0 != k1 && a->sub == sub0) a->sub = k1 ? (sub0 ? sub0 + 1 : 0) : gd_clampi(sub0 - 1, 0, 5);
+            a->selSub = a->sub;
         }
         ++a->uiStamp;
     }

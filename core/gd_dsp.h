@@ -43,6 +43,8 @@ enum {
 /* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 2): Stufe 0..68 = 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 3 .. 64 Takte,
    gespeichert als Stufe / 68. PF_xxBAR = 1 ist die alte Einteilung (7 Stufen, 1..64 Viertel), wird beim Laden umgerechnet */
 #define GD_BARSTEPS 68
+/* LFO AN/AUS auf dem in keinem Preset gesetzten PF_START: 1 an (Standard), 0 aus; Tiefe und Tempo bleiben erhalten */
+#define PF_LFOON PF_START
 /* Zaehlt TEMPO von LFO (pm 0) bzw. PMOD (pm 1) in Takten? Beim Typ EG ist es immer die Huellkurvenzeit */
 int gd_mod_eg(const float *q, int pm);
 int gd_mod_bars(const float *q, int pm);
@@ -132,6 +134,8 @@ typedef struct {
     int lfoLag;       /* Samples, um die der Effekt-LFO nachhinkt (laeuft ohne Stimme nur jeden vierten Block) */
     float fxVal;      /* letzter Wert des Effekt-LFO */
     int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
+    float md, mdT;    /* wirksame LFO-Tiefe (PF_MODDEPTH, bei LFO AUS 0,5) und ihr Ziel; Umschalten in ~10 ms, knackfrei */
+    int lfoOn;        /* 2 an, 1 aus, 0 noch nie berechnet */
     int need;         /* LFO/PMOD laufen (lfo_needed), aus gd_part_update */
     int lean;         /* Drum ohne LFO auf Pegel/Pan: kurzer Rechenweg drum_lean, aus part_update */
     int fopen;        /* Tiefpass ganz offen, nichts moduliert ihn: Filter entfaellt */

@@ -46,22 +46,27 @@ static const gd_ppage P_SPUR_K = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), { "TR
 static const gd_ppage P_MIXER = { "MIXER", { U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN), SW("FX SEND", PF_FXSEND, N_ONOFF), CH("FX WAHL", PF_FXSEL, 2, N_FXSEL) } };
 static const gd_ppage P_SPUR_0 = { "SPUREN", { NONE, NONE, NONE, NONE } };
 static const gd_ppage P_MIXER_0 = { "MIXER", { NONE, NONE, NONE, NONE } };
-static const gd_ppage P_KANAL = { "KANAL", { { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }, { "MUTE", SC_MUTE, PK_SWITCH, 0, 0, 1, N_ONOFF, 0 },
-                                             U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT) } };
+/* SEL-Seiten (SEL zurueck, ENV vor). Drums: 6 Seiten; Bass/Lead: 8, ab PMOD dieselbe Reihenfolge, eine Seite weiter hinten */
+#define K_PRESET { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }
+#define K_ACC U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP)
+#define K_GOOD GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT)
+static const gd_ppage P_KANAL = { "KANAL", { K_PRESET, CH("QUELLE", PF_SRC, 2, N_SRC), U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME) } };
+/* PMOD laeuft immer als Loop (EG einmal je Note); TEMPO: erst Takte 1/32..64, danach Hz auf demselben Regler */
+static const gd_ppage P_PMOD = { "PMOD", { CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TIEFE", PF_PMDEPTH, U_BIP), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD),
+                                           U("LOW BOOST", PF_LOWBOOST, U_PCT) } };
 static const gd_ppage P_FILTER = { "FILTER", { U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT), U("EG INT", PF_EGINT, U_BIP), U("EG TIME", PF_EGTIME, U_TIME) } };
 static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_FTYPE), CH("STEILHEIT", PF_FLTMODEL, 3, N_FMODEL), U("OVERDRIVE", PF_OVERDRIVE, U_PCT),
                                                   CH("MUFFLER", PF_MUFFLER, 12, N_MUFF) } };
-static const gd_ppage P_KLANG = { "KLANG", { U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME), U("LOW BOOST", PF_LOWBOOST, U_PCT), CH("QUELLE", PF_SRC, 2, N_SRC) } };
-static const gd_ppage P_AKZ_D = { "AKZENT/ROLL", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), CH("ROLL", PF_ROLL, 9, N_ROLL) } };
-static const gd_ppage P_OSZ = { "OSZILLATOR", { CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2), U("OSC BAL", PF_OSCBAL, U_BAL) } };
-static const gd_ppage P_OSZ2 = { "OSZILLATOR 2", { CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("GLIDE", PF_PITCH, U_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
-static const gd_ppage P_AKZENT = { "AKZENT", { U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP), SW("MONO", PF_MONO, N_ONOFF) } };
-static const gd_ppage P_HUELLE = { "HUELLE/GLIDE", { SW("AMP EG", PF_AMPEG, N_AMPEG), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), U("LOW BOOST", PF_LOWBOOST, U_PCT) } };
-/* LFO und PMOD gleich aufgebaut: TYP (SAW SQR TRI S&H EG NOISE SINUS), TIEFE, TEMPO, ZIEL bzw. MODUS */
+/* DUCKING: Absenkung des Kanals durch die Bassdrum bei GOODIZER 100 %; bei der Bassdrum selbst entfaellt sie */
+static const gd_ppage P_DUCK = { "TUBE/DUCKING", { U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT), U("DUCKING", PF_DUCK, U_DUCK), K_GOOD } };
+static const gd_ppage P_DUCK_BD = { "TUBE/DUCKING", { U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT), NONE, K_GOOD } };
+static const gd_ppage P_AKZ_D = { "AKZENT/ROLL", { K_ACC, CH("ROLL", PF_ROLL, 9, N_ROLL) } };
+static const gd_ppage P_OSZ = { "OSZILLATOR", { K_PRESET, CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2) } };
+static const gd_ppage P_OSZ2 = { "OSZ/AMP", { U("OSC BAL", PF_OSCBAL, U_BAL), CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("AMP EG", PF_AMPEG, N_AMPEG) } };
+static const gd_ppage P_AKZENT = { "AKZENT", { K_ACC, SW("MONO", PF_MONO, N_ONOFF) } };
+static const gd_ppage P_GLIDE = { "GLIDE/DIST", { U("GLIDE", PF_PITCH, U_GLIDE), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_LFO = { "LFO", { { "MOD TYP", SC_LTYPE, PK_CHOICE, 0, 0, 6, N_PMTYPE, 0 }, U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, GD_MDEST_N - 1, N_MDEST) } };
-static const gd_ppage P_LFO2 = { "LFO 2", { { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 5, N_LMODE, 0 }, NONE, NONE, NONE } };
-static const gd_ppage P_PMOD = { "PMOD (TONHOEHE)", { CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TIEFE", PF_PMDEPTH, U_BIP), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD),
-                                                      { "PMOD MODUS", SC_MODE, PK_CHOICE, PF_PMBAR, 0, 3, N_LMODE, 0 } } };
+static const gd_ppage P_LFO2 = { "LFO 2", { { "LFO MODUS", SC_MODE, PK_CHOICE, PF_MODBAR, 0, 5, N_LMODE, 0 }, SW("LFO AN/AUS", PF_LFOON, N_ONOFF), NONE, NONE } };
 static const gd_ppage P_FX1 = { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX1 EDIT1", GP_FX1_E1, 0, 1000, U_FX), GU("FX1 EDIT2", GP_FX1_E2, 0, 1000, U_FX), G("FX KETTE", GP_FXCHAIN, PK_CHOICE, 0, 3, N_CHAIN) } };
 static const gd_ppage P_FX2 = { "EFFEKT 2", { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX2 EDIT1", GP_FX2_E1, 0, 1000, U_FX), GU("FX2 EDIT2", GP_FX2_E2, 0, 1000, U_FX), NONE } };
 static const gd_ppage P_FX3 = { "EFFEKT 3", { G("FX3 TYP", GP_FX3_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX3 EDIT1", GP_FX3_E1, 0, 1000, U_FX), GU("FX3 EDIT2", GP_FX3_E2, 0, 1000, U_FX), NONE } };
@@ -70,10 +75,6 @@ static const gd_ppage P_GLO = { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_T
 static const gd_ppage P_GLO2 = { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                                                GU("MASTER TUBE", GP_TUBEMASTER, 0, 1000, U_PCT), G("GOODIZER AN", GP_GOODON, PK_SWITCH, 0, 1, N_ONOFF) } };
 static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, 100, 1000, 0, U_HEAD }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } };
-/* letzte SEL-Seite: Absenkung des Kanals durch die Bassdrum bei GOODIZER 100 %; bei der Bassdrum selbst entfaellt sie */
-#define K_GOOD GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT)
-static const gd_ppage P_DUCK = { "DUCKING", { U("DUCKING", PF_DUCK, U_DUCK), K_GOOD, NONE, NONE } };
-static const gd_ppage P_DUCK_BD = { "DUCKING", { NONE, K_GOOD, NONE, NONE } };
 static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_CHORD = { "CHORD", { SW("CHORD", PF_CHORD_ON, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS, 0),
                                              P("VOICING", PF_CHORD_VOICING, PK_VOICING, 0, GA_VOICINGS - 1, 0), U("ARP GATE", PF_ARP_GATE, U_PCT) } };
@@ -83,10 +84,10 @@ static const gd_ppage P_ARP2 = { "ARP 2", { CH("ARP AUF", PF_ARP_HOLD, 2, N_ARPS
 static const gd_ppage *const L_HOME_D[] = { &P_SPUR_D, &P_MIXER };
 static const gd_ppage *const L_HOME_K[] = { &P_SPUR_K, &P_MIXER };
 static const gd_ppage *const L_HOME_0[] = { &P_SPUR_0, &P_MIXER_0 };
-static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_FILTER, &P_FILTER2, &P_KLANG, &P_AKZ_D, &P_DUCK };
-static const gd_ppage *const L_SEL_BD[] = { &P_KANAL, &P_FILTER, &P_FILTER2, &P_KLANG, &P_AKZ_D, &P_DUCK_BD };
-static const gd_ppage *const L_SEL_K[] = { &P_KANAL, &P_FILTER, &P_FILTER2, &P_OSZ, &P_OSZ2, &P_AKZENT, &P_HUELLE, &P_DUCK };
-static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2, &P_PMOD };
+static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
+static const gd_ppage *const L_SEL_BD[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK_BD, &P_AKZ_D };
+static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZENT, &P_GLIDE };
+static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2 };
 static const gd_ppage *const L_FX[] = { &P_FX1, &P_FX2, &P_FX3 };
 static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3 };
 static const gd_ppage *const L_ARP[] = { &P_ARP, &P_CHORD, &P_ARP2 };
@@ -100,7 +101,7 @@ static const gd_ppage *const *pages_of(int page, int part, int *n)
     switch (page) {
         case PG_HOME: *n = 2; return kbd ? L_HOME_K : L_HOME_D;
         case PG_SEL: *n = kbd ? 8 : 6; return kbd ? L_SEL_K : (part ? L_SEL_D : L_SEL_BD);
-        case PG_LFO: *n = 3; return L_LFO;
+        case PG_LFO: *n = 2; return L_LFO;
         case PG_FX: *n = 3; return L_FX;
         case PG_GLO: *n = 3; return L_GLO;
         case PG_ARP: if (!kbd) return 0; *n = 3; return L_ARP;
@@ -326,6 +327,13 @@ static int curve_of(const gd_app *a, const gd_pdesc *d)
     return d->field == PF_RESO ? 3 : (d->field == PF_OVERDRIVE || d->field == PF_TUBE) ? 4 : 0;
 }
 
+/* PMOD TEMPO als eine Folge: 0..68 Takte (1/32..64), 69..169 Hz (langsam..schnell) */
+GD_COLD int gd_pmod_step(const float *q)
+{
+    return q[PF_PMBAR] > 0.5f ? gd_clampi(gd_roundi(q[PF_PMSPEED] * (float)GD_BARSTEPS), 0, GD_BARSTEPS)
+                              : GD_BARSTEPS + 1 + gd_clampi(gd_roundi(q[PF_PMSPEED] * 100.0f), 0, 100);
+}
+
 GD_COLD float gd_param_pos(const gd_app *a, const gd_pdesc *d, float v)
 {
     switch (curve_of(a, d)) {
@@ -353,6 +361,8 @@ GD_COLD float gd_param_from_pos(const gd_app *a, const gd_pdesc *d, float p)
 GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
 {
     float v = gd_param_value(a, d), lo = gd_pdesc_lo(d), hi = gd_pdesc_hi(d);
+    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(a->eng.parts[a->part].p, 1))
+        return (float)gd_pmod_step(a->eng.parts[a->part].p) / (float)(GD_BARSTEPS + 101);
     if (curve_of(a, d)) return gd_param_pos(a, d, v);
     if (d->kind == PK_CHAN) { hi = (float)(gd_chan_preset_count(a->part) - 1); if (v < 0.0f) return 0.0f; }
     if (hi <= lo) return 0.0f;
