@@ -231,9 +231,13 @@ static void test_step_keys(void)
     gd_app_post_button(&app, GB_OCTUP, 0);
     run_audio(&app, 1);
     CHECK(app.part == GD_KBD1, "STEP: schwarze Taste 10 waehlt Bass nicht");
-    CHECK((app.seq.muteMask & 1u) != 0, "STEP: OCT- + schwarze Taste 1 schaltet BD nicht stumm");
+    CHECK(app.seq.muteMask == 0 && gd_seq_muted(&app.seq, 0), "STEP: Solo hebt Mutes auf, BD schweigt durch das Solo");
     CHECK(app.seq.soloMask == 2u && gd_seq_muted(&app.seq, GD_KBD1) && !gd_seq_muted(&app.seq, 1), "STEP: OCT+ + schwarze Taste 2 setzt SD nicht solo");
     CHECK(app.octave == 0 && app.stepPage == 0 && app.part == GD_KBD1, "STEP: Mute/Solo-Kombination hat anderes veraendert");
+    gd_app_post_button(&app, GB_OCTUP, 1);   /* Solo kurz: alles wieder an */
+    gd_app_post_button(&app, GB_OCTUP, 0);
+    gd_app_audio(&app, l, r, 32);
+    CHECK(app.seq.soloMask == 0 && app.seq.muteMask == 0 && app.stepPage == 0, "STEP: OCT+ kurz hebt Solo/Mute nicht auf");
     app.seq.soloMask = 0; app.seq.muteMask = 0;
 }
 
