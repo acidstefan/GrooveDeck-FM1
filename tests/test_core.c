@@ -114,7 +114,7 @@ static void test_seq_arp(void)
     e.parts[GD_KBD2].p[PF_CHORD_ON] = 1;
     e.parts[GD_KBD2].p[PF_CHORD_LEN] = 2; /* 3 Slots: 0, 4, 7 */
     {
-        const int *sl = gd_arp_form_slots(0);
+        const int8_t *sl = gd_arp_form_slots(0);
         for (i = 0; i < 8; ++i) e.parts[GD_KBD2].p[PF_SLOT0 + i] = (float)sl[i];
     }
     e.g[GP_TEMPO] = 120.0f;

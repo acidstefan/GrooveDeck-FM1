@@ -26,7 +26,7 @@ GD_COLD static void set_field(gd_engine *e, int part, int f, float v)
     if (f == PF_CHORD_FORM) { /* Akkordform laedt die acht Notenabstaende (wie im Plugin-Editor) */
         const int form = gd_roundi(v);
         if (form >= 0 && form < GA_FORMS) {
-            const int *sl = gd_arp_form_slots(form);
+            const int8_t *sl = gd_arp_form_slots(form);
             for (i = 0; i < GA_SLOTS; ++i) e->parts[part].p[PF_SLOT0 + i] = (float)sl[i];
         }
     }
@@ -40,15 +40,19 @@ __attribute__((noinline))
 #endif
 static unsigned rd8(const uint8_t *base, unsigned pos) { return base[pos]; }
 
-/* TAKT-Tempo aus alten Songs (bar = 1: 7 Stufen, 1..64 Viertel) in die neue Einteilung (bar = 2), klingt gleich */
+/* TAKT-Tempo aus Songs mit einer aelteren Einteilung (siehe GD_BARSTEPS) in die heutige, klingt gleich */
 GD_COLD static void bars_convert(float *q, int pm)
 {
     float *bar = &q[pm ? PF_PMBAR : PF_MODBAR], *speed = &q[pm ? PF_PMSPEED : PF_MODSPEED];
-    if (gd_roundi(*bar) == 1) {
-        const int i = gd_clampi((int)(*speed * 7.0f), 0, 6);
-        if (!gd_mod_eg(q, pm)) *speed = (float)(i < 2 ? 3 + i : 4 + (1 << (i - 2))) / (float)GD_BARSTEPS;
-        *bar = 2.0f;
-    }
+    const int b = gd_roundi(*bar);
+    int k;
+    if (b != 1 && b != 2) return;
+    if (b == 1) {   /* 1, 2, 4 .. 64 Viertel */
+        k = gd_clampi((int)(*speed * 7.0f), 0, 6);
+        k = k < 2 ? 3 + k : 4 + (1 << (k - 2));
+    } else k = gd_clampi(gd_roundi(*speed * 68.0f), 0, 68);   /* 1/32, 1/16 .. 1/2, 1, 2 .. 64 Takte */
+    if (!gd_mod_eg(q, pm)) *speed = (float)(k < 5 ? 2 * k + 1 : k + 6) / (float)GD_BARSTEPS;
+    *bar = GD_BARMODE;
 }
 
 GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, int chanPart)

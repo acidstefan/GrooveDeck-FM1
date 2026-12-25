@@ -40,12 +40,18 @@ enum {
 /* DUCKING auf dem in keinem Preset gesetzten PF_MOTION: so weit senkt die Bassdrum diesen Kanal ab, 0..1 = 0..24 dB bei
    GOODIZER 100 %, darunter anteilig; Standard 0 (aus) */
 #define PF_DUCK PF_MOTION
-/* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 2): Stufe 0..68 = 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 3 .. 64 Takte,
-   gespeichert als Stufe / 68. PF_xxBAR = 1 ist die alte Einteilung (7 Stufen, 1..64 Viertel), wird beim Laden umgerechnet */
-#define GD_BARSTEPS 68
+/* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 3): Stufe 0..74, gespeichert als Stufe / 74:
+   0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
+   Aeltere Einteilungen rechnet gd_preset.c beim Laden um: 1 = 7 Stufen (1..64 Viertel), 2 = 69 Stufen ohne Triolen */
+#define GD_BARSTEPS 74
+#define GD_BAR1 11          /* Stufe fuer 1 Takt */
+#define GD_BARMODE 3.0f
+float gd_bar_rate(int k);   /* Durchlaeufe je Takt */
 /* LFO AN/AUS auf dem in keinem Preset gesetzten PF_START: 1 an (Standard), 0 aus; Tiefe und Tempo bleiben erhalten */
 #define PF_LFOON PF_START
 /* Zaehlt TEMPO von LFO (pm 0) bzw. PMOD (pm 1) in Takten? Beim Typ EG ist es immer die Huellkurvenzeit */
+float gd_powx(float b, float e);   /* b^e, log2(x): nicht eingesetzte Fassungen aus gd_dsp.c */
+float gd_log2x(float x);
 int gd_mod_eg(const float *q, int pm);
 int gd_mod_bars(const float *q, int pm);
 
@@ -162,11 +168,10 @@ typedef struct {
     uint8_t on, autoLvl, half;
     float prevM;
     float amt;
-    int style, cnt, lvCnt;
+    int style, cnt;
     float pIn, pOut, pC, ga;
     gd_svf bp[12];
     float e[12], eC, aLow, aHigh, lpL[2], lpH[2], env, gr, gLo, gHi, kLo, kHi, makeup, satD, satK;
-    float levelDb, reduction;
     float bands[12]; /* Analyseanzeige 0..1 */
 } gd_good;
 

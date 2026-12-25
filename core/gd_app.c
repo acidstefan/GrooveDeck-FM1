@@ -128,7 +128,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
         const int k = gd_pmod_step(q), bar = k <= GD_BARSTEPS;
         int n = gd_clampi(k + delta, 0, GD_BARSTEPS + 101);
         if ((n <= GD_BARSTEPS) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARSTEPS : GD_BARSTEPS + 1;
-        q[PF_PMBAR] = n <= GD_BARSTEPS ? 2.0f : 0.0f;
+        q[PF_PMBAR] = n <= GD_BARSTEPS ? GD_BARMODE : 0.0f;
         if (n <= GD_BARSTEPS) v = (float)n / (float)GD_BARSTEPS;
         else if (bar) v = 0.0f;
         else v = gd_clampf(v + 0.01f * (float)(n - k), 0.0f, 1.0f);
@@ -151,7 +151,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             float *p = pref(a, d);
             *p = v;
             if (d->scope == SC_PART && d->field == PF_CHORD_FORM && gd_roundi(v) < GA_FORMS) {
-                const int *sl = gd_arp_form_slots(gd_roundi(v));
+                const int8_t *sl = gd_arp_form_slots(gd_roundi(v));
                 int i;
                 for (i = 0; i < GA_SLOTS; ++i) a->eng.parts[a->part].p[PF_SLOT0 + i] = (float)sl[i];
             }
@@ -179,8 +179,8 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             float *q = a->eng.parts[a->part].p;
             const int m = gd_roundi(v);
             if ((m == 2 || m == 3) && q[d->field] < 0.5f && !gd_mod_eg(q, d->field == PF_PMBAR))   /* Wechsel zu TAKT: bei 1 Takt anfangen (Hz-Werte passen nicht) */
-                q[d->field == PF_MODBAR ? PF_MODSPEED : PF_PMSPEED] = 5.0f / (float)GD_BARSTEPS;
-            q[d->field] = m == 2 || m == 3 ? 2.0f : 0.0f;
+                q[d->field == PF_MODBAR ? PF_MODSPEED : PF_PMSPEED] = (float)GD_BAR1 / (float)GD_BARSTEPS;
+            q[d->field] = m == 2 || m == 3 ? GD_BARMODE : 0.0f;
             q[d->field + 1] = (m & 1) ? 1.0f : 0.0f;
             if (d->field == PF_MODBAR) q[PF_MODSYNC] = m >= 4 ? 1.0f : 0.0f;
             gd_engine_update_part(&a->eng, a->part);
@@ -228,7 +228,7 @@ static void mo_note(gd_app *a, int part, int note, int vel, int on)
 }
 
 /* nach jedem Audio-Block: Start/Stop und 24 Clocks je Viertel, solange intern getaktet wird */
-static void mo_clock(gd_app *a, int n)
+GD_COLD static void mo_clock(gd_app *a, int n)
 {
     if (a->extClock) { a->moPlaying = a->seq.playing; return; }
     if (a->seq.playing != a->moPlaying) {
@@ -479,7 +479,7 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
 }
 
 /* Halte-Funktionen, im Audio-Task je Block geprueft */
-static void check_holds(gd_app *a)
+GD_COLD static void check_holds(gd_app *a)
 {
     if (a->btnDown[GB_SAVE] && !a->holdDone[GB_SAVE] && a->audioMs - a->btnDownMs[GB_SAVE] >= GD_HOLD_MS) {
         a->holdDone[GB_SAVE] = 1;
@@ -697,7 +697,7 @@ GD_COLD static void apply_events(gd_app *a)
     if (a->sub >= gd_page_count(a->page, a->part)) a->sub = 0;
 }
 
-static void advance(gd_app *a, int n)
+GD_COLD static void advance(gd_app *a, int n)
 {
     static uint32_t frac; /* Rest in Sample*1000 */
     uint32_t act;
@@ -733,7 +733,7 @@ void gd_app_audio(gd_app *a, float *l, float *r, int n)
     if (a->seq.currentStep != step) ++a->uiStamp;
 }
 
-void gd_app_audio_voices(gd_app *a, gd_bus *bus, int n)
+GD_COLD void gd_app_audio_voices(gd_app *a, gd_bus *bus, int n)
 {
     /* Sequencer-Ereignisse fuer diesen Block, dann nur die Stimmen (Master/FX rechnet der zweite Kern).
        bus = 0: nur die Uhr weiterstellen (Zeit eines Aussetzers nachholen, beliebig viele Samples) */
