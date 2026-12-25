@@ -46,6 +46,8 @@ enum {
 /* LFO AN/AUS auf dem in keinem Preset gesetzten PF_START: 1 an (Standard), 0 aus; Tiefe und Tempo bleiben erhalten */
 #define PF_LFOON PF_START
 /* Zaehlt TEMPO von LFO (pm 0) bzw. PMOD (pm 1) in Takten? Beim Typ EG ist es immer die Huellkurvenzeit */
+float gd_powx(float b, float e);   /* b^e, log2(x): nicht eingesetzte Fassungen aus gd_dsp.c */
+float gd_log2x(float x);
 int gd_mod_eg(const float *q, int pm);
 int gd_mod_bars(const float *q, int pm);
 

@@ -17,9 +17,9 @@ GD_COLD const char *gd_arp_form_name(int i)
     return n[clampi(i, 0, GA_FORM_CHOICES - 1)];
 }
 
-GD_COLD const int *gd_arp_form_slots(int i)
+GD_COLD const int8_t *gd_arp_form_slots(int i)
 {
-    static const int s[GA_FORMS][GA_SLOTS] = {
+    static const int8_t s[GA_FORMS][GA_SLOTS] = {
         { 0, 4, 7, 12, 16, 12, 7, 4 }, { 0, 3, 7, 12, 15, 12, 7, 3 }, { 0, 4, 7, 10, 12, 10, 7, 4 }, { 0, 3, 7, 10, 12, 10, 7, 3 },
         { 0, 5, 7, 12, 17, 12, 7, 5 }, { 0, 2, 7, 12, 14, 12, 7, 2 }, { 0, 4, 7, 11, 12, 11, 7, 4 }, { 0, 3, 6, 12, 15, 12, 6, 3 },
         { 0, 4, 8, 12, 16, 12, 8, 4 }, { 0, 7, 12, 19, 24, 19, 12, 7 }, { 0, 4, 7, 14, 16, 14, 7, 4 }, { 0, 3, 7, 10, 14, 10, 7, 3 },

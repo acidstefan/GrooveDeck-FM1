@@ -23,7 +23,7 @@ typedef struct { int n; int note[GA_MAXPOOL]; } gd_arp_pool;
 typedef struct { int n; int notes[GA_MAXCHORD]; int acc; } gd_arp_out;
 
 const char *gd_arp_form_name(int i);
-const int *gd_arp_form_slots(int i); /* nur Werksformen 0..31 */
+const int8_t *gd_arp_form_slots(int i); /* nur Werksformen 0..31 */
 const char *gd_arp_style_name(int i);
 const char *gd_arp_voicing_name(int i);
 const char *gd_arp_grid_name(int i);

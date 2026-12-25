@@ -26,7 +26,7 @@ GD_COLD static void set_field(gd_engine *e, int part, int f, float v)
     if (f == PF_CHORD_FORM) { /* Akkordform laedt die acht Notenabstaende (wie im Plugin-Editor) */
         const int form = gd_roundi(v);
         if (form >= 0 && form < GA_FORMS) {
-            const int *sl = gd_arp_form_slots(form);
+            const int8_t *sl = gd_arp_form_slots(form);
             for (i = 0; i < GA_SLOTS; ++i) e->parts[part].p[PF_SLOT0 + i] = (float)sl[i];
         }
     }

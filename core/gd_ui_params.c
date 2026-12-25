@@ -146,22 +146,22 @@ const char *gd_part_short(int part)
 
 GD_COLD /* Werte mit Einheit: Umrechnung wie in der Engine (gd_dsp.c part_update / render). Hilfsfunktionen bewusst nicht
    eingebettet: spart Platz im FM1-Abbild. */
-__attribute__((noinline)) static float pw(float b, float e) { return gd_powf(b, e); }
+#define pw gd_powx
 __attribute__((noinline)) static void fmt_time(char *b, int cap, float s)
 {
     if (s < 1.0f) gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(s * 1000.0f));
-    else gd_snprintf(b, (size_t)cap, "%.2f s", (double)s);
+    else gd_snprintf(b, (size_t)cap, "%.2d s", gd_roundi(s * 100.0f));
 }
 __attribute__((noinline)) static void fmt_hz(char *b, int cap, float hz)
 {
-    if (hz < 10.0f) gd_snprintf(b, (size_t)cap, "%.1f Hz", (double)hz);
+    if (hz < 10.0f) gd_snprintf(b, (size_t)cap, "%.1d Hz", gd_roundi(hz * 10.0f));
     else if (hz < 1000.0f) gd_snprintf(b, (size_t)cap, "%d Hz", gd_roundi(hz));
-    else gd_snprintf(b, (size_t)cap, "%.1f kHz", (double)(hz / 1000.0f));
+    else gd_snprintf(b, (size_t)cap, "%.1d kHz", gd_roundi((hz / 1000.0f) * 10.0f));
 }
 __attribute__((noinline)) static void fmt_db(char *b, int cap, float g)
 {
     if (g < 0.0001f) gd_snprintf(b, (size_t)cap, "-inf dB");
-    else gd_snprintf(b, (size_t)cap, "%.1f dB", (double)(6.0206f * gd_log2(g)));
+    else gd_snprintf(b, (size_t)cap, "%.1d dB", gd_roundi((6.0206f * gd_log2x(g)) * 10.0f));
 }
 /* FX EDIT 1/2 je Effekttyp: Name und Anzeige wie in fx_process (gd_dsp.c) */
 static const char *const FX_E1[16] = { "RAUM", "ZEIT", "ZEIT", "ZEIT", "LAENGE", "RATE", "RATE", "FREQ",
@@ -203,9 +203,9 @@ static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap
         case 7: fmt_hz(b, cap, 20.0f * pw(100.0f, v)); return;
         case 8: fmt_hz(b, cap, 0.2f * pw(25.0f, v)); return;
         case 9: { const int st = gd_roundi((v - 0.5f) * 24.0f); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return; }
-        case 10: gd_snprintf(b, (size_t)cap, "%.1f dB", (double)(-6.0f - 34.0f * v)); return;
-        case 11: gd_snprintf(b, (size_t)cap, "+%.1f dB", (double)(6.0206f * gd_log2(1.0f + 40.0f * v * v))); return;
-        case 12: gd_snprintf(b, (size_t)cap, "%.1f kHz", (double)(44.1f / (float)(1 + (int)(v * v * 60.0f)))); return;
+        case 10: gd_snprintf(b, (size_t)cap, "%.1d dB", gd_roundi((-6.0f - 34.0f * v) * 10.0f)); return;
+        case 11: gd_snprintf(b, (size_t)cap, "+%.1d dB", gd_roundi((6.0206f * gd_log2x(1.0f + 40.0f * v * v)) * 10.0f)); return;
+        case 12: gd_snprintf(b, (size_t)cap, "%.1d kHz", gd_roundi((44.1f / (float)(1 + (int)(v * v * 60.0f))) * 10.0f)); return;
         case 13: fmt_hz(b, cap, 200.0f * pw(40.0f, v)); return;
         case 14: fmt_hz(b, cap, 20.0f * pw(1000.0f, v)); return;
         default: fmt_hz(b, cap, 20.0f * pw(1000.0f, v * 0.9f)); return;
@@ -213,9 +213,9 @@ static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap
     switch (t) {
         case 1: case 2: fmt_pct(b, cap, v * 90.0f); return;
         case 6: fmt_pct(b, cap, v * 85.0f); return;
-        case 10: gd_snprintf(b, (size_t)cap, "+%.1f dB", (double)(9.0f * v)); return;
+        case 10: gd_snprintf(b, (size_t)cap, "+%.1d dB", gd_roundi((9.0f * v) * 10.0f)); return;
         case 12: gd_snprintf(b, (size_t)cap, "%d Bit", gd_roundi(16.0f - 12.0f * v)); return;
-        case 13: gd_snprintf(b, (size_t)cap, "%+.1f dB", (double)((v - 0.5f) * 30.0f)); return;
+        case 13: gd_snprintf(b, (size_t)cap, "%+.1d dB", gd_roundi(((v - 0.5f) * 30.0f) * 10.0f)); return;
         default: fmt_pct(b, cap, v * 100.0f); return;
     }
 }
@@ -263,7 +263,7 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
             return 1;
         }
         case U_FX: fmt_fx(a, d, v, b, cap); return 1;
-        case U_BPM: gd_snprintf(b, (size_t)cap, "%.1f BPM", (double)v); return 1;
+        case U_BPM: gd_snprintf(b, (size_t)cap, "%.1d BPM", gd_roundi(v * 10.0f)); return 1;
         case U_STEPS: gd_snprintf(b, (size_t)cap, "%d Steps", gd_roundi(v)); return 1;
         case U_ST: gd_snprintf(b, (size_t)cap, gd_roundi(v) ? "%+d st" : "0 st", gd_roundi(v)); return 1;
         default: return 0;
@@ -277,7 +277,7 @@ GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int 
     if (fmt_unit(a, d, v, buf, cap)) return;
     switch (d->kind) {
         case PK_CONT: gd_snprintf(buf, (size_t)cap, "%d", gd_roundi(v * 100.0f)); break;
-        case PK_TEMPO: gd_snprintf(buf, (size_t)cap, "%.1f", (double)v); break;
+        case PK_TEMPO: gd_snprintf(buf, (size_t)cap, "%.1d", gd_roundi(v * 10.0f)); break;
         case PK_PCT: gd_snprintf(buf, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); break;
         case PK_INT: gd_snprintf(buf, (size_t)cap, d->scope == SC_TRANSP ? "%+d" : "%d", (d->field == PF_ARP_OCT || d->field == PF_CHORD_LEN) && d->scope == SC_PART ? iv + 1 : iv); break;
         case PK_CHOICE:
@@ -337,11 +337,11 @@ GD_COLD int gd_pmod_step(const float *q)
 GD_COLD float gd_param_pos(const gd_app *a, const gd_pdesc *d, float v)
 {
     switch (curve_of(a, d)) {
-        case 1: return v <= 0.001f ? 0.0f : gd_clampf(1.0f + 6.0206f * gd_log2(v) / 60.0f, 0.0f, 1.0f);
+        case 1: return v <= 0.001f ? 0.0f : gd_clampf(1.0f + 6.0206f * gd_log2x(v) / 60.0f, 0.0f, 1.0f);
         case 2: { const float x = (v - 0.5f) * 2.0f; return 0.5f + 0.5f * (x < 0.0f ? -gd_sqrt(-x) : gd_sqrt(x)); }
         case 3: return 1.0f - gd_sqrt(gd_maxf(0.0f, 1.0f - v));
         case 4: return gd_sqrt(gd_maxf(0.0f, v));
-        case 5: return v <= 0.002f ? 0.0f : gd_clampf(gd_log2(v * 500.0f) / 8.9657843f, 0.0f, 1.0f);
+        case 5: return v <= 0.002f ? 0.0f : gd_clampf(gd_log2x(v * 500.0f) / 8.9657843f, 0.0f, 1.0f);
         default: return v;
     }
 }

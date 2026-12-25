@@ -108,7 +108,7 @@ GD_COLD static void draw_header(const gd_app *a, gd_canvas *c)
         text(c, 4, 22, b, C_DIM, 1);
     }
 #endif
-    gd_snprintf(b, sizeof b, "%s%.1f", a->extClock ? "EXT " : "", (double)a->eng.g[GP_TEMPO]);
+    gd_snprintf(b, sizeof b, "%s%.1d", a->extClock ? "EXT " : "", gd_roundi(a->eng.g[GP_TEMPO] * 10.0f));
     text(c, 236 - text_w(b, 1), 22, b, a->extClock ? C_PLAY : C_TEXT, 1);
 }
 
@@ -271,13 +271,13 @@ GD_COLD static void draw_mixer(const gd_app *a, gd_canvas *c)
         fill(c, x + 6, top, 8, bot - top, C_STEP_OFF);
         {
             const float pk = P->meter;
-            const float db = pk > 1e-6f ? 6.0206f * gd_log2(pk) : -96.0f;
+            const float db = pk > 1e-6f ? 6.0206f * gd_log2x(pk) : -96.0f;
             const int h = gd_clampi(gd_roundi((db + 48.0f) / 48.0f * (float)(bot - top)), 0, bot - top);
             if (h > 0) fill(c, x + 6, bot - h, 8, h, db > -3.0f ? C_REC : (muted ? C_LINE : pc));
         }
         {   /* Lautstaerke als waagrechter Strich auf derselben Skala */
             const float lv = gd_maxf(P->p[PF_LEVEL], 0.0f) * 0.70710678f * a->eng.g[GP_LEVELMAX];
-            const float db = lv > 1e-6f ? 6.0206f * gd_log2(lv) : -96.0f;
+            const float db = lv > 1e-6f ? 6.0206f * gd_log2x(lv) : -96.0f;
             const int y = bot - gd_clampi(gd_roundi((db + 48.0f) / 48.0f * (float)(bot - top)), 0, bot - top);
             fill(c, x + 3, y, 14, 2, C_CURSOR);
         }

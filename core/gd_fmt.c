@@ -40,22 +40,15 @@ GD_COLD int gd_snprintf(char *dst, size_t cap, const char *f, ...)
                         while (*s) put(&o, *s++);
                         break; }
             case 'c': put(&o, (char)va_arg(ap, int)); break;
-            case 'd': { const int v = va_arg(ap, int);
-                        const unsigned long u = v < 0 ? (unsigned long)(-(long)v) : (unsigned long)v;
-                        put_uint(&o, u, width, pad, v < 0 ? '-' : plus ? '+' : 0);
-                        break; }
-            case 'f': { double v = va_arg(ap, double);
-                        int sign = v < 0.0 ? '-' : plus ? '+' : 0;
-                        unsigned long scale = 1, ip, fp;
-                        int i;
-                        if (prec < 0) prec = 6;
-                        if (prec > 6) prec = 6;
-                        for (i = 0; i < prec; ++i) scale *= 10u;
-                        if (v < 0.0) v = -v;
-                        v = v * (double)scale + 0.5;
-                        ip = (unsigned long)v / scale; fp = (unsigned long)v % scale;
-                        put_uint(&o, ip, width > prec + 1 ? width - prec - 1 : 0, pad, sign);
-                        if (prec) { put(&o, '.'); put_uint(&o, fp, prec, '0', 0); }
+            case 'd': { const int v = va_arg(ap, int);   /* %.1d, %.2d: Festkomma, v ist mit 10 bzw. 100 malgenommen */
+                        const int sign = v < 0 ? '-' : plus ? '+' : 0;
+                        unsigned long u = v < 0 ? (unsigned long)(-(long)v) : (unsigned long)v;
+                        if (prec > 0) {
+                            const unsigned long scale = prec > 1 ? 100u : 10u;
+                            put_uint(&o, u / scale, 0, pad, sign);
+                            put(&o, '.');
+                            put_uint(&o, u % scale, prec, '0', 0);
+                        } else put_uint(&o, u, width, pad, sign);
                         break; }
             case '%': put(&o, '%'); break;
             case 0: --f; break;

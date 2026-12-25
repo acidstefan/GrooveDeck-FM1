@@ -307,7 +307,6 @@ static inline float fx_rd(const gd_fx *f, int ch, float d)
 }
 
 /* Effekte: Potenz und Filter nicht in jeden Effekt einbetten (Platz im FM1-Abbild, Rechenzeit praktisch gleich) */
-__attribute__((noinline)) static float pw_n(float b, float e) { return gd_powf(b, e); }
 __attribute__((noinline)) static float svf_n(gd_svf *f, float x, int type) { return svf_process(f, x, type); }
 
 static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, float *oL, float *oR)
@@ -353,7 +352,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             static const float frac[7] = { 0.25f, 1.0f / 3.0f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
             float d, fb, wl, wr;
             if (f->type == 1) d = 60.0f / bpm * frac[gd_clampi((int)(f->e1 * 6.999f), 0, 6)] * sr;
-            else d = 0.001f * pw_n(300.0f, f->e1) * sr;
+            else d = 0.001f * gd_powx(300.0f, f->e1) * sr;
             d = gd_clampf(d, 2.0f, (float)(GD_DELAY_LEN - 4));
             fb = f->e2 * 0.9f;
             wl = fx_rd(f, 0, d); wr = fx_rd(f, 1, d);
@@ -364,7 +363,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         }
         case 3:
         case 5: { /* MOD DELAY / CHO-FLG */
-            const float rate = f->type == 3 ? 0.4f : 0.1f * pw_n(50.0f, f->e1);
+            const float rate = f->type == 3 ? 0.4f : 0.1f * gd_powx(50.0f, f->e1);
             const float base = f->type == 3 ? (0.005f + 0.035f * f->e1) : 0.012f;
             const float dep = f->type == 3 ? 0.004f * (0.2f + f->e2) : 0.006f * f->e2;
             const float fb = f->type == 3 ? 0.4f : 0.25f * f->e2;
@@ -403,7 +402,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         }
         case 6: { /* PHASER */
             float fc, t, a, fb;
-            f->lfo += 0.1f * pw_n(60.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
+            f->lfo += 0.1f * gd_powx(60.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             fc = 300.0f * gd_exp2(3.32192809f * 0.5f * (1.0f + gd_sin01(f->lfo)));
             t = gd_tan(GD_PI * gd_minf(fc, sr * 0.45f) / sr);
             a = (t - 1.0f) / (t + 1.0f);
@@ -422,14 +421,14 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         }
         case 7: { /* RING MOD */
             float c;
-            f->lfo += 20.0f * pw_n(100.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
+            f->lfo += 20.0f * gd_powx(100.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             c = gd_sin01(f->lfo);
             GD_COMPACT for (ch = 0; ch < 2; ++ch) out[ch] = in[ch] * (1.0f - f->e2) + in[ch] * c * f->e2;
             break;
         }
         case 8: { /* TALKING MOD */
             float m;
-            f->lfo += 0.2f * pw_n(25.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
+            f->lfo += 0.2f * gd_powx(25.0f, f->e1) / sr; f->lfo -= gd_floorf(f->lfo);
             m = 0.5f + 0.5f * gd_sin01(f->lfo);
             if (++f->fcnt >= 8) {
                 f->fcnt = 0;
@@ -466,7 +465,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             const float thr = gd_db2lin(-6.0f - 34.0f * f->e1);
             float g = 1.0f, mk;
             f->env = level > f->env ? aC * f->env + (1.0f - aC) * level : rC * f->env + (1.0f - rC) * level;
-            if (f->env > thr) g = pw_n(f->env / thr, 0.25f - 1.0f);
+            if (f->env > thr) g = gd_powx(f->env / thr, 0.25f - 1.0f);
             mk = gd_db2lin(f->e2 * 9.0f);
             out[0] = in[0] * g * mk;
             out[1] = in[1] * g * mk;
@@ -495,8 +494,8 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
             if (f->e1 != f->eqE1 || f->e2 != f->eqE2) {
                 float f0, A, w0, alpha, a0, cw;
                 f->eqE1 = f->e1; f->eqE2 = f->e2;
-                f0 = 200.0f * pw_n(40.0f, f->e1);
-                A = pw_n(10.0f, (f->e2 - 0.5f) * 2.0f * 15.0f / 40.0f);
+                f0 = 200.0f * gd_powx(40.0f, f->e1);
+                A = gd_powx(10.0f, (f->e2 - 0.5f) * 2.0f * 15.0f / 40.0f);
                 w0 = GD_TWO_PI * gd_minf(f0, sr * 0.45f) / sr;
                 alpha = gd_sin01(w0 / GD_TWO_PI) / 2.0f;
                 cw = gd_cos01(w0 / GD_TWO_PI);
@@ -519,7 +518,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
         case 15: { /* LPF / HPF */
             if (++f->fcnt >= 8) {
                 f->fcnt = 0;
-                const float fc = 20.0f * pw_n(1000.0f, f->type == 14 ? f->e1 : f->e1 * 0.9f);
+                const float fc = 20.0f * gd_powx(1000.0f, f->type == 14 ? f->e1 : f->e1 * 0.9f);
                 svf_set(&f->filt, fc, f->e2, sr);
                 svf_set(&f->filt2, fc, 0.0f, sr);   /* zweite Stufe ohne Resonanz: zusammen 24 dB/Oktave */
             }
@@ -676,6 +675,10 @@ GD_COLD static void engine_bind(gd_engine *e)
     }
 }
 
+/* einmal im Abbild fuer alle seltenen Aufrufe (Parameter, Anzeige) */
+__attribute__((noinline)) GD_COLD float gd_powx(float b, float e) { return gd_powf(b, e); }
+__attribute__((noinline)) GD_COLD float gd_log2x(float x) { return gd_log2(x); }
+
 GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
 {
     int p, i;
@@ -685,7 +688,7 @@ GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
     e->sr = sampleRate > 1.0f ? sampleRate : 44100.0f;
     e->bpm = 120.0f;
     e->mGain = 1.0f;
-    e->relCoef = gd_powf(0.9993f, 44100.0f / e->sr);
+    e->relCoef = gd_powx(0.9993f, 44100.0f / e->sr);
     e->g[GP_MASTERVOL] = 0.8f;
     gd_engine_reset_patch(e);
     for (p = 0; p < GD_PARTS; ++p) { e->parts[p].rng = 12345u; e->parts[p].lastNote = 60.0f; }
@@ -747,7 +750,7 @@ GD_COLD static void part_update(gd_engine *e, int part)
     lb = gd_clampf(q[PF_LOWBOOST], 0.0f, 1.0f);
     P->lbA = 1.0f - gd_exp(-GD_TWO_PI * 150.0f * (1.0f - 0.65f * lb) / sr);
     P->lbG = gd_exp2(3.32192809f * lb) - 1.0f;
-    decayT = 0.02f * gd_powf(200.0f, gd_clampf(q[PF_EGTIME], 0.0f, 1.0f));
+    decayT = 0.02f * gd_powx(200.0f, gd_clampf(q[PF_EGTIME], 0.0f, 1.0f));
     P->decayCoef = gd_exp(-6.9f / (decayT * sr));
     rel = (gd_clampf(q[PF_ACCDECAY], 0.0f, 1.0f) - 0.5f) * 2.0f;
     P->accCoef = gd_exp(-6.9f / (decayT * gd_exp2(2.0f * rel) * sr));
@@ -759,11 +762,11 @@ GD_COLD static void part_update(gd_engine *e, int part)
         P->mufA = 1.0f - gd_exp(-GD_TWO_PI * mfHz[mf] / sr);
         P->mufTwo = mf >= 6 ? 1.0f : 0.0f;
     }
-    ampT = 0.02f * gd_powf(200.0f, gd_clampf(q[PF_AMPDECAY], 0.0f, 1.0f));
+    ampT = 0.02f * gd_powx(200.0f, gd_clampf(q[PF_AMPDECAY], 0.0f, 1.0f));
     P->ampCoef = gd_exp(-6.9f / (ampT * sr));
-    pmT = 0.005f * gd_powf(400.0f, gd_clampf(q[PF_PMSPEED], 0.0f, 1.0f));
+    pmT = 0.005f * gd_powx(400.0f, gd_clampf(q[PF_PMSPEED], 0.0f, 1.0f));
     P->pmCoef = gd_exp(-6.9f / (pmT * sr));
-    menvT = 0.005f * gd_powf(400.0f, gd_clampf(q[PF_MODSPEED], 0.0f, 1.0f));
+    menvT = 0.005f * gd_powx(400.0f, gd_clampf(q[PF_MODSPEED], 0.0f, 1.0f));
     P->menvCoef = gd_exp(-6.9f / (menvT * sr));
     if (part < 13) P->natCoef = gd_exp(-6.9f / (sdef(part)->decay * sr));
     glideT = gd_is_kbd(part) ? q[PF_PITCH] * 0.5f : 0.0f;
@@ -775,16 +778,16 @@ GD_COLD static void part_update(gd_engine *e, int part)
     if (q[PF_MODSYNC] > 0.5f) {
         static const float mul[6] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };
         P->lfoRate = e->bpm / 60.0f * mul[gd_clampi((int)(q[PF_MODSPEED] * 5.999f), 0, 5)];
-    } else if (part <= 8) P->lfoRate = 0.1f * gd_powf(50000.0f, q[PF_MODSPEED]);
-    else P->lfoRate = 0.05f * gd_powf(600.0f, q[PF_MODSPEED]);
-    P->plfoRate = part <= 8 ? 0.1f * gd_powf(50000.0f, q[PF_PMSPEED]) : 0.05f * gd_powf(600.0f, q[PF_PMSPEED]);
+    } else if (part <= 8) P->lfoRate = 0.1f * gd_powx(50000.0f, q[PF_MODSPEED]);
+    else P->lfoRate = 0.05f * gd_powx(600.0f, q[PF_MODSPEED]);
+    P->plfoRate = part <= 8 ? 0.1f * gd_powx(50000.0f, q[PF_PMSPEED]) : 0.05f * gd_powx(600.0f, q[PF_PMSPEED]);
     P->lfoInc = P->lfoRate / sr;
     P->plfoInc = P->plfoRate / sr;
     P->tk = tube_coef(q[PF_TUBE]);
-    P->menvC = gd_powf(P->menvCoef, (float)GD_BLK);
-    P->pmC = gd_powf(P->pmCoef, (float)GD_BLK);
-    P->cutBase = 20.0f * gd_powf(1000.0f, gd_clampf(q[PF_CUTOFF], 0.0f, 1.0f));
-    P->erBase = 20.0f * gd_powf(600.0f, gd_clampf(q[PF_PITCH], 0.0f, 1.0f));
+    P->menvC = gd_powx(P->menvCoef, (float)GD_BLK);
+    P->pmC = gd_powx(P->pmCoef, (float)GD_BLK);
+    P->cutBase = 20.0f * gd_powx(1000.0f, gd_clampf(q[PF_CUTOFF], 0.0f, 1.0f));
+    P->erBase = 20.0f * gd_powx(600.0f, gd_clampf(q[PF_PITCH], 0.0f, 1.0f));
     P->osc2Ratio = gd_exp2(-1.0f + 5.0f * q[PF_OSC2P]);
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
     {   /* LFO AN/AUS blendet, alles andere wirkt sofort (TRANSPOSE bei BS/LD ebenso: ganze Toene) */
@@ -1041,7 +1044,7 @@ __attribute__((noinline)) GD_HOT static void fx_part_mod(gd_engine *e, gd_part *
         const int n = P->lfoLag;
         P->lfoLag = 0;
         lfo_run(e, P, e->beatPos - binc * (float)(n - c), binc, n, L, 1 | need);
-        if (t == 4) P->fxEnv *= gd_powf(P->menvCoef, (float)n);
+        if (t == 4) P->fxEnv *= gd_powx(P->menvCoef, (float)n);
         P->fxVal = mod_val(L, 1, 0, t, P->fxEnv) * (P->md - 0.5f) * 2.0f;
     }
     acc[P->fxd] += P->fxVal;
@@ -1926,7 +1929,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         }
         if (e->shed > 0) shed_part(e, P, part, nv);
         if (fxd < 0) lfo_run(e, P, e->beatPos, binc, c, &L, P->need);
-        if (c != GD_BLK) { P->menvC = gd_powf(P->menvCoef, (float)c); P->pmC = gd_powf(P->pmCoef, (float)c); }
+        if (c != GD_BLK) { P->menvC = gd_powx(P->menvCoef, (float)c); P->pmC = gd_powx(P->pmCoef, (float)c); }
         b = P->p[PF_FXSEND] > 0.5f ? 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2) : 0;
         if (P->lean && any && !(GD_KIT && P->v[0].smp) && P->v[0].active) {
             float gl = P->gl, gr = P->gr, pk = 0.0f;
@@ -2097,8 +2100,8 @@ int gd_engine_bake(gd_engine *tmp, const gd_engine *src, int part, int vel127, i
         const int c = maxLen - n < GD_BLK ? maxLen - n : GD_BLK;
         if (c <= 0) return 0;   /* klingt laenger als erlaubt: live lassen */
         for (i = 0; i < c; ++i) pl[i] = pr[i] = 0.0f;
-        P->menvC = gd_powf(P->menvCoef, (float)c);
-        P->pmC = gd_powf(P->pmCoef, (float)c);
+        P->menvC = gd_powx(P->menvCoef, (float)c);
+        P->pmC = gd_powx(P->pmCoef, (float)c);
         render_voice_block(tmp, P, part, v, &L, pl, pr, c);
         for (i = 0; i < c; ++i) {
             const float x = pl[i] * 16384.0f;

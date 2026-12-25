@@ -151,7 +151,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             float *p = pref(a, d);
             *p = v;
             if (d->scope == SC_PART && d->field == PF_CHORD_FORM && gd_roundi(v) < GA_FORMS) {
-                const int *sl = gd_arp_form_slots(gd_roundi(v));
+                const int8_t *sl = gd_arp_form_slots(gd_roundi(v));
                 int i;
                 for (i = 0; i < GA_SLOTS; ++i) a->eng.parts[a->part].p[PF_SLOT0 + i] = (float)sl[i];
             }
