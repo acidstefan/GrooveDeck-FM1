@@ -568,7 +568,7 @@ GD_COLD static void good_set(gd_good *g, int on, float amt, int style, int autoL
     g->satD = d;
     g->satK = (1.0f + 0.35f * (d - 1.0f)) / d;
 }
-/* Seltene Teile des Soundgoodizers, nicht im Sample-Takt: Tonbalance alle 512, Anzeige alle 2048 Samples */
+/* Seltener Teil des Soundgoodizers, nicht im Sample-Takt: Tonbalance und Anzeige alle 512 Samples */
 __attribute__((noinline)) GD_COLD static void good_bands(gd_good *g)
 {
     int i;
@@ -592,11 +592,6 @@ __attribute__((noinline)) GD_COLD static void good_bands(gd_good *g)
     g->kLo = gd_db2lin(g->gLo) - 1.0f;
     g->kHi = gd_db2lin(g->gHi) - 1.0f;
 }
-__attribute__((noinline)) GD_COLD static void good_level(gd_good *g)
-{
-    g->reduction = -gd_lin2db(gd_maxf(g->gr, 0.01f));
-    g->levelDb = g->pIn > 1e-9f ? 3.01029996f * gd_log2x(gd_maxf(g->pOut * g->ga * g->ga, 1e-12f) / g->pIn) : 0.0f;
-}
 static void good_process(gd_good *g, float *l, float *r)
 {
     const float m = 0.5f * (*l + *r);
@@ -617,7 +612,7 @@ static void good_process(gd_good *g, float *l, float *r)
         g->cnt = 0;
         good_bands(g);
     }
-    if (!g->on || g->amt < 0.001f) { g->reduction = 0.0f; g->levelDb = 0.0f; g->ga = 1.0f; return; }
+    if (!g->on || g->amt < 0.001f) { g->ga = 1.0f; return; }
     inP = 0.5f * (*l * *l + *r * *r);
     {
         float *x[2];
@@ -657,10 +652,6 @@ static void good_process(gd_good *g, float *l, float *r)
     *r *= g->ga;
     *l = 0.95f * gd_tanh(*l / 0.95f);
     *r = 0.95f * gd_tanh(*r / 0.95f);
-    if (++g->lvCnt >= 2048) {
-        g->lvCnt = 0;
-        good_level(g);
-    }
 }
 
 /* -------------------------------------------------------------- Engine */

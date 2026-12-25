@@ -164,11 +164,10 @@ typedef struct {
     uint8_t on, autoLvl, half;
     float prevM;
     float amt;
-    int style, cnt, lvCnt;
+    int style, cnt;
     float pIn, pOut, pC, ga;
     gd_svf bp[12];
     float e[12], eC, aLow, aHigh, lpL[2], lpH[2], env, gr, gLo, gHi, kLo, kHi, makeup, satD, satK;
-    float levelDb, reduction;
     float bands[12]; /* Analyseanzeige 0..1 */
 } gd_good;
 
