@@ -149,6 +149,12 @@ static const float k_extra_def[26] = { 0, 0, 0, 0, 0, 0.2015f, 0, 0.5f, 0, 2.0f,
                                        0, 0, 0, 0.5f, 0, 1.0f, 0, 0, 0, 0, 1.0f, 0, 1.0f };
 static const float k_arp_def[20] = { 0, 0, 2, 3, 1, 0.5f, 0, 0.5f, 0, 3, 0, 7, 0, 3, 7, 10, 12, 10, 7, 3 };
 
+GD_COLD int gd_mod_eg(const float *q, int pm)
+{
+    return pm ? gd_roundi(q[PF_PMTYPE]) == 4 : gd_roundi(q[PF_MODTYPE]) >= 4 && q[PF_MODSINE] <= 0.5f && q[PF_MODNOISE] <= 0.5f;
+}
+GD_COLD int gd_mod_bars(const float *q, int pm) { return q[pm ? PF_PMBAR : PF_MODBAR] > 0.5f && !gd_mod_eg(q, pm); }
+
 float gd_part_default(int part, int f)
 {
     if (f >= PF_A0) return k_arp_def[f - PF_A0];
@@ -954,10 +960,14 @@ __attribute__((noinline)) GD_COLD static float transp_q(int m, float t)
 typedef struct { float ph[2], sh[2], sm[2], pph[2], psh[2]; } lfo_blk;
 
 /* eine LFO-Phase (LFO oder PMOD) um einen Block weiter; TAKT: Phase aus der Songposition */
-__attribute__((noinline)) GD_HOT static void lfo_step(gd_part *P, float *ph, float *sh, float speed, int bar, int loop, float inc, float beat)
+__attribute__((noinline)) GD_HOT static void lfo_step(gd_part *P, float *ph, float *sh, float speed, int bar, int loop, float inc, float beat, int base)
 {
     float t = *ph + inc;
-    if (bar) t = beat / (float)(1 << gd_clampi((int)(speed * 7.0f), 0, 6));   /* 1, 2, 4 .. 64 Viertel */
+    if (bar) {
+        const int k = gd_clampi(gd_roundi(speed * (float)GD_BARSTEPS), 0, GD_BARSTEPS), n = k - 4;
+        beat *= 0.25f;   /* ab hier Takte */
+        t = n < 1 ? beat * (float)(32 >> k) : ((float)(loop ? base % n : base) + beat) / (float)n;
+    }
     if (loop) {
         t -= gd_floorf(t);
         if (t < *ph) *sh = gd_rnd(&P->rng);
@@ -972,16 +982,17 @@ GD_HOT static void lfo_run(gd_engine *e, gd_part *P, float beat0, float binc, in
     const float beat = beat0 + binc * (float)c;
     if (need & 1) {
         L->ph[0] = P->lfoPh; L->sh[0] = P->lfoSh; L->sm[0] = P->lfoSm;
-        lfo_step(P, &P->lfoPh, &P->lfoSh, q[PF_MODSPEED], q[PF_MODBAR] > 0.5f, q[PF_MODLOOP] > 0.5f, P->lfoInc * (float)c, beat);
+        lfo_step(P, &P->lfoPh, &P->lfoSh, q[PF_MODSPEED], q[PF_MODBAR] > 0.5f, q[PF_MODLOOP] > 0.5f, P->lfoInc * (float)c, beat, e->barBase);
         if (q[PF_MODNOISE] > 0.5f) {
-            const float hz = q[PF_MODBAR] > 0.5f ? binc * e->sr / (float)(1 << gd_clampi((int)(q[PF_MODSPEED] * 7.0f), 0, 6)) : P->lfoRate;
+            const int k = gd_clampi(gd_roundi(q[PF_MODSPEED] * (float)GD_BARSTEPS), 0, GD_BARSTEPS);
+            const float hz = q[PF_MODBAR] > 0.5f ? 0.25f * binc * e->sr * (k < 5 ? (float)(32 >> k) : 1.0f / (float)(k - 4)) : P->lfoRate;
             P->lfoSm += gd_minf(1.0f, GD_TWO_PI * hz / e->sr * (float)c) * (P->lfoSh - P->lfoSm);
         }
         L->ph[1] = P->lfoPh; L->sh[1] = P->lfoSh; L->sm[1] = P->lfoSm;
     }
     if (need & 2) {
         L->pph[0] = P->plfoPh; L->psh[0] = P->plfoSh;
-        lfo_step(P, &P->plfoPh, &P->plfoSh, q[PF_PMSPEED], q[PF_PMBAR] > 0.5f, q[PF_PMLOOP] > 0.5f, P->plfoInc * (float)c, beat);
+        lfo_step(P, &P->plfoPh, &P->plfoSh, q[PF_PMSPEED], q[PF_PMBAR] > 0.5f, q[PF_PMLOOP] > 0.5f, P->plfoInc * (float)c, beat, e->barBase);
         L->pph[1] = P->plfoPh; L->psh[1] = P->plfoSh;
     }
 }

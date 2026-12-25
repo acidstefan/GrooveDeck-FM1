@@ -123,7 +123,9 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
-    if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
+    if (d->unit == U_MODSPD && gd_mod_bars(a->eng.parts[a->part].p, d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
+        v = (float)gd_clampi(gd_roundi(v * (float)GD_BARSTEPS) + delta, 0, GD_BARSTEPS) / (float)GD_BARSTEPS;
+    else if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
         v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(gd_param_pos(a, d, v) + 0.01f * (float)delta, 0.0f, 1.0f)),
                       gd_pdesc_lo(d), gd_pdesc_hi(d));
     else if (d->kind == PK_TEMPO) v = gd_clampf((float)gd_roundi(v) + (float)delta, (float)d->lo, (float)d->hi);
@@ -167,7 +169,9 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
         case SC_MODE: {   /* LFO/PMOD MODUS: TAKT und LOOP in einem Regler */
             float *q = a->eng.parts[a->part].p;
             const int m = gd_roundi(v);
-            q[d->field] = m == 2 || m == 3 ? 1.0f : 0.0f;
+            if ((m == 2 || m == 3) && q[d->field] < 0.5f && !gd_mod_eg(q, d->field == PF_PMBAR))   /* Wechsel zu TAKT: bei 1 Takt anfangen (Hz-Werte passen nicht) */
+                q[d->field == PF_MODBAR ? PF_MODSPEED : PF_PMSPEED] = 5.0f / (float)GD_BARSTEPS;
+            q[d->field] = m == 2 || m == 3 ? 2.0f : 0.0f;
             q[d->field + 1] = (m & 1) ? 1.0f : 0.0f;
             if (d->field == PF_MODBAR) q[PF_MODSYNC] = m >= 4 ? 1.0f : 0.0f;
             gd_engine_update_part(&a->eng, a->part);

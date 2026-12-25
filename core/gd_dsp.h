@@ -40,6 +40,12 @@ enum {
 /* DUCKING auf dem in keinem Preset gesetzten PF_MOTION: so weit senkt die Bassdrum diesen Kanal ab, 0..1 = 0..24 dB bei
    GOODIZER 100 %, darunter anteilig; Standard 0 (aus) */
 #define PF_DUCK PF_MOTION
+/* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 2): Stufe 0..68 = 1/32, 1/16, 1/8, 1/4, 1/2, 1, 2, 3 .. 64 Takte,
+   gespeichert als Stufe / 68. PF_xxBAR = 1 ist die alte Einteilung (7 Stufen, 1..64 Viertel), wird beim Laden umgerechnet */
+#define GD_BARSTEPS 68
+/* Zaehlt TEMPO von LFO (pm 0) bzw. PMOD (pm 1) in Takten? Beim Typ EG ist es immer die Huellkurvenzeit */
+int gd_mod_eg(const float *q, int pm);
+int gd_mod_bars(const float *q, int pm);
 
 /* globale Parameter */
 enum {
@@ -162,6 +168,7 @@ typedef struct {
 
 typedef struct {
     float sr, bpm, beatPos, relCoef;
+    int barBase;      /* Takte, um die beatPos seit PLAY zurueckgestellt wurde (gd_seq_wrap); fuer LFO im TAKT-Modus */
     /* Drum-Kit: von der Webseite vorgerechnete Drum-Stimmen (gd_kit.h); werden abgespielt, solange die Part-Parameter
        exakt dem gerenderten Stand entsprechen (Schluessel), sonst wird live synthetisiert */
     const struct gd_kit_entry *kitE;

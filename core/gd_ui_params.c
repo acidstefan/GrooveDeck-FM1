@@ -251,16 +251,13 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
         case U_BAL: { const int x = gd_roundi(v * 100.0f); gd_snprintf(b, (size_t)cap, "%d/%d", 100 - x, x); return 1; }
         case U_MODSPD: {   /* MOD TEMPO und PMOD TEMPO: Takte, Notenwert (BPM SYNC), Huellkurvenzeit oder Hz */
             const int pm = d->field == PF_PMSPEED;
-            if (q[pm ? PF_PMBAR : PF_MODBAR] > 0.5f) {
-                static const int bars[7] = { 1, 2, 4, 8, 16, 32, 64 };
-                const int n = bars[gd_clampi((int)(v * 7.0f), 0, 6)];
-                gd_snprintf(b, (size_t)cap, n == 1 ? "1 Takt" : "%d Takte", n);
+            if (gd_mod_eg(q, pm)) fmt_time(b, cap, 0.005f * pw(400.0f, v));   /* Huellkurve */
+            else if (gd_mod_bars(q, pm)) {
+                const int k = gd_clampi(gd_roundi(v * (float)GD_BARSTEPS), 0, GD_BARSTEPS);
+                gd_snprintf(b, (size_t)cap, k < 5 ? "1/%d Takt" : k == 5 ? "%d Takt" : "%d Takte", k < 5 ? 32 >> k : k - 4);
             } else if (!pm && q[PF_MODSYNC] > 0.5f) {
                 static const char *const nv[6] = { "1 Takt", "1/2", "1/4", "1/8", "1/16", "1/32" };
                 gd_snprintf(b, (size_t)cap, "%s", nv[gd_clampi((int)(v * 5.999f), 0, 5)]);
-            } else if (pm ? gd_roundi(q[PF_PMTYPE]) == 4
-                          : (gd_roundi(q[PF_MODTYPE]) >= 4 && q[PF_MODSINE] <= 0.5f && q[PF_MODNOISE] <= 0.5f)) {
-                fmt_time(b, cap, 0.005f * pw(400.0f, v));   /* Huellkurve */
             } else fmt_hz(b, cap, a->part <= 8 ? 0.1f * pw(50000.0f, v) : 0.05f * pw(600.0f, v));
             return 1;
         }

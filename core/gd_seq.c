@@ -311,6 +311,7 @@ GD_COLD void gd_seq_wrap(gd_seq *s)
     int i, k;
     if (s->beat >= W) {
         s->beat -= W;
+        s->bars += (int)W / 4;
         for (i = 0; i < s->nPending; ++i) s->pending[i].offBeat -= W;
         if (s->playing) {
             for (k = 0; k < 2; ++k) for (i = 0; i < s->arp[k].nOffs; ++i) s->arp[k].offs[i].offBeat -= W;
@@ -331,7 +332,7 @@ GD_COLD void gd_seq_advance(gd_seq *s, int n)
     if (!s->playing) s->beatErr = 0.0f;
     b1 = clock_add(b0, inc, &s->beatErr);
     gd_seq_tick(s, b0, b1);
-    if (s->playing) { e->beatPos = b0; s->beat = b1; } else s->beat = 0.0f;
+    if (s->playing) { e->beatPos = b0; e->barBase = s->bars; s->beat = b1; } else { s->beat = 0.0f; s->bars = 0; }
     gd_seq_wrap(s);
 }
 

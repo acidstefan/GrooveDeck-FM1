@@ -36,6 +36,7 @@ typedef struct {
     gd_pattern pat;
     int playing, wasPlaying, seqOn, currentStep;
     float beat, arpFree;
+    int bars;                /* Takte, um die beat seit PLAY zurueckgestellt wurde */
     float beatErr, arpErr;   /* Rundungsrest der beiden Uhren (gd_seq_advance): ohne ihn driftet das Tempo */
     uint16_t muteMask;
     uint16_t soloMask;   /* gesetzt: nur diese Kanaele (und die Accent-Spur) klingen */

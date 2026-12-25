@@ -40,6 +40,17 @@ __attribute__((noinline))
 #endif
 static unsigned rd8(const uint8_t *base, unsigned pos) { return base[pos]; }
 
+/* TAKT-Tempo aus alten Songs (bar = 1: 7 Stufen, 1..64 Viertel) in die neue Einteilung (bar = 2), klingt gleich */
+GD_COLD static void bars_convert(float *q, int pm)
+{
+    float *bar = &q[pm ? PF_PMBAR : PF_MODBAR], *speed = &q[pm ? PF_PMSPEED : PF_MODSPEED];
+    if (gd_roundi(*bar) == 1) {
+        const int i = gd_clampi((int)(*speed * 7.0f), 0, 6);
+        if (!gd_mod_eg(q, pm)) *speed = (float)(i < 2 ? 3 + i : 4 + (1 << (i - 2))) / (float)GD_BARSTEPS;
+        *bar = 2.0f;
+    }
+}
+
 GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, int chanPart)
 {
     gd_engine *e = s->eng;
@@ -104,6 +115,10 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
                 break;
             default: return -1; /* defekte Daten */
         }
+    }
+    for (i = 0; i < GD_PARTS; ++i) {
+        bars_convert(e->parts[i].p, 0);
+        bars_convert(e->parts[i].p, 1);
     }
     return 0;
 }
