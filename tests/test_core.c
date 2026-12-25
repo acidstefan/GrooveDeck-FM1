@@ -236,7 +236,7 @@ static void test_step_keys(void)
     CHECK(app.octave == 0 && app.stepPage == 0 && app.part == GD_KBD1, "STEP: Mute/Solo-Kombination hat anderes veraendert");
     gd_app_post_button(&app, GB_OCTUP, 1);   /* Solo kurz: alles wieder an */
     gd_app_post_button(&app, GB_OCTUP, 0);
-    gd_app_audio(&app, l, r, 32);
+    run_audio(&app, 1);
     CHECK(app.seq.soloMask == 0 && app.seq.muteMask == 0 && app.stepPage == 0, "STEP: OCT+ kurz hebt Solo/Mute nicht auf");
     app.seq.soloMask = 0; app.seq.muteMask = 0;
 }
