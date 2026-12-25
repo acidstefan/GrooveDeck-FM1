@@ -44,8 +44,6 @@ typedef struct { const char *title; gd_pdesc k[4]; } gd_ppage;
 static const gd_ppage P_SPUR_D = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), U("PITCH", PF_PITCH, U_PITCH), U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
 static const gd_ppage P_SPUR_K = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -36, 36, 0, U_ST }, U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
 static const gd_ppage P_MIXER = { "MIXER", { U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN), SW("FX SEND", PF_FXSEND, N_ONOFF), CH("FX WAHL", PF_FXSEL, 2, N_FXSEL) } };
-static const gd_ppage P_SPUR_0 = { "SPUREN", { NONE, NONE, NONE, NONE } };
-static const gd_ppage P_MIXER_0 = { "MIXER", { NONE, NONE, NONE, NONE } };
 /* SEL-Seiten (SEL zurueck, ENV vor). Drums: 6 Seiten; Bass/Lead: 8, ab PMOD dieselbe Reihenfolge, eine Seite weiter hinten */
 #define K_PRESET { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }
 #define K_ACC U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP)
@@ -83,7 +81,6 @@ static const gd_ppage P_ARP2 = { "ARP 2", { CH("ARP AUF", PF_ARP_HOLD, 2, N_ARPS
 
 static const gd_ppage *const L_HOME_D[] = { &P_SPUR_D, &P_MIXER };
 static const gd_ppage *const L_HOME_K[] = { &P_SPUR_K, &P_MIXER };
-static const gd_ppage *const L_HOME_0[] = { &P_SPUR_0, &P_MIXER_0 };
 static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
 static const gd_ppage *const L_SEL_BD[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK_BD, &P_AKZ_D };
 static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZENT, &P_GLIDE };
@@ -96,8 +93,7 @@ static const gd_ppage *const *pages_of(int page, int part, int *n)
 {
     const int kbd = gd_is_kbd(part);
     *n = 0;
-    if (part == GD_ACCENT && page == PG_HOME) { *n = 2; return L_HOME_0; }
-    if (part == GD_ACCENT && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
+    if (part == GD_ACCENT && page != PG_HOME && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
     switch (page) {
         case PG_HOME: *n = 2; return kbd ? L_HOME_K : L_HOME_D;
         case PG_SEL: *n = kbd ? 8 : 6; return kbd ? L_SEL_K : (part ? L_SEL_D : L_SEL_BD);
@@ -120,7 +116,7 @@ const gd_pdesc *gd_page_param(int page, int sub, int part, int k)
 {
     int n;
     const gd_ppage *const *pg = pages_of(page, part, &n);
-    if (!pg || k < 0 || k > 3 || sub < 0 || sub >= n) return 0;
+    if (!pg || k < 0 || k > 3 || sub < 0 || sub >= n || (part == GD_ACCENT && page == PG_HOME)) return 0;   /* Accent: HOME ohne Regler */
     return pg[sub]->k[k].scope == SC_NONE ? 0 : &pg[sub]->k[k];
 }
 

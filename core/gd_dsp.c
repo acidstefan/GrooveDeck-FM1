@@ -232,7 +232,7 @@ static inline int16_t f16s(float x)
     return (int16_t)(x < 0.0f ? -y : y);
 }
 
-static void reverb_layout(float sr)
+GD_COLD static void reverb_layout(float sr)
 {
     static const int ct[8] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 };
     static const int at[4] = { 556, 441, 341, 225 };
@@ -253,7 +253,7 @@ static void reverb_layout(float sr)
 
 static int fx_needs_delay(int t) { return t == 1 || t == 2 || t == 3 || t == 4 || t == 5 || t == 9; }
 
-static void fx_clear(gd_fx *f)
+GD_COLD static void fx_clear(gd_fx *f)
 {
     int i, j;
     if (f->delayRes) memset(g_delay, 0, GD_DELAY_BYTES);
@@ -271,7 +271,7 @@ static void fx_clear(gd_fx *f)
     f->wp = 0;
 }
 
-static void fx_set(gd_fx *f, int idx, int t, float a, float b)
+GD_COLD static void fx_set(gd_fx *f, int idx, int t, float a, float b)
 {
     t = gd_clampi(t, 0, 15);
     if (!f->modded || t != f->type) { f->e1 = gd_clampf(a, 0.0f, 1.0f); f->e2 = gd_clampf(b, 0.0f, 1.0f); }
@@ -291,7 +291,7 @@ __attribute__((noinline)) GD_COLD static void fx_wr(const gd_fx *f, float l, flo
     g_delay[0][f->wp] = f16s(l);
     g_delay[1][f->wp] = f16s(r);
 }
-static inline float fx_rd(const gd_fx *f, int ch, float d)
+__attribute__((noinline)) static float fx_rd(const gd_fx *f, int ch, float d)
 {
     const int N = GD_DELAY_LEN;
     float p, fr;
@@ -537,7 +537,7 @@ static void fx_process(gd_fx *f, float sr, float bpm, float inL, float inR, floa
 }
 
 /* ------------------------------------------------------- Soundgoodizer */
-static void good_prepare(gd_good *g, float sr)
+GD_COLD static void good_prepare(gd_good *g, float sr)
 {
     static const float fc[12] = { 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 8000 };
     int i;
@@ -555,7 +555,7 @@ static void good_prepare(gd_good *g, float sr)
     g->pC = 1.0f - gd_exp(-1.0f / (0.4f * sr));
     g->kLo = g->kHi = 0.0f;
 }
-static void good_set(gd_good *g, int on, float amt, int style, int autoLvl)
+GD_COLD static void good_set(gd_good *g, int on, float amt, int style, int autoLvl)
 {
     float ratio, d;
     g->on = (uint8_t)on;
@@ -567,6 +567,35 @@ static void good_set(gd_good *g, int on, float amt, int style, int autoLvl)
     d = 1.0f + 2.0f * g->amt * (g->style == 2 ? 1.6f : 1.0f);
     g->satD = d;
     g->satK = (1.0f + 0.35f * (d - 1.0f)) / d;
+}
+/* Seltene Teile des Soundgoodizers, nicht im Sample-Takt: Tonbalance alle 512, Anzeige alle 2048 Samples */
+__attribute__((noinline)) GD_COLD static void good_bands(gd_good *g)
+{
+    int i;
+    float lo = 0, mi = 0, hi = 0, tLo = 0, tHi = 0;
+    for (i = 0; i < 12; ++i) {
+        const float db = 3.01029996f * gd_log2x(g->e[i] + 1e-12f);
+        g->bands[i] = gd_clampf((db + 70.0f) / 50.0f, 0.0f, 1.0f);
+    }
+    for (i = 0; i < 4; ++i) lo += g->e[i];
+    for (i = 4; i < 9; ++i) mi += g->e[i];
+    for (i = 9; i < 12; ++i) hi += g->e[i];
+    if (mi > 1e-7f) {
+        static const float TL[5] = { 1, 3, 3, 0, 1 }, TH[5] = { -4, -4, -7, 0, -3 };
+        const float dL = 3.01029996f * gd_log2x((lo + 1e-9f) / (mi + 1e-9f));
+        const float dH = 3.01029996f * gd_log2x((hi + 1e-9f) / (mi + 1e-9f));
+        tLo = gd_clampf(TL[g->style] - dL, -6.0f, 6.0f) * g->amt;
+        tHi = gd_clampf(TH[g->style] - dH, -6.0f, 6.0f) * g->amt;
+    }
+    g->gLo += 0.05f * (tLo - g->gLo);
+    g->gHi += 0.05f * (tHi - g->gHi);
+    g->kLo = gd_db2lin(g->gLo) - 1.0f;
+    g->kHi = gd_db2lin(g->gHi) - 1.0f;
+}
+__attribute__((noinline)) GD_COLD static void good_level(gd_good *g)
+{
+    g->reduction = -gd_lin2db(gd_maxf(g->gr, 0.01f));
+    g->levelDb = g->pIn > 1e-9f ? 3.01029996f * gd_log2x(gd_maxf(g->pOut * g->ga * g->ga, 1e-12f) / g->pIn) : 0.0f;
 }
 static void good_process(gd_good *g, float *l, float *r)
 {
@@ -585,26 +614,8 @@ static void good_process(gd_good *g, float *l, float *r)
         for (i = 0; i < 12; ++i) { const float b = svf_process(&g->bp[i], x, 2); g->e[i] += g->eC * (b * b - g->e[i]); }
     }
     if (++g->cnt >= 512) {
-        float lo = 0, mi = 0, hi = 0, tLo = 0, tHi = 0;
         g->cnt = 0;
-        for (i = 0; i < 12; ++i) {
-            const float db = 3.01029996f * gd_log2(g->e[i] + 1e-12f);
-            g->bands[i] = gd_clampf((db + 70.0f) / 50.0f, 0.0f, 1.0f);
-        }
-        for (i = 0; i < 4; ++i) lo += g->e[i];
-        for (i = 4; i < 9; ++i) mi += g->e[i];
-        for (i = 9; i < 12; ++i) hi += g->e[i];
-        if (mi > 1e-7f) {
-            static const float TL[5] = { 1, 3, 3, 0, 1 }, TH[5] = { -4, -4, -7, 0, -3 };
-            const float dL = 3.01029996f * gd_log2((lo + 1e-9f) / (mi + 1e-9f));
-            const float dH = 3.01029996f * gd_log2((hi + 1e-9f) / (mi + 1e-9f));
-            tLo = gd_clampf(TL[g->style] - dL, -6.0f, 6.0f) * g->amt;
-            tHi = gd_clampf(TH[g->style] - dH, -6.0f, 6.0f) * g->amt;
-        }
-        g->gLo += 0.05f * (tLo - g->gLo);
-        g->gHi += 0.05f * (tHi - g->gHi);
-        g->kLo = gd_db2lin(g->gLo) - 1.0f;
-        g->kHi = gd_db2lin(g->gHi) - 1.0f;
+        good_bands(g);
     }
     if (!g->on || g->amt < 0.001f) { g->reduction = 0.0f; g->levelDb = 0.0f; g->ga = 1.0f; return; }
     inP = 0.5f * (*l * *l + *r * *r);
@@ -648,13 +659,12 @@ static void good_process(gd_good *g, float *l, float *r)
     *r = 0.95f * gd_tanh(*r / 0.95f);
     if (++g->lvCnt >= 2048) {
         g->lvCnt = 0;
-        g->reduction = -gd_lin2db(gd_maxf(g->gr, 0.01f));
-        g->levelDb = g->pIn > 1e-9f ? 3.01029996f * gd_log2(gd_maxf(g->pOut * g->ga * g->ga, 1e-12f) / g->pIn) : 0.0f;
+        good_level(g);
     }
 }
 
 /* -------------------------------------------------------------- Engine */
-void gd_engine_reset_patch(gd_engine *e)
+GD_COLD void gd_engine_reset_patch(gd_engine *e)
 {
     int p, f;
     const float mv = e->g[GP_MASTERVOL];
