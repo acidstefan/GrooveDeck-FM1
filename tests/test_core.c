@@ -285,16 +285,22 @@ static void test_fade(void)
         if (app.seq.fadeLeft > 4.0f) mid = v;
     }
     dur = b * 32000 / 44100;
-    printf("  FADE 2 Pattern (120->150 BPM): %d ms, Mitte %.3f, groesster Schritt %.4f\n", dur, (double)mid, (double)maxd);
-    CHECK(dur > 3400 && dur < 3800 && fabsf(mid - 0.5f) < 0.02f && maxd < 0.008f, "FADE: Verlauf");
-    CHECK(app.eng.parts[0].p[PF_CUTOFF] == 0.9f && app.eng.parts[0].p[PF_LEVEL] == 0.2f && app.eng.g[GP_TEMPO] == 150.0f && app.eng.bpm == 150.0f
+    printf("  FADE 2 Pattern (120 BPM): %d ms, Mitte %.3f, groesster Schritt %.4f\n", dur, (double)mid, (double)maxd);
+    CHECK(dur > 3950 && dur < 4100 && fabsf(mid - 0.5f) < 0.02f && maxd < 0.008f, "FADE: Verlauf");
+    CHECK(app.eng.parts[0].p[PF_CUTOFF] == 0.9f && app.eng.parts[0].p[PF_LEVEL] == 0.2f && app.eng.g[GP_TEMPO] == 120.0f && app.eng.bpm == 120.0f
           && app.eng.parts[GD_KBD2].l2->q[L2_DEPTH] == 0.9f, "FADE: Endwerte");
     CHECK(fabsf(app.eng.parts[1].p[PF_CUTOFF] - 0.33f) < 1e-3f, "FADE: Handwert ueberschrieben");
     gd_seq_set_playing(&app.seq, 0);
     gd_app_audio(&app, l, r, 32);
     app.eng.parts[0].p[PF_CUTOFF] = 0.1f;
     gd_preset_load_data(&app.seq, A, n);
+    CHECK(app.eng.g[GP_TEMPO] == 150.0f, "Laden bei STOP: Tempo des Songs");
     CHECK(app.eng.parts[0].p[PF_CUTOFF] == 0.9f && !app.seq.fadeOn, "FADE: bei STOP sofort");
+    app.eng.g[GP_FADE] = 0.0f; app.eng.g[GP_TEMPO] = 133.0f;   /* ohne FADE ebenso */
+    gd_seq_set_playing(&app.seq, 1);
+    gd_app_audio(&app, l, r, 32);
+    gd_preset_load_data(&app.seq, A, n);
+    CHECK(app.eng.g[GP_TEMPO] == 133.0f && app.eng.bpm == 133.0f && app.eng.parts[0].p[PF_CUTOFF] == 0.9f, "Laden bei PLAY: Tempo bleibt");
 }
 
 /* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */

@@ -66,7 +66,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
         const unsigned a = pos + 1 < len ? rd8(data, pos + 1) : 0;
         const unsigned b = pos + 2 < len ? rd8(data, pos + 2) : 0;
         switch (t) {
-            case 1: e->g[GP_TEMPO] = (float)(a | (b << 8)) / 10.0f; pos += 3; break;
+            case 1: if (!s->playing) e->g[GP_TEMPO] = (float)(a | (b << 8)) / 10.0f; pos += 3; break;
             case 2: s->pat.patLen = gd_clampi((int)a, 1, GD_MAX_STEPS); pos += 2; break;
             case 3: {
                 uint64_t m = 0;
@@ -255,9 +255,9 @@ GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); gd_engi
 static const uint8_t fadeP[GD_FADE_N - 1] = {
     PF_PITCH, PF_CUTOFF, PF_RESO, PF_EGINT, PF_LEVEL, PF_PAN, PF_EGTIME, PF_DUCK, PF_LOWBOOST, PF_OSC2P, PF_OSCBAL, PF_AMPDECAY,
     PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_PMDEPTH, PF_MODDEPTH };
-static const uint8_t fadeG[] = { GP_TEMPO, GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_CUT, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
+static const uint8_t fadeG[] = { GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_CUT, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
 #define FADE_GLOB (GD_FADE_ROWS - 1)
-#define FADE_G1 5                /* ab hier Effektparameter */
+#define FADE_G1 4                /* ab hier Effektparameter */
 #define FADE_K (GD_FADE_N - 2)   /* ab hier LFO-Tiefen */
 #define FADE_FN __attribute__((noinline)) GD_COLD static
 
@@ -268,12 +268,10 @@ FADE_FN float *fade_ptr(gd_engine *e, int row, int i)
     if (row == FADE_GLOB) return i < (int)sizeof fadeG ? &e->g[fadeG[i]] : 0;
     return i > FADE_K ? &P->l2->q[L2_DEPTH] : &P->p[fadeP[i]];
 }
-/* Tempo passt durch 100 geteilt in 16 Bit */
-FADE_FN float fade_scale(int row, int i) { return row == FADE_GLOB && !i ? 100.0f : 10000.0f; }
 FADE_FN void fade_put(gd_seq *s, int row, int i)
 {
     const float *p = fade_ptr(s->eng, row, i);
-    if (p) s->fadeT[row][i] = (uint16_t)gd_roundi(*p * fade_scale(row, i));
+    if (p) s->fadeT[row][i] = (uint16_t)gd_roundi(*p * 10000.0f);
 }
 /* Wovon die Bedeutung des Werts abhaengt: Effekttyp, LFO-Ziel (0: nichts) */
 FADE_FN int fade_kind(const gd_engine *e, int row, int i)
@@ -307,7 +305,7 @@ FADE_FN void fade_start(gd_seq *s, int a, int b)
             float *p = fade_ptr(e, a, i), old;
             int now;
             if (!p) break;
-            old = (float)s->fadeT[a][i] / fade_scale(a, i);
+            old = (float)s->fadeT[a][i] / 10000.0f;
             now = fade_kind(e, a, i);
             fade_put(s, a, i);
             if (a == FADE_GLOB) { if (now != s->fadeK[a][i]) continue; }          /* anderer Effekt: gleich der neue Wert */
@@ -344,7 +342,7 @@ GD_COLD void gd_fade_tick(gd_seq *s, float inc)
     for (i = 0; i < GD_FADE_N; ++i) {
         float *p = fade_ptr(s->eng, row, i), t;
         if (!p) break;
-        t = (float)s->fadeT[row][i] / fade_scale(row, i);
+        t = (float)s->fadeT[row][i] / 10000.0f;
         *p = f < 1.0f ? *p + f * (t - *p) : t;
     }
     if (row == FADE_GLOB) gd_engine_update_global(s->eng);
@@ -355,12 +353,15 @@ GD_COLD void gd_fade_tick(gd_seq *s, float inc)
 GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
     int r, n, fd;
+    float bpm;
     if (index < 0 || index >= gd_preset_count()) return -1;
     n = ext ? ext->read(index, pbuf, GD_PRESET_MAX) : builtin_bytes(gd_presets[index].offset, song_end(index));
     if (n <= 0) return -1;
     fd = fade_save(s, 0, FADE_GLOB);
     if (!fd) { s->fadeOn = 0; gd_seq_panic(s); }   /* mit FADE klingen die Noten weiter */
+    bpm = s->eng->g[GP_TEMPO];
     gd_engine_reset_patch(s->eng);
+    if (s->playing) s->eng->g[GP_TEMPO] = bpm;   /* bei PLAY bleibt das Tempo */
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
     r = decode(s, pbuf, pbuf + n, -1);
@@ -537,10 +538,13 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
 GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
 {
     int r, fd;
+    float bpm;
     if (!data || len <= 0) return -1;
     fd = fade_save(s, 0, FADE_GLOB);
     if (!fd) { s->fadeOn = 0; gd_seq_panic(s); }   /* mit FADE klingen die Noten weiter */
+    bpm = s->eng->g[GP_TEMPO];
     gd_engine_reset_patch(s->eng);
+    if (s->playing) s->eng->g[GP_TEMPO] = bpm;   /* bei PLAY bleibt das Tempo */
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
     s->name[0] = 0;

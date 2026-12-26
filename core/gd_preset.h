@@ -51,7 +51,8 @@ int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap);
 /* Drums: Grundmodulation der Tonhoehe vom LFO auf den PMOD legen (nach gd_engine_reset_patch, beim Laden automatisch) */
 void gd_preset_free_lfo(gd_engine *e);
 int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len);
-/* FADE (GP_FADE): waehrend PLAY gleiten die stufenlosen Parameter beim Laden (Song und Kanal-Preset) von den bisherigen auf
+/* Tempo: bei PLAY bleibt es beim Laden stehen, sonst gilt das des Songs.
+   FADE (GP_FADE): waehrend PLAY gleiten die stufenlosen Parameter beim Laden (Song und Kanal-Preset) von den bisherigen auf
    die neuen Werte; Noten, Typen und Schalter wechseln sofort. gd_fade_tick: je Block, inc = Viertel. gd_fade_touch: p wurde
    von Hand gestellt und bleibt so */
 void gd_fade_tick(gd_seq *s, float inc);
