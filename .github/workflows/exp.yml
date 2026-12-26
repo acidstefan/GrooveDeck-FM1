@@ -1,0 +1,194 @@
+# Versuchszweig exp-groove: baut nur Firmware und Emulator-Fassung, Ergebnis im Branch exp-out.
+# Veroeffentlicht nichts auf GitHub Pages und laesst den Branch rescue unberuehrt.
+name: Versuch exp-groove
+
+on:
+  push:
+    branches: [exp-groove]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exp-groove
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      FM1_OPEN_COMMIT: 4c7496daac04a95ff10d1afdcc8f9ead2dbabc41
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: GrooveDeck-FM1
+
+      - name: JieLi-Toolchain 2.5.3 (Installer entpacken statt ausfuehren)
+        shell: pwsh
+        run: |
+          $exe = "$env:RUNNER_TEMP\jl-2.5.3.exe"
+          curl.exe --fail --location --retry 5 --retry-delay 10 --output $exe https://jl-update.oss-cn-shenzhen.aliyuncs.com/2.5.3.exe
+          Write-Host ("Installer: {0:N0} Byte, SHA256 {1}" -f (Get-Item $exe).Length, (Get-FileHash $exe).Hash)
+          $out = "$env:RUNNER_TEMP\jl"
+          # Installer-Typ anhand bekannter Kennungen bestimmen
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe))
+          foreach ($m in @('Inno Setup','Nullsoft','7zS.sfx','!@InstallEnd@!','QtIFW','Advanced Installer','InstallShield','Setup Factory','WiX','PK' + [char]3 + [char]4,'7z' + [char]0xBC + [char]0xAF)) {
+            $i = $text.IndexOf($m); if ($i -ge 0) { Write-Host ("Kennung '{0}' bei {1:N0}" -f ($m -replace '[^\x20-\x7e]','?'), $i) }
+          }
+          function Find-Clang { Get-ChildItem $out -Filter clang.exe -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\pi32\\bin\\clang\.exe$' } | Select-Object -First 1 }
+          $clang = $null
+          if ($text.Contains('Inno Setup')) {
+            choco install innoextract -y --no-progress | Out-Null
+            innoextract --silent --output-dir $out $exe
+            $clang = Find-Clang
+          }
+          if (!$clang) {
+            & 7z x $exe "-o$out" -y | Select-Object -Last 3
+            # eingebettete Archive (Ressourcen ohne Endung, .7z, .zip) Stufe fuer Stufe auspacken
+            for ($round = 0; $round -lt 3 -and !$clang; ++$round) {
+              Get-ChildItem $out -Recurse -File | Where-Object { $_.Length -gt 1MB -and $_.Extension -notin @('.exe','.dll') -or $_.Extension -in @('.7z','.zip') } | ForEach-Object {
+                $dest = $_.FullName + '_x'
+                if (!(Test-Path $dest)) { & 7z x $_.FullName "-o$dest" -y 2>&1 | Out-Null; Write-Host "versucht: $($_.FullName) ($($_.Length))" }
+              }
+              $clang = Find-Clang
+            }
+          }
+          if (!$clang) {
+            Get-ChildItem $out -Recurse -File -ErrorAction SilentlyContinue | Sort-Object Length -Descending | Select-Object -First 40 Length, FullName | Format-Table -AutoSize | Out-String -Width 300
+            throw 'pi32\bin\clang.exe nicht im Installer gefunden'
+          }
+          $pi32 = Split-Path (Split-Path $clang.FullName)
+          Write-Host "Toolchain: $pi32"
+          "FM1_PI32_TOOLCHAIN=$pi32" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: FM1 Open holen und GrooveDeck einsetzen
+        shell: pwsh
+        run: |
+          git clone https://github.com/m-vave/fm1_open.git fm1_open
+          git -C fm1_open checkout $env:FM1_OPEN_COMMIT
+          powershell -NoProfile -ExecutionPolicy Bypass -File GrooveDeck-FM1\fm1open\install.ps1 -Fm1Open "$pwd\fm1_open"
+          # Versuch exp-groove: eigene Funktionen gehen denen der Bibliothek vor
+          foreach ($t in @('fm1_open')) {
+            $f = "$pwd\$t\sdk\Build.ps1"; $s = [IO.File]::ReadAllText($f)
+            if (!$s.Contains("'--sort-common',")) { throw 'Stelle fuer die Linker-Option nicht gefunden' }
+            [IO.File]::WriteAllText($f, $s.Replace("'--sort-common',", "'--sort-common','--allow-multiple-definition',"), (New-Object Text.UTF8Encoding $true))
+          }
+
+      - name: Bauen
+        shell: pwsh
+        run: |
+          cd fm1_open
+          powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Tee-Object -FilePath build-log.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Arbeitsspeicher-Grenze (sonst startet das USB-Update auf dem Geraet nicht mehr)
+        shell: pwsh
+        run: |
+          # Das Update laeuft in der gerade installierten Firmware und braucht freien Heap. Mit 328328 Byte
+          # (ram0_data + ram0_bss, Stand 21.12.2026) lief es nicht mehr an, mit 325864 Byte schon.
+          # Groessere Werte nur nach erfolgreichem Update-Test am Geraet anheben.
+          $limit = 326400
+          $objdump = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objdump.exe'
+          foreach ($tree in @('fm1_open')) {
+          $out = & $objdump -h $tree\build\dx7\sdk.elf | Out-String
+          $md = [regex]::Match($out, '\.ram0_data\s+([0-9a-fA-F]+)')
+          $mb = [regex]::Match($out, '\.ram0_bss\s+([0-9a-fA-F]+)')
+          if (!$md.Success -or !$mb.Success) { Write-Host "::error::Abschnitte ram0_data/ram0_bss nicht gefunden"; Write-Host $out; exit 1 }
+          $d = [Convert]::ToInt64($md.Groups[1].Value, 16); $b = [Convert]::ToInt64($mb.Groups[1].Value, 16)
+          $sum = $d + $b
+          Write-Host "RAM: ram0_data $d + ram0_bss $b = $sum Byte (Grenze $limit)"
+          if ($sum -gt $limit) { Write-Host "::error::RAM-Bedarf $($sum) > $($limit) - das USB-Update wuerde auf dem Geraet nicht mehr starten"; exit 1 }
+          }
+
+      - name: Emulator-Fassung von GrooveDeck (fm1-emulator)
+        shell: pwsh
+        run: |
+          git clone -q https://github.com/m-vave/fm1_open.git fm1_emu
+          git -C fm1_emu checkout -q $env:FM1_OPEN_COMMIT
+          powershell -NoProfile -ExecutionPolicy Bypass -File GrooveDeck-FM1\fm1open\install.ps1 -Fm1Open "$pwd\fm1_emu" -Emu
+          # Versuch exp-groove: eigene Funktionen gehen denen der Bibliothek vor
+          foreach ($t in @('fm1_emu')) {
+            $f = "$pwd\$t\sdk\Build.ps1"; $s = [IO.File]::ReadAllText($f)
+            if (!$s.Contains("'--sort-common',")) { throw 'Stelle fuer die Linker-Option nicht gefunden' }
+            [IO.File]::WriteAllText($f, $s.Replace("'--sort-common',", "'--sort-common','--allow-multiple-definition',"), (New-Object Text.UTF8Encoding $true))
+          }
+          Push-Location fm1_emu
+          powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+      - name: Ergebnis in den Branch exp-out (nur Emulator-Pruefung, nicht rescue, nicht Pages)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force rescue_out | Out-Null
+          Copy-Item fm1_open\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck.fwsc
+          Copy-Item GrooveDeck-FM1\tools\fm1_make_image.py rescue_out\make_image.py
+          Copy-Item fm1_open\LICENSE.md, fm1_open\THIRD_PARTY.md, GrooveDeck-FM1\NOTICE.md rescue_out
+          Set-Content rescue_out\SOURCE.txt @(
+            'GrooveDeck FM-1 (GPLv3, siehe LICENSE.md und THIRD_PARTY.md), geaenderte Fassung von FM1 Open. Ohne Gewaehrleistung.',
+            'groovedeck*: Quellcode und Bauskripte dieser Fassung:',
+            "  https://github.com/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip",
+            'Versuchsfassung, nicht fuers Geraet. Quellcode FM1 Open:',
+            "  https://github.com/m-vave/fm1_open/archive/$env:FM1_OPEN_COMMIT.zip")
+          # Rohes Anwendungsabbild (wie Build.ps1 es vor dem Verpacken zusammensetzt) fuer den fm1-emulator
+          $objcopy = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objcopy.exe'
+          Copy-Item fm1_emu\build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc rescue_out\groovedeck-emu.fwsc
+          foreach ($pair in @(@('fm1_open','groovedeck-app.bin'), @('fm1_emu','groovedeck-emu-app.bin'))) {
+            $elf = "$($pair[0])\build\dx7\sdk.elf"
+            $ms = New-Object IO.MemoryStream
+            foreach ($section in @('text','data','ram0_data','cache_ram_data')) {
+              & $objcopy -O binary -j ".$section" $elf "sec.bin"
+              $b = [IO.File]::ReadAllBytes("$pwd\sec.bin"); $ms.Write($b, 0, $b.Length); Remove-Item sec.bin
+            }
+            [IO.File]::WriteAllBytes("$pwd\rescue_out\$($pair[1])", $ms.ToArray())
+            Copy-Item $elf "rescue_out\$($pair[1] -replace '-app.bin','.elf')"
+            $dis = "$($pair[1] -replace '-app.bin','-disasm.txt')"
+            & (Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objdump.exe') -d $elf 2>$null | Set-Content "rescue_out\$dis"
+            & tar -czf "rescue_out\$dis.gz" -C rescue_out $dis
+            Remove-Item "rescue_out\$dis"
+          }
+          Push-Location rescue_out
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b exp-out
+          git add -A
+          git commit -q -m "Firmware-Pakete aus Lauf $env:GITHUB_RUN_ID ($env:GITHUB_SHA)"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY" exp-out
+          Pop-Location
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Groessenbericht
+        if: always()
+        shell: pwsh
+        run: |
+          $elf = "fm1_open\build\dx7\sdk.elf"
+          if (!(Test-Path $elf)) { Write-Host "kein sdk.elf"; exit 0 }
+          $nm = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-nm.exe'
+          $objdump = Join-Path $env:FM1_PI32_TOOLCHAIN 'bin\llvm-objdump.exe'
+          if (Test-Path $objdump) { & $objdump -h $elf | Out-String -Width 300 | Write-Host }
+          Write-Host "=== Audio-Interrupt-Pfad (darf nur SRAM-Code aufrufen) ==="
+          & $objdump -d $elf 2>&1 | Set-Content disasm.txt
+          # Funktionen im SRAM (Adresse unter 0x2000000) duerfen nichts im Flash aufrufen: der Audio-Interrupt
+          # laeuft auch waehrend Flash-Zugriffen. Ausgabe aller solcher Aufrufe; die Interrupt-Funktionen ganz.
+          $want = @('gd_render_block','fm1_audio_irq','fm1_output_mix','fm1_audio_copy')
+          $fn = ''; $fnAddr = -1; $show = $false; $bad = @()
+          foreach ($l in [IO.File]::ReadLines("$pwd\disasm.txt")) {
+            if ($l -match '^([A-Za-z_.$][\w.$]*):\s*$') { $fn = $Matches[1]; $fnAddr = -1; $show = $want -contains $fn; if ($show) { Write-Host "${fn}:" }; continue }
+            if ($l -match '^\s*([0-9a-f]+):') {
+              $addr = [Convert]::ToInt64($Matches[1], 16)
+              if ($fnAddr -lt 0) { $fnAddr = $addr }
+              if ($show) { Write-Host $l }
+              if ($fnAddr -lt 0x2000000 -and $l -match '\bcall\b.*<([^ ]+) : ([0-9a-f]+) >') {
+                if ([Convert]::ToInt64($Matches[2], 16) -ge 0x2000000) { $bad += "$fn ruft $($Matches[1]) (Flash)" }
+              }
+            }
+          }
+          Write-Host "=== SRAM-Code ruft Flash-Code ==="
+          $bad | Sort-Object -Unique | Select-Object -First 80 | ForEach-Object { Write-Host $_ }
+          Write-Host ("{0} Faelle" -f ($bad | Sort-Object -Unique).Count)
+          Write-Host "=== groesste Symbole ==="
+          & $nm --print-size --size-sort --radix=d $elf | Select-Object -Last 70 | Out-String -Width 300 | Write-Host

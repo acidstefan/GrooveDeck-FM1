@@ -76,7 +76,7 @@ static void test_save_load(void)
     int n, p, f, k, i, same = 1;
     float l[512], r[512];
     gd_app_init(&app2, 44100.0f);
-    gd_preset_load(&app2.seq, 123);
+    gd_preset_load(&app2.seq, 23);
     app2.eng.parts[GD_KBD2].p[PF_CUTOFF] = 0.3333f;
     app2.eng.g[GP_TEMPO] = 97.5f;
     app2.seq.pat.stepMask[3] = 0x8000000000000001ull;
@@ -138,11 +138,18 @@ static void test_presets_load(void)
 {
     int i, bad = 0;
     for (i = 0; i < gd_num_presets; ++i) {
-        gd_preset_load(&app.seq, i);
-        if (app.seq.pat.patLen < 1 || app.eng.g[GP_TEMPO] < 20.0f) ++bad;
+        int p;
+        if (gd_preset_load(&app.seq, i) != 0) ++bad;
+        if (app.seq.pat.patLen != 64 || app.eng.g[GP_TEMPO] < 20.0f) ++bad;
+        for (p = 0; p <= 8; ++p)   /* Drums: Tonhoehe macht der PMOD, nicht der LFO */
+            if (fabsf(app.eng.parts[p].p[PF_MODDEPTH] - 0.5f) > 0.001f && app.eng.parts[p].p[PF_MODDEST] < 0.5f) ++bad;
+    }
+    for (i = 0; i < gd_num_chan_presets; ++i) {
+        const int c = gd_chan_presets[i].part;
+        if (gd_chan_preset_apply(&app.seq, c, i) != 0 || (c <= 8 && app.eng.parts[c].p[PF_MODDEPTH] != 0.5f)) ++bad;
     }
     CHECK(bad == 0, "Werkspresets nicht ladbar");
-    CHECK(gd_num_presets == 440, "440 Werkspresets erwartet");
+    CHECK(gd_num_presets == 110, "110 Werkspresets erwartet");
     for (i = 0; i < 16; ++i) if (i != GD_ACCENT && i <= 8) CHECK(gd_chan_preset_count(i) > 0 || i == 8, "Kanal-Presets fehlen");
 }
 

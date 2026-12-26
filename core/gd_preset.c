@@ -131,7 +131,11 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
 #ifndef GD_PRESETS_MINI
 #define GD_PRESETS_MINI 0
 #endif
-#define GD_PRESET_MAX 1024                     /* groesstes Preset (Werk: 666 Bytes) */
+#if GD_PRESETS_MINI
+#define GD_PRESET_MAX 1024                     /* nur Kanal-Presets eingebaut */
+#else
+#define GD_PRESET_MAX 2048                     /* groesstes Song-Preset, gen_songs.py prueft das */
+#endif
 static uint8_t pbuf[GD_PRESET_MAX];
 static const gd_preset_source *ext;
 static int meta_idx = -1;
@@ -215,21 +219,27 @@ GD_COLD const gd_preset_meta *gd_preset_meta_get(int index)
     return &meta_cache;
 }
 
-/* Werkspresets: LFO-Ziel PITCH bei BS/LD war ein gleitendes Vibrato; seit es TRANSPOSE (Halbtonschritte) bedeutet,
-   wandert so ein LFO beim Laden auf den freien PMOD (gleiche Raten und Tiefe, klingt wie vorher) */
-GD_COLD static void legacy_pitch_lfo(gd_engine *e)
+/* LFO-Ziel PITCH auf den freien PMOD legen (gleiche Raten und Tiefe, klingt gleich), der LFO wird frei:
+   - Drums (kbd 0): Grundmodulation (Kick-/Tom-Huelle, Snare-Rauschen) steckte in aelteren Songs und in den
+     Standardwerten der Datei im LFO
+   - BS/LD (kbd 1, nur Werkspresets): war ein gleitendes Vibrato, seit es TRANSPOSE (Halbtonschritte) gibt PMOD */
+GD_COLD static void pitch_lfo_to_pmod(gd_engine *e, int kbd)
 {
     int p;
-    for (p = GD_KBD1; p <= GD_KBD2; ++p) {
+    for (p = kbd ? GD_KBD1 : 0; p <= (kbd ? GD_KBD2 : 8); ++p) {
         float *q = e->parts[p].p;
-        const int t = gd_roundi(q[PF_MODTYPE]);
+        const int t = gd_roundi(q[PF_MODTYPE]), noise = q[PF_MODNOISE] > 0.5f, sine = !noise && q[PF_MODSINE] > 0.5f;
         if (gd_roundi(q[PF_MODDEST]) != 0 || q[PF_MODSYNC] > 0.5f || gd_absf(q[PF_MODDEPTH] - 0.5f) <= 0.0005f || gd_absf(q[PF_PMDEPTH] - 0.5f) > 0.0005f) continue;
-        q[PF_PMTYPE] = q[PF_MODSINE] > 0.5f ? 6.0f : (q[PF_MODNOISE] > 0.5f ? 5.0f : (float)(t > 4 ? 4 : t));
+        if (!kbd && (q[PF_LFOON] < 0.5f || (!noise && (sine || t < 4) && q[PF_MODLOOP] < 0.5f))) continue;   /* aus bzw. einmaliger Verlauf */
+        q[PF_PMTYPE] = sine ? 6.0f : (noise ? 5.0f : (float)(t > 4 ? 4 : t));
         q[PF_PMDEPTH] = q[PF_MODDEPTH]; q[PF_PMSPEED] = q[PF_MODSPEED];
         q[PF_PMBAR] = q[PF_MODBAR]; q[PF_PMLOOP] = q[PF_MODLOOP];
         q[PF_MODDEPTH] = 0.5f;
+        if (!kbd) { q[PF_MODTYPE] = 2.0f; q[PF_MODNOISE] = q[PF_MODSINE] = 0.0f; }   /* freier LFO: TRI */
     }
 }
+
+GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); }
 
 GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
@@ -244,7 +254,8 @@ GD_COLD int gd_preset_load(gd_seq *s, int index)
     r = decode(s, pbuf, pbuf + n, -1);
     strncpy(s->name, gd_preset_meta_get(index)->name, sizeof s->name - 1);
     s->name[sizeof s->name - 1] = 0;
-    legacy_pitch_lfo(s->eng);
+    pitch_lfo_to_pmod(s->eng, 0);
+    pitch_lfo_to_pmod(s->eng, 1);
     gd_engine_update(s->eng);
     return r;
 }
@@ -284,13 +295,14 @@ GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
     for (i = 0; i < sizeof ctl / sizeof ctl[0]; ++i) e->parts[part].p[ctl[i]] = gd_part_default(part, ctl[i]);
     for (i = PF_X0; i < PF_SRC; ++i) if ((int)i != PF_LOWBOOST) e->parts[part].p[i] = gd_part_default(part, (int)i);
     e->parts[part].p[PF_SRC] = gd_part_default(part, PF_SRC);
+    pitch_lfo_to_pmod(e, 0);   /* Grundmodulation auf dem PMOD; das Preset aendert nur, was abweicht */
     {
         const unsigned end = index + 1 < gd_num_chan_presets ? gd_chan_presets[index + 1].offset : gd_preset_blob_size;
         const int n = builtin_bytes(gd_chan_presets[index].offset, end);
         if (n <= 0) return -1;
         r = decode(s, pbuf, pbuf + n, part);
     }
-    legacy_pitch_lfo(e);
+    pitch_lfo_to_pmod(e, 1);
     gd_engine_update(e);
     return r;
 }
@@ -392,6 +404,7 @@ GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
     gd_seq_arp_user_reset(s);
     s->name[0] = 0;
     r = decode(s, data, data + len, -1);
+    pitch_lfo_to_pmod(s->eng, 0);
     gd_engine_update(s->eng);
     return r;
 }

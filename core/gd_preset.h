@@ -42,6 +42,8 @@ int gd_lz_extract(const uint8_t *src, unsigned srclen, unsigned off, unsigned le
 int gd_preset_load(gd_seq *s, int index);
 /* Stand als Datenblock sichern (gleiches Format wie die Werkspresets). Rueckgabe: Laenge oder -1 */
 int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap);
+/* Drums: Grundmodulation der Tonhoehe vom LFO auf den PMOD legen (nach gd_engine_reset_patch, beim Laden automatisch) */
+void gd_preset_free_lfo(gd_engine *e);
 int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len);
 /* Kanal-Preset auf einen Part anwenden (Karten Quelle/Ton/Filter/Amp/Mod, Level/Pan/FX bleiben). 0 = ok */
 int gd_chan_preset_apply(gd_seq *s, int part, int index);

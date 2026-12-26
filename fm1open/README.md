@@ -65,11 +65,11 @@ auf einem Windows-Rechner von GitHub. Download am Lauf unter *Artifacts* → `gr
 
 ## Presets
 
-Das Firmware-Abbild darf höchstens rund 443 KB groß sein; alle 440 Song-Presets (200 KB) passen nicht hinein.
+Das Firmware-Abbild darf höchstens rund 443 KB groß sein; die 110 Song-Presets (125 KB) passen nicht hinein.
 Darum:
-- **In der Firmware:** je Richtung ein Song-Preset (22) und alle 92 Kanal-Presets, LZ-komprimiert
+- **In der Firmware:** alle 136 Kanal-Presets, LZ-komprimiert
   (`core/gd_presets_mini.c`, 5 KB).
-- **Im Nutzerspeicher:** alle 440 Song-Presets als Paket (213 KB) ab Byte 8192 der Benutzer-Partition
+- **Im Nutzerspeicher:** alle 110 Song-Presets als Paket (126 KB) ab Byte 8192 der Benutzer-Partition
   (davor der mit SAVE gesicherte Stand). Aufspielen: `fm1open/uploader/index.html` in Chrome oder Edge öffnen,
   FM-1 per USB anschließen, „Presets aufspielen“. Das Paket wird beim Start per Prüfsumme geprüft; ist es
   defekt oder fehlt es, nimmt GrooveDeck den kleinen Satz.
