@@ -12,11 +12,10 @@
 #include "gd/gd_preset.h"
 
 /* Nutzerspeicher (Offsets in der Benutzer-Partition):
-     0 ... 8191        alter einzelner Benutzerstand (wird beim ersten Start nach U01 uebernommen, sonst nur gelesen)
-     GD_CFG_OFF        zuletzt benutzt (Platz oder Klang-Satz): wird beim Start wieder geladen
+     0 ... 8191        unbenutzt (frueher ein einzelner Benutzerstand)
+     GD_CFG_OFF        zuletzt benutzt (Platz oder Klang-Satz) und die Einstellungen des Geraets: beim Start wieder geladen
      GD_SLOT_OFF       16 Speicherplaetze, je ein Sektor: Kopf 32 Byte (Kennung, Laenge, Pruefsumme, Name), Daten
      GD_SET_BASE ...   Klang-Satz von der Webseite (gd_presetpack.c) */
-#define GD_OLD_MAGIC 0x31534447u    /* "GDS1": alter Benutzerstand */
 #define GD_SLOT_MAGIC 0x31554447u   /* "GDU1" */
 #define GD_CFG_MAGIC 0x31434447u    /* "GDC1" */
 #define GD_SLOT_DATA (FM1_FLASH_SECTOR_BYTES - 32u)
@@ -99,7 +98,7 @@ GD_COLD static void write_cfg(void)
     if (fm1_flash_erase(GD_CFG_OFF) == FM1_FLASH_OK) (void)fm1_flash_write(GD_CFG_OFF, c, sizeof c);
 }
 
-/* Start (Control-Task): alten Benutzerstand nach U01 uebernehmen, dann den zuletzt benutzten Stand laden */
+/* Start (Control-Task): Einstellungen des Geraets und den zuletzt benutzten Stand laden */
 GD_COLD void gd_flash_load(void)
 {
     uint32_t hdr[4 + GP_DEVICES];
@@ -107,11 +106,6 @@ GD_COLD void gd_flash_load(void)
     gd_state.slot_load = gd_flash_slot_load;
     gd_state.slot_name = gd_flash_slot_name;
     if (fm1_flash_size() < GD_SET_BASE) { gd_state.slot_load = 0; gd_state.slot_name = 0; return; }
-    if (!slot_head(0) && fm1_flash_read(0, hdr, sizeof hdr) == FM1_FLASH_OK && hdr[0] == GD_OLD_MAGIC && hdr[1] > 0 &&
-        hdr[1] <= GD_SLOT_DATA && fm1_flash_read(16, gd_state.user, hdr[1]) == FM1_FLASH_OK &&
-        sum32(gd_state.user, hdr[1]) == hdr[2]) {
-        if (write_slot(0, gd_state.user, hdr[1], "BENUTZER") == 0) { cfg_kind = 1; cfg_slot = 0; write_cfg(); }
-    }
     if (fm1_flash_read(GD_CFG_OFF, hdr, sizeof hdr) != FM1_FLASH_OK || hdr[0] != GD_CFG_MAGIC) return;
     cfg_kind = hdr[1]; cfg_slot = hdr[2];   /* write_cfg schreibt beides wieder mit */
     if (hdr[3] == GP_DEVICES) {
