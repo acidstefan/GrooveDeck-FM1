@@ -1,0 +1,5 @@
+GrooveDeck FM-1 (GPLv3, siehe LICENSE.md und THIRD_PARTY.md), geaenderte Fassung von FM1 Open. Ohne Gewaehrleistung.
+groovedeck*: Quellcode und Bauskripte dieser Fassung:
+  https://github.com/acidstefan/GrooveDeck-FM1/archive/e66c9803b89b2084f892fd0e9b5b8586d094dba7.zip
+Versuchsfassung, nicht fuers Geraet. Quellcode FM1 Open:
+  https://github.com/m-vave/fm1_open/archive/4c7496daac04a95ff10d1afdcc8f9ead2dbabc41.zip
