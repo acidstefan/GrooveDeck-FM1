@@ -29,7 +29,7 @@ static char save_name[16];
 int gd_flash_busy(void) { return save_pending; }
 int gd_boot_set;   /* 1: beim Start den Klang-Satz laden (gd_pack_init) */
 
-static uint32_t sum32(const uint8_t *d, unsigned n)
+GD_COLD static uint32_t sum32(const uint8_t *d, unsigned n)
 {
     uint32_t h = 2166136261u;
     unsigned i;
@@ -40,7 +40,7 @@ static uint32_t sum32(const uint8_t *d, unsigned n)
 static uint32_t slot_off(int k) { return GD_SLOT_OFF + (uint32_t)k * FM1_FLASH_SECTOR_BYTES; }
 
 /* gueltiger Platz: Zeiger auf den Kopf (gemappter Flash), sonst 0 */
-static const uint32_t *slot_head(int k)
+GD_COLD static const uint32_t *slot_head(int k)
 {
     const uint32_t *h;
     if (k < 0 || k >= GD_SLOTS || fm1_flash_size() < GD_SET_BASE) return 0;
@@ -59,7 +59,7 @@ GD_COLD int gd_flash_slot_name(int k, char *name, int cap)
     return 1;
 }
 
-void gd_flash_note_last(uint32_t kind, uint32_t slot)
+GD_COLD void gd_flash_note_last(uint32_t kind, uint32_t slot)
 {
     cfg_kind = kind; cfg_slot = slot;
     __asm__ volatile("csync" ::: "memory");
@@ -123,7 +123,9 @@ GD_COLD void gd_flash_load(void)
 /* Aus der Klangerzeugung (do_save): data ist gd_state.user - nur vormerken, Flash darf nur der Control-Task */
 GD_COLD int gd_flash_save_hook(int slot, const uint8_t *data, int len)
 {
-    if (save_pending || data != gd_state.user || len <= 0 || (unsigned)len > GD_SLOT_DATA || slot < 0 || slot >= GD_SLOTS)
+    if (save_pending && slot != save_slot) return -1;
+    if (!data) return 0;   /* nur Anfrage: ist der Puffer frei? */
+    if (data != gd_state.user || len <= 0 || (unsigned)len > GD_SLOT_DATA || slot < 0 || slot >= GD_SLOTS)
         return -1;
     memset(save_name, 0, sizeof save_name);
     strncpy(save_name, gd_state.seq.name, sizeof save_name - 1);

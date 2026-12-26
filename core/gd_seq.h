@@ -35,6 +35,8 @@ typedef struct {
 /* Drum-Arp: laufender Lauf eines Drum-Kanals (Zeiten in Vierteln; end < 0: bis zum naechsten Schlag) */
 typedef struct { float next, end; uint8_t on, vel, live; uint16_t k; } gd_drum_arp;
 
+#define GD_FADE_ROWS 12   /* BD..C2, BS, LD, global */
+#define GD_FADE_N 23
 typedef struct {
     gd_engine *eng;
     gd_pattern pat;
@@ -49,6 +51,10 @@ typedef struct {
     int nPending;
     gd_arp_rt arp[2];
     gd_drum_arp drum[9];
+    uint16_t fadeT[GD_FADE_ROWS][GD_FADE_N];   /* Ziele der Blende (gd_fade_tick), Wert * 10000 */
+    uint8_t fadeK[GD_FADE_ROWS][GD_FADE_N];    /* wovon die Werte vor dem Laden abhingen */
+    float fadeLeft;      /* restliche Viertel */
+    uint8_t fadeOn, fadePos;
     char name[24];       /* Name des Stands (Preset-Datensatz 9; Werkspreset: sein Name) */
 } gd_seq;
 

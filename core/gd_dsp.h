@@ -47,7 +47,7 @@ enum {
 #define PF_METALMIX PF_OSCBAL
 /* Drum-Arp: LAENGE (0 = bis zum naechsten Schlag, sonst Steps) auf dem bei Drums ungenutzten Akkord-Voicing */
 #define PF_ARP_LEN PF_CHORD_VOICING
-float gd_cut_time(float x);    /* GATE: 10 ms bis 2 s, 0 = offen */
+float gd_cut_time(float x);    /* GATE: 10 ms bis 2 s, 0 = offen, ueber 1: Noise-Gate, -Schwelle (linear, -59 .. -6 dB) */
 float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
 /* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 3): Stufe 0..74, gespeichert als Stufe / 74:
    0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
@@ -74,7 +74,8 @@ enum {
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
-    GP_CUT,        /* GATE: jeder Klang wird nach dieser Zeit geschlossen (gd_cut_time), 1 = offen */
+    GP_CUT,        /* GATE: jeder Klang wird nach dieser Zeit geschlossen (gd_cut_time), 1 = offen, darueber Noise-Gate */
+    GP_FADE,       /* FADE: 0 aus, sonst Stufe + 1 wie gd_bar_rate; bleibt beim Laden stehen */
     GP_COUNT
 };
 
@@ -154,6 +155,7 @@ typedef struct {
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
     uint32_t rng;
     uint8_t rolling;
+    uint16_t quietN;    /* Noise-Gate: Samples unter der Schwelle */
     int rollNote;
     float rollVel, rollCnt, lastNote;
     float rollVel0;   /* Anschlag der ausloesenden Note (ECHO/FLAM) */
@@ -215,7 +217,7 @@ typedef struct {
     int rollTrig;   /* intern: note_on kommt aus einer Roll-Wiederholung */
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
-    float cutT;        /* GATE in s, 0 = offen */
+    float cutT;        /* GATE in s, 0 = offen, < 0: -Schwelle des Noise-Gates */
     gd_part parts[GD_PARTS];
     gd_voice pool[GD_POOL];
     gd_lfo2 l2[12];   /* BD..C2, BS, LD; der letzte fuer Kanaele ohne LFO 2 (immer aus) */
@@ -266,6 +268,7 @@ void gd_engine_reset_patch(gd_engine *e);
 float gd_part_default(int part, int field);
 float gd_global_default(int id);
 void gd_engine_update(gd_engine *e);
+void gd_engine_update_global(gd_engine *e);           /* nur Tempo, GATE, Goodizer und Effekte */
 void gd_engine_update_part(gd_engine *e, int part);   /* nach Aenderung von Parametern nur eines Kanals */ /* nach Parameteraenderungen aufrufen (pro Block genuegt) */
 /* mehrere Noten als eine Stimme (BS/LD: Akkord); Note-aus mit note[0] */
 void gd_engine_notes_on(gd_engine *e, int part, const int *note, int n, int vel127);

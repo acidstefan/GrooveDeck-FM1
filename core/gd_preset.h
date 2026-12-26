@@ -10,8 +10,9 @@ extern "C" {
 
 typedef struct { uint8_t genre, sub; const char *name; uint32_t offset; } gd_preset_entry;
 #if GD_PRESETS_MINI
-typedef struct { const char *name; uint16_t offset; uint8_t part; } gd_chan_entry;   /* Platz im Abbild */
-#define GD_CHAN(p, n, o) { n, o, p }
+typedef struct { uint8_t part, len; } gd_chan_entry;   /* Platz im Abbild: Daten liegen hintereinander, Namen in gd_chan_names */
+#define GD_CHAN(p, n, l) { p, l }
+extern const char gd_chan_names[];
 #else
 typedef struct { uint8_t part; const char *name; uint32_t offset; } gd_chan_entry;
 #endif
@@ -50,9 +51,15 @@ int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap);
 /* Drums: Grundmodulation der Tonhoehe vom LFO auf den PMOD legen (nach gd_engine_reset_patch, beim Laden automatisch) */
 void gd_preset_free_lfo(gd_engine *e);
 int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len);
+/* FADE (GP_FADE): waehrend PLAY gleiten die stufenlosen Parameter beim Laden (Song und Kanal-Preset) von den bisherigen auf
+   die neuen Werte; Noten, Typen und Schalter wechseln sofort. gd_fade_tick: je Block, inc = Viertel. gd_fade_touch: p wurde
+   von Hand gestellt und bleibt so */
+void gd_fade_tick(gd_seq *s, float inc);
+void gd_fade_touch(gd_seq *s, const float *p);
 /* Kanal-Preset auf einen Part anwenden (Karten Quelle/Ton/Filter/Amp/Mod, Level/Pan/FX bleiben). 0 = ok */
 int gd_chan_preset_apply(gd_seq *s, int part, int index);
 /* Kanal-Presets fuer einen Part: Anzahl bzw. globaler Index des n-ten Eintrags (-1 wenn keiner) */
+const char *gd_chan_preset_name(int index);
 int gd_chan_preset_count(int part);
 int gd_chan_preset_nth(int part, int n);
 /* Part, dessen Kanal-Presets gelten (Drum7B nutzt die Becken von Drum7A, Lead die Bass-Liste und umgekehrt nicht) */
