@@ -47,6 +47,7 @@ enum {
 #define PF_METALMIX PF_OSCBAL
 /* Drum-Arp: LAENGE (0 = bis zum naechsten Schlag, sonst Steps) auf dem bei Drums ungenutzten Akkord-Voicing */
 #define PF_ARP_LEN PF_CHORD_VOICING
+float gd_cut_time(float x);    /* GATE: 10 ms bis 2 s, 0 = offen */
 float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
 /* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 3): Stufe 0..74, gespeichert als Stufe / 74:
    0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
@@ -70,6 +71,7 @@ enum {
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
+    GP_CUT,        /* GATE: jeder Klang wird nach dieser Zeit geschlossen (gd_cut_time), 1 = offen */
     GP_COUNT
 };
 
@@ -210,6 +212,7 @@ typedef struct {
     int rollTrig;   /* intern: note_on kommt aus einer Roll-Wiederholung */
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
+    float cutT;        /* GATE in s, 0 = offen */
     gd_part parts[GD_PARTS];
     gd_voice pool[GD_POOL];
     gd_lfo2 l2[12];   /* BD..C2, BS, LD; der letzte fuer Kanaele ohne LFO 2 (immer aus) */

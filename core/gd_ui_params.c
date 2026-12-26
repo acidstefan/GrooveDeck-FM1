@@ -75,10 +75,10 @@ static const gd_ppage P_FX1 = { "EFFEKT 1", { G("FX1 TYP", GP_FX1_TYPE, PK_CHOIC
 static const gd_ppage P_FX2 = { "EFFEKT 2", { G("FX2 TYP", GP_FX2_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX2 EDIT1", GP_FX2_E1, 0, 1000, U_FX), GU("FX2 EDIT2", GP_FX2_E2, 0, 1000, U_FX), NONE } };
 static const gd_ppage P_FX3 = { "EFFEKT 3", { G("FX3 TYP", GP_FX3_TYPE, PK_CHOICE, 0, 15, N_FXTYPE), GU("FX3 EDIT1", GP_FX3_E1, 0, 1000, U_FX), GU("FX3 EDIT2", GP_FX3_E2, 0, 1000, U_FX), NONE } };
 static const gd_ppage P_GLO = { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_TEMPO, U_BPM, 20, 300, 0 }, { "LAENGE", SC_PATLEN, PK_INT, 0, U_STEPS, 1, 64, 0 },
-                                           GU("GATE", GP_GATE, 50, 950, U_PCT), GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT) } };
+                                           GU("GATE", GP_CUT, 0, 1000, U_CUT), GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT) } };
 static const gd_ppage P_GLO2 = { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                                                GU("MASTER TUBE", GP_TUBEMASTER, 0, 1000, U_PCT), G("GOODIZER AN", GP_GOODON, PK_SWITCH, 0, 1, N_ONOFF) } };
-static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, U_HEAD, 100, 1000, 0 }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } };
+static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, U_HEAD, 100, 1000, 0 }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), GU("STEP GATE", GP_GATE, 50, 950, U_PCT), NONE } };
 static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, GA_GRIDS - 1, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_ARP_D = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, GA_GRIDS - 1, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_ARP2_D = { "ARP 2", { P("TOENE", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0), { "LAENGE", SC_PART, PK_INT, PF_ARP_LEN, U_ALEN, 0, 16, 0 },
@@ -259,6 +259,7 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
             return 1;
         case U_OSC2: { const int st = gd_roundi(12.0f * (-1.0f + 5.0f * v)); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return 1; }
         case U_GLIDE: gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(v * 500.0f)); return 1;
+        case U_CUT: v = gd_cut_time(v); if (v > 0.0f) fmt_time(b, cap, v); else gd_snprintf(b, (size_t)cap, "OFFEN"); return 1;
         case U_ALEN: gd_snprintf(b, (size_t)cap, gd_roundi(v) ? "%d Steps" : "BIS SCHLAG", gd_roundi(v)); return 1;
         case U_GAP: gd_snprintf(b, (size_t)cap, "%.1d ms", gd_roundi(gd_clap_gap(v) * 10000.0f)); return 1;
         case U_BAL: { const int x = gd_roundi(v * 100.0f); gd_snprintf(b, (size_t)cap, "%d/%d", 100 - x, x); return 1; }

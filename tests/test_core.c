@@ -180,6 +180,27 @@ static void test_drum_arp(void)
     CHECK(e.parts[2].arpX == 0.0f, "Drum ohne Arp: Tonhoehe wie PITCH");
 }
 
+/* GATE: offen laeuft der Klang weiter, sonst ist er nach der Zeit zu (auch gehaltene Noten), der naechste Schlag klingt wieder */
+static void test_gate(void)
+{
+    static const int part[3] = { 0, 7, GD_KBD2 };
+    int i, open, b;
+    for (i = 0; i < 6; ++i) {
+        static gd_engine e;
+        const int p = part[i % 3];
+        open = i < 3;
+        gd_engine_init(&e, 44100.0f);
+        e.g[GP_CUT] = open ? 1.0f : 0.3f;   /* 50 ms */
+        e.parts[p].p[PF_AMPDECAY] = 1.0f;
+        gd_engine_update(&e);
+        gd_engine_note_on(&e, p, 60, 100);
+        for (b = 0; b < 4410 / 32; ++b) { float l[32] = { 0 }, r[32] = { 0 }; gd_engine_render(&e, l, r, 32); }
+        CHECK(e.parts[p].v[0].active == open, "GATE: Klang nach 100 ms");
+        gd_engine_note_on(&e, p, 60, 100);
+        CHECK(e.parts[p].v[0].active, "GATE: naechster Schlag");
+    }
+}
+
 /* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
 static void test_lfo2(void)
 {
@@ -364,6 +385,7 @@ int main(void)
     test_seq_arp();
     test_free_lfo();
     test_lfo2();
+    test_gate();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();

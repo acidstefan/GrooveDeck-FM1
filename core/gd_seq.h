@@ -27,7 +27,7 @@ typedef struct {
     int nHeld, down, lastVel, wasOn;
     int seqLatch;    /* held[] stammt aus gesetzten Noten (ARP AUF = STEPS) */
     uint32_t rng;
-    gd_arp_off offs[8];    /* je Rasterschritt eine Note, GATE hoechstens ein Schritt: selten mehr als zwei */
+    gd_arp_off offs[4];    /* je Rasterschritt eine Note, GATE hoechstens ein Schritt: selten mehr als zwei */
     int nOffs;
     int16_t user[GA_USER_STYLES][GA_STEPS];
 } gd_arp_rt;

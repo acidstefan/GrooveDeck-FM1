@@ -122,7 +122,7 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 |---|---|---|
 | HOME | Cutoff, Reso, EG Int, Level | Pan, EG Time, Tube, Mute |
 | FX | FX1 Typ, Edit 1, Edit 2, FX Send | FX2 Typ, Edit 1, Edit 2, FX-Wahl |
-| GLO | Tempo, Pattern-Länge (1–64), Gate, Soundgoodizer | Stil, Auto-Pegel, Master Tube, FX-Kette |
+| GLO | Tempo, Pattern-Länge (1–64), Gate (jeder Klang schließt nach 10 ms bis 2 s, ganz rechts offen), Soundgoodizer | Stil, Auto-Pegel, Master Tube, Soundgoodizer an; Seite 3: Headroom, Ausgang, Step Gate |
 | ARP (Bass/Lead) | Arp an, Style, Grid, Oktaven | Chord an, Akkordform, Voicing, Arp Gate |
 
 ### Kanalseiten (SEL zurück, ENV vor) und LFO
