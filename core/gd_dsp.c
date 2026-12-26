@@ -44,7 +44,7 @@ __attribute__((noinline)) GD_HOT static void svf_set(gd_svf *f, float fc, float 
 {
     float s, co, d, k;
     fc_sincos(fc, sr, &s, &co);
-    f->k = k = 2.0f - 1.96f * gd_clampf(res, 0.0f, 1.0f);
+    f->k = k = res <= 1.0f ? 2.0f - 1.96f * gd_maxf(res, 0.0f) : 0.04f - 0.34f * gd_minf(res - 1.0f, 1.0f);   /* ueber 100 %: pfeift selbst, siehe svf_whistle */
     d = 1.0f / (co * co + s * (s + k * co));   /* a1 = 1 / (1 + g (g + k)), a2 = g a1, a3 = g a2 mit g = s / co: eine Division */
     f->a1 = co * co * d;
     f->a2 = co * s * d;
@@ -82,13 +82,13 @@ static float ladder_critical(int model, float fw)
 static void ladder_set(gd_ladder *l, float fc, float res, float sr, int model)
 {
     float fw;
-    res = gd_clampf(res, 0.0f, 1.0f);
+    res = gd_clampf(res, 0.0f, 2.0f);
     fw = gd_clampf(fc, 20.0f, sr * 0.45f) / sr;
     l->open = gd_clampf((fw - 0.1f) / 0.25f, 0.0f, 1.0f);
     fw = gd_minf(fw, 0.115f);
     l->g = 1.0f - gd_exp(-GD_TWO_PI * fw);
     l->k = res * 1.04f * ladder_critical(model, fw);
-    l->comp = 1.0f + 0.35f * l->k / (model == 1 ? 2.0f : 1.0f);
+    l->comp = 1.0f + 0.35f * (res > 1.0f ? l->k / res : l->k) / (model == 1 ? 2.0f : 1.0f);
 }
 static inline float ladder_process(gd_ladder *l, float x, int model)
 {
@@ -877,9 +877,17 @@ static float roll_interval_n(const gd_engine *e, int type, int n)
         default: return q / div[gd_clampi(type, 0, 5)];
     }
 }
-static int roll_type(const gd_part *P) { return gd_clampi(gd_roundi(P->p[PF_ROLL]), 0, 9); }
+static int roll_type(const gd_part *P) { return P->nv == 1 && P->p[PF_ARP_ON] > 0.5f ? 0 : gd_clampi(gd_roundi(P->p[PF_ROLL]), 0, 9); }
 
 GD_COLD void gd_engine_note_on(gd_engine *e, int part, int note, int vel127) { gd_engine_notes_on(e, part, &note, 1, vel127); }
+
+GD_COLD void gd_engine_arp_hit(gd_engine *e, int part, int semi, int vel127)
+{
+    gd_engine_note_on(e, part, 60, vel127);
+    e->parts[part].arpX = gd_exp2((float)semi * (1.0f / 12.0f)) - 1.0f;
+    gd_engine_note_off(e, part, 60);
+    e->parts[part].rolling = 0;
+}
 
 GD_COLD void gd_engine_notes_on(gd_engine *e, int part, const int *notes, int nn, int vel127)
 {
@@ -891,6 +899,7 @@ GD_COLD void gd_engine_notes_on(gd_engine *e, int part, const int *notes, int nn
     if (part < 0 || part >= GD_PARTS || part == GD_ACCENT) return;
     P = &e->parts[part];
     if (!P->nv) return;   /* am Geraet ohne Klangquelle */
+    P->arpX = 0.0f;
     kbd = gd_is_kbd(part);
     if (kbd) {
         if (P->p[PF_MONO] > 0.5f)   /* MONO: losgelassene, noch klingende Noten in ~5 ms ausblenden */
@@ -1315,7 +1324,7 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
 {
     int i;
     if (part <= 3) {
-        const float hz = P->erBase * dt;
+        const float hz = P->erBase * (1.0f + P->arpX) * dt;
         const int tri = gd_roundi(P->p[PF_SRC]) == 2;
         float ph = v->ph1;
         GD_COMPACT for (i = 0; i < c; ++i) {
@@ -1335,7 +1344,7 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
         if (def->kind == S_METAL) {
             /* Sechs Rechtecke: je zwei 16-Bit-Phasen in einem Wort, der Ueberlauf ersetzt floor, das oberste Bit ist das
                Rechteck. So bleibt alles in Registern. (Uebertrag der unteren in die obere Phase: 1/65536 Periode) */
-            const float base = def->f0 * P->pitchRatio * dt, g = 0.7f * def->noise * P->mixN, tn = 0.1f * def->tone * P->mixT;
+            const float base = def->f0 * P->pitchRatio * (1.0f + P->arpX) * dt, g = 0.7f * def->noise * P->mixN, tn = 0.1f * def->tone * P->mixT;
             uint32_t a = v->mph[0], b = v->mph[1], d = v->mph[2], ia = 0, ib = 0, id = 0;
             GD_COMPACT for (i = 0; i < c; ++i) {
                 uint32_t s;
@@ -1364,12 +1373,30 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
     }
 }
 
+/* RESO ueber 100 %: Daempfung negativ, der Filter schwingt selbst. Eine mit dem Pegel wachsende Zusatzdaempfung haelt
+   den Ton bei jeder Frequenz gleich laut (etwa wie der Oszillator); knapp ueber 100 % setzt sie sanft ein */
+__attribute__((noinline)) GD_HOT static void svf_whistle(const gd_svf *f, float *s1, float *s2, float *x, int n, int type)
+{
+    const float a1 = f->a1, a2 = f->a2, a3 = f->a3, k = f->k;
+    const float q = 0.04f - k, kb = 0.04f + (0.04f - k) * 1.5f;   /* Bandpass: k waere fast 0 */
+    float c1 = *s1, c2 = *s2;
+    int i;
+    GD_COMPACT for (i = 0; i < n; ++i) {
+        const float u = x[i] - q * c1 * gd_minf(c1 * c1, 1.5f), v3 = u - c2, v1 = a1 * c1 + a2 * v3, v2 = c2 + a2 * c1 + a3 * v3;
+        c1 = gd_clampf(2.0f * v1 - c1, -4.0f, 4.0f);
+        c2 = gd_clampf(2.0f * v2 - c2, -4.0f, 4.0f);
+        x[i] = type == 0 ? v2 : (type == 1 ? u - k * v1 - v2 : (type == 2 ? kb * v1 : v1));
+    }
+    *s1 = c1; *s2 = c2;
+}
+
 /* n Samples durch einen SVF (Zustand in Registern, je Art eine Schleife) */
 __attribute__((noinline)) GD_HOT static void svf_run(const gd_svf *f, float *s1, float *s2, float *x, int n, int type)
 {
     const float a1 = f->a1, a2 = f->a2, a3 = f->a3, k = f->k;
     float c1 = *s1, c2 = *s2;
     int i;
+    if (k < 0.0399f) { svf_whistle(f, s1, s2, x, n, type); return; }
     if (type == 0) GD_COMPACT for (i = 0; i < n; ++i) {   /* Tiefpass: der haeufigste Fall ohne Abfrage je Sample */
         const float v3 = x[i] - c2, v1 = a1 * c1 + a2 * v3, v2 = c2 + a2 * c1 + a3 * v3;
         c1 = 2.0f * v1 - c1;
@@ -1440,7 +1467,7 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
         fenv *= fcoef; sweep *= P->sweepCoef;
         if (v->fcnt <= 0) {
             const float sw = sweep * accSw;
-            float oct = egIntB * fenv * 6.0f + sw * 2.5f + fltFM * v->fmOut * 3.0f, res = gd_minf(1.0f, q[PF_RESO] + 0.35f * sw);
+            float oct = egIntB * fenv * 6.0f + sw * 2.5f + fltFM * v->fmOut * 3.0f, res = gd_minf(gd_maxf(1.0f, q[PF_RESO]), q[PF_RESO] + 0.35f * sw);
             v->fcnt = 8;
             oct += 4.0f * (rnd != 0.0f ? gd_rnd(&v->rng) * rnd : m + dm * (float)i);
             if (kbd) oct += trk * (v->semis - 60.0f) * (1.0f / 12.0f);

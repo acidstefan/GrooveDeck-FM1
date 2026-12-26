@@ -45,6 +45,8 @@ enum {
 #define PF_CLAPN PF_OSC1
 #define PF_CLAPGAP PF_OSCBAL
 #define PF_METALMIX PF_OSCBAL
+/* Drum-Arp: LAENGE (0 = bis zum naechsten Schlag, sonst Steps) auf dem bei Drums ungenutzten Akkord-Voicing */
+#define PF_ARP_LEN PF_CHORD_VOICING
 float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
 /* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 3): Stufe 0..74, gespeichert als Stufe / 74:
    0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
@@ -129,6 +131,7 @@ typedef struct {
     float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, mufTwo, menvCoef, ampCoef, pmCoef, lbA, lbG;
     float lfoRate, plfoRate, cutBase, erBase, osc2Ratio, pitchRatio;
     float mixT, mixN;   /* CLAP: Abstand und Ende der Klatscher (s); HH/CY: Anteil Metall und Rauschen (1 = voll) */
+    float arpX;         /* Drum-Arp: Tonhoehenfaktor - 1 (0 = PITCH) */
     float clapCoef;     /* CLAP: Ausklang waehrend der Klatscher */
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
     uint32_t rng;
@@ -247,6 +250,7 @@ void gd_engine_update_part(gd_engine *e, int part);   /* nach Aenderung von Para
 /* mehrere Noten als eine Stimme (BS/LD: Akkord); Note-aus mit note[0] */
 void gd_engine_notes_on(gd_engine *e, int part, const int *note, int n, int vel127);
 void gd_engine_note_on(gd_engine *e, int part, int note, int vel127);
+void gd_engine_arp_hit(gd_engine *e, int part, int semi, int vel127);   /* Drum-Arp: ein Schlag, Halbtoene ueber PITCH */
 void gd_engine_note_off(gd_engine *e, int part, int note);
 void gd_engine_all_off(gd_engine *e);
 /* addiert n Stereo-Samples auf l/r */

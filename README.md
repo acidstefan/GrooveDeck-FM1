@@ -123,7 +123,7 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 | HOME | Cutoff, Reso, EG Int, Level | Pan, EG Time, Tube, Mute |
 | FX | FX1 Typ, Edit 1, Edit 2, FX Send | FX2 Typ, Edit 1, Edit 2, FX-Wahl |
 | GLO | Tempo, Pattern-Länge (1–64), Gate, Soundgoodizer | Stil, Auto-Pegel, Master Tube, FX-Kette |
-| ARP | Arp an, Style, Grid, Oktaven | Chord an, Akkordform, Voicing, Arp Gate |
+| ARP (Bass/Lead) | Arp an, Style, Grid, Oktaven | Chord an, Akkordform, Voicing, Arp Gate |
 
 ### Kanalseiten (SEL zurück, ENV vor) und LFO
 
@@ -137,6 +137,11 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 | 4 FILTER 2 | FLT TYP | STEILHEIT | OVERDRIVE | MUFFLER |
 | 5 TUBE/DUCKING | TUBE | FLT FM | DUCKING (nicht BD) | GOODIZER |
 | 6 AKZENT/ROLL | ACC SWEEP | ACC DECAY | SWEEP TEMPO | ROLL |
+| ARP 1 | ARP | STYLE | GRID | OKTAVEN |
+| ARP 2 | TÖNE | LÄNGE (bis Schlag, 1–16 Steps) | SHUFFLE | AKZENT |
+
+Drum-Arp: einstimmig, ein gesetzter Step startet den Lauf ab PITCH; ROLL ist solange aus. RESO geht bei allen Kanälen bis
+200 %; über 100 % schwingt der Filter selbst.
 
 | Bass/Lead | Regler 1 | Regler 2 | Regler 3 | Regler 4 |
 |---|---|---|---|---|

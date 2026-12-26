@@ -364,7 +364,7 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
             if (f == PF_CHORD_FORM) continue;    /* Form zuletzt: setzt sonst die Slots zurueck */
             if (e->parts[p].p[f] != gd_part_default(p, f) && put_param(buf, cap, &n, 64 + p * PF_COUNT + f, e->parts[p].p[f])) return -1;
         }
-    for (p = GD_KBD1; p <= GD_KBD2; ++p) { /* Form vor den Slots wiederherstellen: erst Form, dann Slots erneut */
+    for (p = 0; p <= GD_KBD2; ++p) { /* Form vor den Slots wiederherstellen: erst Form, dann Slots erneut */
         const int f = PF_CHORD_FORM;
         if (e->parts[p].p[f] != gd_part_default(p, f)) {
             if (put_param(buf, cap, &n, 64 + p * PF_COUNT + f, e->parts[p].p[f])) return -1;

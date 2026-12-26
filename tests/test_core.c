@@ -134,6 +134,38 @@ static void test_seq_arp(void)
     printf("  Arp: %d Noten in einem Takt\n", notes);
 }
 
+/* Drum-Arp: einzelne Toene im Raster, LAENGE, Loslassen, normaler Schlag danach wieder auf PITCH */
+static void test_drum_arp(void)
+{
+    static gd_engine e;
+    static gd_seq s;
+    float *q;
+    int b, k, n;
+    for (k = 0; k < 2; ++k) {
+        unsigned last;
+        float top = 0.0f;
+        gd_engine_init(&e, 44100.0f);
+        gd_seq_init(&s, &e);
+        q = e.parts[2].p;
+        q[PF_ARP_ON] = 1; q[PF_ARP_STYLE] = 0; q[PF_ARP_OCT] = 0; q[PF_ARP_LEN] = k ? 4.0f : 0.0f;
+        s.pat.stepMask[2] = 1;
+        gd_engine_update(&e);
+        gd_seq_set_playing(&s, 1);
+        last = e.parts[2].ageCtr;
+        for (b = 0; b < 2750; ++b) {   /* 1 Takt bei 120 BPM */
+            float l[32] = { 0 }, r[32] = { 0 };
+            gd_seq_render(&s, l, r, 32);
+            if (e.parts[2].arpX > top) top = e.parts[2].arpX;
+        }
+        n = (int)(e.parts[2].ageCtr - last);
+        CHECK(n == (k ? 4 : 16), "Drum-Arp: Zahl der Schlaege");
+        CHECK(fabsf(top - (k ? 0.7818f : 1.0f)) < 0.001f, "Drum-Arp: hoechster Ton");
+    }
+    q[PF_ARP_ON] = 0;
+    gd_seq_key(&s, 2, 60, 100, 1);
+    CHECK(e.parts[2].arpX == 0.0f, "Drum ohne Arp: Tonhoehe wie PITCH");
+}
+
 /* Startzustand ohne gespeicherten Song: Grundmodulation auf dem PMOD, abgeleitete Werte passen dazu */
 static void test_free_lfo(void)
 {
@@ -293,6 +325,7 @@ int main(void)
     test_save_load();
     test_seq_arp();
     test_free_lfo();
+    test_drum_arp();
     test_presets_load();
     test_midi_leds();
     test_step_keys();

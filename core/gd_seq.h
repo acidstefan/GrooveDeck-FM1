@@ -31,6 +31,9 @@ typedef struct {
     int16_t user[GA_USER_STYLES][GA_STEPS];
 } gd_arp_rt;
 
+/* Drum-Arp: laufender Lauf eines Drum-Kanals (Zeiten in Vierteln; end < 0: bis zum naechsten Schlag) */
+typedef struct { float next, end; uint8_t on, vel, live; uint16_t k; } gd_drum_arp;
+
 typedef struct {
     gd_engine *eng;
     gd_pattern pat;
@@ -44,6 +47,7 @@ typedef struct {
     gd_pending pending[96];
     int nPending;
     gd_arp_rt arp[2];
+    gd_drum_arp drum[9];
     char name[24];       /* Name des Stands (Preset-Datensatz 9; Werkspreset: sein Name) */
 } gd_seq;
 
