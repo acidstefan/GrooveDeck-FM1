@@ -1,6 +1,6 @@
-# Versuchszweig exp-groove: baut nur Firmware und Emulator-Fassung, Ergebnis im Branch exp-out.
+# Zweig aufraeumen: baut nur Firmware und Emulator-Fassung, Ergebnis im Branch exp-out.
 # Veroeffentlicht nichts auf GitHub Pages und laesst den Branch rescue unberuehrt.
-name: Versuch exp-groove
+name: Probebau (ohne Veroeffentlichung)
 
 on:
   push:
@@ -69,12 +69,6 @@ jobs:
           git clone https://github.com/m-vave/fm1_open.git fm1_open
           git -C fm1_open checkout $env:FM1_OPEN_COMMIT
           powershell -NoProfile -ExecutionPolicy Bypass -File GrooveDeck-FM1\fm1open\install.ps1 -Fm1Open "$pwd\fm1_open"
-          # Versuch exp-groove: eigene Funktionen gehen denen der Bibliothek vor
-          foreach ($t in @('fm1_open')) {
-            $f = "$pwd\$t\sdk\Build.ps1"; $s = [IO.File]::ReadAllText($f)
-            if (!$s.Contains("'--sort-common',")) { throw 'Stelle fuer die Linker-Option nicht gefunden' }
-            [IO.File]::WriteAllText($f, $s.Replace("'--sort-common',", "'--sort-common','--allow-multiple-definition',"), (New-Object Text.UTF8Encoding $true))
-          }
 
       - name: Bauen
         shell: pwsh
@@ -108,12 +102,6 @@ jobs:
           git clone -q https://github.com/m-vave/fm1_open.git fm1_emu
           git -C fm1_emu checkout -q $env:FM1_OPEN_COMMIT
           powershell -NoProfile -ExecutionPolicy Bypass -File GrooveDeck-FM1\fm1open\install.ps1 -Fm1Open "$pwd\fm1_emu" -Emu
-          # Versuch exp-groove: eigene Funktionen gehen denen der Bibliothek vor
-          foreach ($t in @('fm1_emu')) {
-            $f = "$pwd\$t\sdk\Build.ps1"; $s = [IO.File]::ReadAllText($f)
-            if (!$s.Contains("'--sort-common',")) { throw 'Stelle fuer die Linker-Option nicht gefunden' }
-            [IO.File]::WriteAllText($f, $s.Replace("'--sort-common',", "'--sort-common','--allow-multiple-definition',"), (New-Object Text.UTF8Encoding $true))
-          }
           Push-Location fm1_emu
           powershell -NoProfile -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain $env:FM1_PI32_TOOLCHAIN 2>&1 | Select-Object -Last 3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
