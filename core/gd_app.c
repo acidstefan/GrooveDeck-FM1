@@ -473,7 +473,11 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
         case GB_SAVE:   /* SAVE halten = sichern (wie die Werks-Firmware); SEL + SAVE = gesicherten Stand laden */
             if (down && a->btnDown[GB_SEL]) {
                 a->holdDone[b] = a->comboUsed[GB_SEL] = 1;
+#if GD_SLOT_BROWSE
+                a->presetSel = a->slot; a->presetTurnMs = a->audioMs - 500u;   /* preset_switch */
+#else
                 do_load(a, a->slot);
+#endif
             } else if (!down && !a->holdDone[b]) { a->page = PG_MEM; a->sub = 0; }   /* kurz: Speicherplaetze */
             break;
         case GB_OCTDN:
@@ -758,11 +762,55 @@ GD_COLD static void advance(gd_app *a, int n)
     }
     if (a->extClock && a->audioMs - a->lastClockMs > 1000u) a->extClock = 0;
     check_holds(a);
+}
+
+/* naechster belegter Platz fuer AUTO; nach dem letzten zurueck zum Anfang der Gruppe (leere Plaetze trennen) */
+GD_COLD static int next_preset(gd_app *a)
+{
 #if GD_SLOT_BROWSE
-    if (a->presetSel >= 0 && a->audioMs - a->presetTurnMs >= 500u) { const int slot = a->presetSel; a->presetSel = -1; do_load(a, slot); }
+    char nm[20];
+    int k = a->slot + 1;
+    if (!a->slot_name) return a->slot;
+    if (k < GD_SLOTS && a->slot_name(k, nm, sizeof nm)) return k;
+    for (k = a->slot; k > 0 && a->slot_name(k - 1, nm, sizeof nm); --k) {}
+    return k;
 #else
-    if (a->presetSel != a->preset && a->audioMs - a->presetTurnMs >= 500u) load_preset(a, a->presetSel);
+    return (a->preset + 1) % gd_preset_count();
 #endif
+}
+
+/* vor jedem Block: angewaehltes Preset laden, bei PLAY erst am Pattern-Anfang; AUTO waehlt selbst */
+GD_COLD static void preset_switch(gd_app *a, int n)
+{
+    gd_seq *s = &a->seq;
+#if GD_SLOT_BROWSE
+    int sel = a->presetSel;
+#else
+    int sel = a->presetSel != a->preset ? a->presetSel : -1;
+#endif
+    const int turned = sel >= 0;
+    long st = 0;
+    if (a->audioMs - a->presetTurnMs < 500u) sel = -1;
+    if (s->playing) {
+        const int g = gd_roundi(a->eng.g[GP_AUTO]), f = gd_roundi(a->eng.g[GP_FADE]);
+        st = gd_seq_pattern_start(s, n);
+        if (st < 0) return;
+        if (!s->wasPlaying) a->autoSteps = 0;
+        else a->autoSteps += s->pat.patLen;
+        if (!turned && a->autoSteps &&
+            (g > 1 ? a->autoSteps >= s->pat.patLen << (g - 2) : g && f && (float)a->autoSteps + 0.01f >= 32.0f / gd_bar_rate(f - 1)))
+            sel = next_preset(a);
+    }
+    if (sel < 0) return;
+    a->autoSteps = 0;
+#if GD_SLOT_BROWSE
+    a->presetSel = -1;
+    do_load(a, sel);
+#else
+    load_preset(a, sel);
+#endif
+    /* andere Laenge: das neue Pattern beginnt trotzdem auf Step 1 */
+    if (st % s->pat.patLen) gd_seq_shift(s, 0.25f * (float)(st - s->pat.patLen));
 }
 
 void gd_app_audio(gd_app *a, float *l, float *r, int n)
@@ -770,6 +818,7 @@ void gd_app_audio(gd_app *a, float *l, float *r, int n)
     int i;
     const int step = a->seq.currentStep;
     apply_events(a);
+    preset_switch(a, n);
     for (i = 0; i < n; ++i) l[i] = r[i] = 0.0f;
     gd_seq_render(&a->seq, l, r, n);
     mo_clock(a, n);
@@ -785,6 +834,7 @@ GD_COLD void gd_app_audio_voices(gd_app *a, gd_bus *bus, int n)
     const int step = s->currentStep;
     apply_events(a);
     if (bus && n > GD_BLK) n = GD_BLK;
+    preset_switch(a, n);
     gd_seq_advance(s, n);
     if (bus) gd_engine_render_voices(&a->eng, bus, n);
     mo_clock(a, n);

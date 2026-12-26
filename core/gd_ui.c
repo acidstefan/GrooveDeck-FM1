@@ -83,11 +83,13 @@ GD_COLD static void draw_header(const gd_app *a, gd_canvas *c)
     char b[48];
     fill(c, 0, 0, 240, 18, C_PANEL);
 #if defined(GD_PRESETS_MINI) && GD_PRESETS_MINI   /* Geraet: Speicherplatz und Name des Stands */
-    gd_snprintf(b, sizeof b, "U%02d", a->slot + 1);
+    const int wait = a->presetSel >= 0;   /* gruen: wartet auf den Pattern-Anfang */
+    gd_snprintf(b, sizeof b, "U%02d", (wait ? a->presetSel : a->slot) + 1);
 #else
-    gd_snprintf(b, sizeof b, "%03d", a->preset + 1);
+    const int wait = a->presetSel != a->preset;
+    gd_snprintf(b, sizeof b, "%03d", (wait ? a->presetSel : a->preset) + 1);
 #endif
-    text(c, 4, 5, b, C_ACC, 1);
+    text(c, 4, 5, b, wait ? C_PLAY : C_ACC, 1);
     text(c, 28, 5, a->seq.name, C_TEXT, 1);
     /* Transport */
     if (a->seq.playing) {

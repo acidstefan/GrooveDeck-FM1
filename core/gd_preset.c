@@ -21,7 +21,7 @@ GD_COLD static float dec_val(unsigned v)
 GD_COLD static void set_field(gd_engine *e, int part, int f, float v)
 {
     int i;
-    if (part < 0 || part >= GD_PARTS || f < 0 || f >= PF_COUNT) return;
+    if (part < 0 || part >= GD_PARTS || f < 0 || f >= (e->keepNotes ? PF_A0 : PF_COUNT)) return;
     e->parts[part].p[f] = v;
     if (f == PF_CHORD_FORM) { /* Akkordform laedt die acht Notenabstaende (wie im Plugin-Editor) */
         const int form = gd_roundi(v);
@@ -67,12 +67,12 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
         const unsigned b = pos + 2 < len ? rd8(data, pos + 2) : 0;
         switch (t) {
             case 1: if (!s->playing) e->g[GP_TEMPO] = (float)(a | (b << 8)) / 10.0f; pos += 3; break;
-            case 2: s->pat.patLen = gd_clampi((int)a, 1, GD_MAX_STEPS); pos += 2; break;
+            case 2: if (!e->keepNotes) s->pat.patLen = gd_clampi((int)a, 1, GD_MAX_STEPS); pos += 2; break;
             case 3: {
                 uint64_t m = 0;
                 if (pos + 3 + b > len) return -1;
                 for (i = 0; i < (int)b && i < 8; ++i) m |= (uint64_t)rd8(data, pos + 3 + (unsigned)i) << (8 * i);
-                if (a < GD_PARTS) s->pat.stepMask[a] = m;
+                if (a < GD_PARTS && !e->keepNotes) s->pat.stepMask[a] = m;
                 pos += 3 + b;
                 break;
             }
@@ -80,7 +80,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
             case 5: {
                 const int kp = (int)(a & 1u);
                 if (pos + 3 + b > len) return -1;
-                for (i = 0; i < (int)b && i < GD_MAX_STEPS; ++i) {
+                for (i = 0; i < (int)b && i < GD_MAX_STEPS && !e->keepNotes; ++i) {
                     const uint8_t v = (uint8_t)rd8(data, pos + 3 + (unsigned)i);
                     if (t == 4) s->pat.kbdNote[kp][i] = v;
                     else s->pat.kbdLen[kp][i] = v;
@@ -93,7 +93,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
                 float v;
                 if (pos + 5 > len) return -1;
                 v = dec_val(rd8(data, pos + 3) | (rd8(data, pos + 4) << 8));
-                if (id < GP_COUNT) { if (id != GP_MASTERVOL && !(id == GP_FADE && s->playing)) e->g[id] = v; }
+                if (id < GP_COUNT) { if (id != GP_MASTERVOL && !(id >= GP_FADE && s->playing)) e->g[id] = v; }
                 else if (id >= 64) set_field(e, (id - 64) / PF_COUNT, (id - 64) % PF_COUNT, v);
                 pos += 5;
                 break;
@@ -106,7 +106,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
             case 8: {   /* eigenes Arp-Muster: a = Kanal * 8 + Muster, b = Anzahl Steps, je 2 Byte */
                 const int kp = (int)(a >> 3) & 1, st = (int)(a & 7u);
                 if (pos + 3 + 2u * b > len) return -1;
-                for (i = 0; i < (int)b && i < GA_STEPS; ++i)
+                for (i = 0; i < (int)b && i < GA_STEPS && !e->keepNotes; ++i)
                     s->arp[kp].user[st][i] = (int16_t)(rd8(data, pos + 3 + 2u * (unsigned)i) | (rd8(data, pos + 4 + 2u * (unsigned)i) << 8));
                 pos += 3 + 2u * b;
                 break;
@@ -350,27 +350,42 @@ GD_COLD void gd_fade_tick(gd_seq *s, float inc)
     if (s->fadeLeft < -dt) s->fadeOn = 0;
 }
 
+GD_COLD static int load_begin(gd_seq *s)
+{
+    gd_engine *e = s->eng;
+    const float bpm = e->g[GP_TEMPO];
+    const int fd = fade_save(s, 0, FADE_GLOB);
+    e->keepNotes = s->playing && e->g[GP_SOUND] > 0.5f;
+    if (!fd) {
+        s->fadeOn = 0;
+        if (!e->keepNotes) gd_seq_panic(s);   /* mit FADE klingen die Noten weiter */
+    }
+    gd_engine_reset_patch(e);
+    if (s->playing) e->g[GP_TEMPO] = bpm;     /* bei PLAY bleibt das Tempo */
+    if (!e->keepNotes) { gd_pattern_clear(&s->pat); gd_seq_arp_user_reset(s); }
+    return fd;
+}
+
+GD_COLD static void load_end(gd_seq *s, int fd)
+{
+    s->eng->keepNotes = 0;
+    if (fd) fade_start(s, 0, FADE_GLOB);
+    gd_engine_update(s->eng);
+}
+
 GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
     int r, n, fd;
-    float bpm;
     if (index < 0 || index >= gd_preset_count()) return -1;
     n = ext ? ext->read(index, pbuf, GD_PRESET_MAX) : builtin_bytes(gd_presets[index].offset, song_end(index));
     if (n <= 0) return -1;
-    fd = fade_save(s, 0, FADE_GLOB);
-    if (!fd) { s->fadeOn = 0; gd_seq_panic(s); }   /* mit FADE klingen die Noten weiter */
-    bpm = s->eng->g[GP_TEMPO];
-    gd_engine_reset_patch(s->eng);
-    if (s->playing) s->eng->g[GP_TEMPO] = bpm;   /* bei PLAY bleibt das Tempo */
-    gd_pattern_clear(&s->pat);
-    gd_seq_arp_user_reset(s);
+    fd = load_begin(s);
     r = decode(s, pbuf, pbuf + n, -1);
     strncpy(s->name, gd_preset_meta_get(index)->name, sizeof s->name - 1);
     s->name[sizeof s->name - 1] = 0;
     pitch_lfo_to_pmod(s->eng, 0);
     pitch_lfo_to_pmod(s->eng, 1);
-    if (fd) fade_start(s, 0, FADE_GLOB);
-    gd_engine_update(s->eng);
+    load_end(s, fd);
     return r;
 }
 
@@ -538,19 +553,11 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
 GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
 {
     int r, fd;
-    float bpm;
     if (!data || len <= 0) return -1;
-    fd = fade_save(s, 0, FADE_GLOB);
-    if (!fd) { s->fadeOn = 0; gd_seq_panic(s); }   /* mit FADE klingen die Noten weiter */
-    bpm = s->eng->g[GP_TEMPO];
-    gd_engine_reset_patch(s->eng);
-    if (s->playing) s->eng->g[GP_TEMPO] = bpm;   /* bei PLAY bleibt das Tempo */
-    gd_pattern_clear(&s->pat);
-    gd_seq_arp_user_reset(s);
+    fd = load_begin(s);
     s->name[0] = 0;
     r = decode(s, data, data + len, -1);
     pitch_lfo_to_pmod(s->eng, 0);
-    if (fd) fade_start(s, 0, FADE_GLOB);
-    gd_engine_update(s->eng);
+    load_end(s, fd);
     return r;
 }

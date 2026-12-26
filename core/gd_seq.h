@@ -71,6 +71,8 @@ void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P);
 void gd_seq_advance(gd_seq *s, int n);   /* Sequencer um n Samples weiter (Ereignisse, Uhr, Wrap), ohne Klang */
 void gd_seq_tick(gd_seq *s, float b0, float b1);
 void gd_seq_wrap(gd_seq *s);
+long gd_seq_pattern_start(const gd_seq *s, int n);   /* beginnt in den naechsten n Samples das Pattern? Step seit PLAY, sonst -1 */
+void gd_seq_shift(gd_seq *s, float w);               /* Uhr um w Viertel zurueckstellen */
 
 #ifdef __cplusplus
 }
