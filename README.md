@@ -161,6 +161,8 @@ AUTO (GLO Seite 3): bei PLAY läuft eine Schleife über die Speicherplätze, Wec
 
 INHALT (GLO Seite 3): KOMPLETT oder NUR KLANG. Bei NUR KLANG bleiben beim Wechsel während PLAY Noten, Pattern-Länge, Arp und Akkorde, nur Klang und Effekte kommen vom neuen Preset. KANAL 100 und AUSGANG liegen auf GLO Seite 4.
 
+AUSGANG, GATE, FADE, AUTO und INHALT sind Einstellungen des Geräts: Sie stehen nicht im Song und ändern sich beim Laden nicht. Der FM-1 merkt sie sich 3 Sekunden nach der letzten Drehung, bei PLAY erst nach STOP. KANAL 100 gehört zum Song.
+
 GATE (GLO Seite 1): links von OFFEN schließt jeder Klang nach 10 ms bis 2 s, rechts davon wirkt ein Noise-Gate je Kanal (-59 bis -6 dB); der nächste Anschlag öffnet wieder.
 
 FADE (GLO Seite 3, statt STEP GATE): beim Laden eines Songs oder Kanal-Presets während PLAY gleiten die stufenlosen Werte in 1/32T bis 64 Pattern zu den neuen. Noten, Typen und Schalter wechseln sofort; ein von Hand gedrehter Regler bleibt, wo er steht. STOP beendet die Blende. Das Tempo bleibt bei PLAY immer stehen, auch ohne FADE; bei STOP gilt das des geladenen Songs.

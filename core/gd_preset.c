@@ -93,7 +93,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
                 float v;
                 if (pos + 5 > len) return -1;
                 v = dec_val(rd8(data, pos + 3) | (rd8(data, pos + 4) << 8));
-                if (id < GP_COUNT) { if (id != GP_MASTERVOL && !(id >= GP_FADE && s->playing)) e->g[id] = v; }
+                if (id < GP_COUNT) { if (id < GP_DEVICE && id != GP_MASTERVOL) e->g[id] = v; }
                 else if (id >= 64) set_field(e, (id - 64) / PF_COUNT, (id - 64) % PF_COUNT, v);
                 pos += 5;
                 break;
@@ -255,9 +255,9 @@ GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); gd_engi
 static const uint8_t fadeP[GD_FADE_N - 1] = {
     PF_PITCH, PF_CUTOFF, PF_RESO, PF_EGINT, PF_LEVEL, PF_PAN, PF_EGTIME, PF_DUCK, PF_LOWBOOST, PF_OSC2P, PF_OSCBAL, PF_AMPDECAY,
     PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_PMDEPTH, PF_MODDEPTH };
-static const uint8_t fadeG[] = { GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_CUT, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
+static const uint8_t fadeG[] = { GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
 #define FADE_GLOB (GD_FADE_ROWS - 1)
-#define FADE_G1 4                /* ab hier Effektparameter */
+#define FADE_G1 3                /* ab hier Effektparameter */
 #define FADE_K (GD_FADE_N - 2)   /* ab hier LFO-Tiefen */
 #define FADE_FN __attribute__((noinline)) GD_COLD static
 
@@ -522,7 +522,7 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
         for (i = 0; i < pl; ++i) r[3 + i] = s->pat.kbdLen[k][i];
         if (put(buf, cap, &n, r, 3 + pl)) return -1;
     }
-    for (f = 1; f < GP_COUNT; ++f)
+    for (f = 1; f < GP_DEVICE; ++f)
         if (f != GP_MASTERVOL && e->g[f] != gd_global_default(f) && put_param(buf, cap, &n, f, e->g[f])) return -1;
     for (p = 0; p < GD_PARTS; ++p)
         for (f = 0; f < PF_COUNT; ++f) {
