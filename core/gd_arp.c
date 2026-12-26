@@ -147,7 +147,7 @@ GD_COLD int gd_arp_chord_notes(const gd_arp_params *P, int key, int *out, int in
     return n;
 }
 
-GD_COLD void gd_arp_build_pool(const gd_arp_params *P, const int *held, int nHeld, gd_arp_pool *pool, int sorted)
+GD_COLD void gd_arp_build_pool(const gd_arp_params *P, const uint8_t *held, int nHeld, gd_arp_pool *pool, int sorted)
 {
     int base[GA_MAXPOOL], nb = 0, h, i, k, o, octs;
     for (h = 0; h < nHeld; ++h) {

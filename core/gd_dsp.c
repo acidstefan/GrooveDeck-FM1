@@ -1553,6 +1553,7 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
     const float accSw = q[PF_ACCSWEEP], fltFM = q[PF_FLTFM];
     const float egIntB = (q[PF_EGINT] - 0.5f) * 2.0f * (1.0f - 0.6f * trk) * (v->accent ? 1.0f + 0.5f * accSw : 1.0f);
     const int env = egIntB != 0.0f || accSw != 0.0f;   /* Filterhuellkurve hoerbar? */
+    const float za = P->l2->dest == 1 ? 4.0f * P->l2->a : 0.0f, zd = P->l2->dest == 1 ? 4.0f * (P->l2->b - P->l2->a) / (float)c : 0.0f;   /* LFO 2 auf CUTOFF */
     float sweep = P->sweep, fenv = v->fenv;
     int i = 0, j, n;
     while (i < c) {
@@ -1563,7 +1564,7 @@ __attribute__((noinline)) GD_HOT static void filt_block(const gd_engine *e, cons
             float oct = egIntB * fenv * 6.0f + sw * 2.5f + fltFM * v->fmOut * 3.0f, res = gd_minf(gd_maxf(1.0f, q[PF_RESO]), q[PF_RESO] + 0.35f * sw);
             v->fcnt = 8;
             oct += 4.0f * (rnd != 0.0f ? gd_rnd(&v->rng) * rnd : m + dm * (float)i);
-            if (P->l2->dest == 1) oct += 4.0f * (P->l2->a + (P->l2->b - P->l2->a) * (float)i / (float)c);
+            oct += za + zd * (float)i;
             if (kbd) oct += trk * (v->semis - 60.0f) * (1.0f / 12.0f);
             /* nur bei hoerbarer Aenderung neu rechnen (0,002 Oktaven = 2 Cent) */
             if (v->fKey != fKey || v->fBase != P->cutBase || gd_absf(oct - v->fOct) > 0.002f || gd_absf(res - v->fRes) > 0.002f) {
@@ -2013,6 +2014,13 @@ __attribute__((noinline)) GD_COLD GD_HOT static void duck_run(float *x, float a,
 /* LFO 2 auf AMP: Faktor 1 + 0,5 v wie LFO 1, als Absenkung in Oktaven fuer duck_run */
 __attribute__((noinline)) GD_COLD static float l2_amp(float v) { return -gd_log2(1.0f + 0.5f * v); }
 
+__attribute__((noinline)) GD_COLD static void l2_mix(const float *x, float *y, float a, float b, int c)
+{
+    const float d = (b - a) / (float)c;
+    int i;
+    for (i = 0; i < c; ++i) { y[i] += x[i] * a; a += d; }
+}
+
 GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
 {
     const float binc = e->bpm / (60.0f * e->sr);
@@ -2096,8 +2104,8 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             if (duck && part && P->p[PF_DUCK] > 0.0f) duck_run(pl, dkA * P->p[PF_DUCK], dkB * P->p[PF_DUCK], c);
             MESS_OFF(0);
             if (P->l2->dest == 3) {   /* LFO 2 auf PAN: im Block ueberblenden */
-                const float xl = gm0 * P->l2->pLA, xr = gm0 * P->l2->pRA, dl = (gl - xl) / (float)c, dr = (gr - xr) / (float)c;
-                GD_COMPACT for (i = 0; i < c; ++i) { const float s = pl[i]; bl[i] += s * (xl + dl * (float)i); br[i] += s * (xr + dr * (float)i); }
+                l2_mix(pl, bl, gm0 * P->l2->pLA, gl, c);
+                l2_mix(pl, br, gm0 * P->l2->pRA, gr, c);
             } else
             GD_COMPACT for (i = 0; i < c; ++i) { const float s = pl[i]; bl[i] += s * gl; br[i] += s * gr; }
             GD_COMPACT for (i = 0; i < c; i += 4) if (gd_absf(pl[i]) > pk) pk = gd_absf(pl[i]);   /* Anzeige: jedes vierte Sample */

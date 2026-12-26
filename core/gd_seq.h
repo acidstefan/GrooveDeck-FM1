@@ -17,13 +17,14 @@ typedef struct {
     int patLen;
 } gd_pattern;
 
-typedef struct { int part, note; float offBeat; } gd_pending;
-typedef struct { int note; float offBeat; } gd_arp_off;
+typedef struct { float offBeat; uint8_t part, note; } gd_pending;
+typedef struct { float offBeat; uint8_t note; } gd_arp_off;
 
 typedef struct {
     uint8_t phys[128], route[128];
     uint8_t cn[128];      /* CHORD: erste Note des Akkords je Taste (der Akkord ist eine Stimme) */
-    int held[16], nHeld, down, lastVel, wasOn;
+    uint8_t held[16];
+    int nHeld, down, lastVel, wasOn;
     int seqLatch;    /* held[] stammt aus gesetzten Noten (ARP AUF = STEPS) */
     uint32_t rng;
     gd_arp_off offs[16];   /* je Rasterschritt eine Note, GATE hoechstens ein Schritt: selten mehr als zwei */
