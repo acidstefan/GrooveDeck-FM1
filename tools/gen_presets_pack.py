@@ -137,8 +137,7 @@ def main():
     L += ["};", "const int gd_num_presets = %d;" % len(mini), "const gd_preset_entry gd_presets[] = {"]
     L += ["    { %d, %d, %s, %d }," % (gsel.index(g), sb, c_str(n), o) for g, sb, n, o in mini] or ['    { 0, 0, "", 0 },']
     L += ["};", "const int gd_num_chan_presets = %d;" % len(mchans), "const gd_chan_entry gd_chan_presets[] = {"]
-    L += ["    GD_CHAN(%d, %s, %d)," % (c, c_str(n), o) for c, n, o in mchans]
-    assert len(raw) < 65536
+    L += ["    { %d, %s, %d }," % (c, c_str(n), o) for c, n, o in mchans]
     L += ["};", "const unsigned gd_preset_blob_size = %d;   /* entpackt */" % len(raw),
           "const unsigned gd_preset_blob_packed = %d;" % len(packed), "const uint8_t gd_preset_blob[] = {"]
     L += ["    " + ",".join(str(b) for b in packed[i:i + 24]) + "," for i in range(0, len(packed), 24)]

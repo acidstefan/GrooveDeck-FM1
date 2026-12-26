@@ -17,23 +17,19 @@ typedef struct {
     int patLen;
 } gd_pattern;
 
-typedef struct { float offBeat; uint8_t part, note; } gd_pending;
-typedef struct { float offBeat; uint8_t note; } gd_arp_off;
+typedef struct { int part, note; float offBeat; } gd_pending;
+typedef struct { int note; float offBeat; } gd_arp_off;
 
 typedef struct {
     uint8_t phys[128], route[128];
     uint8_t cn[128];      /* CHORD: erste Note des Akkords je Taste (der Akkord ist eine Stimme) */
-    uint8_t held[16];
-    int nHeld, down, lastVel, wasOn;
+    int held[16], nHeld, down, lastVel, wasOn;
     int seqLatch;    /* held[] stammt aus gesetzten Noten (ARP AUF = STEPS) */
     uint32_t rng;
-    gd_arp_off offs[4];    /* je Rasterschritt eine Note, GATE hoechstens ein Schritt: selten mehr als zwei */
+    gd_arp_off offs[64];
     int nOffs;
     int16_t user[GA_USER_STYLES][GA_STEPS];
 } gd_arp_rt;
-
-/* Drum-Arp: laufender Lauf eines Drum-Kanals (Zeiten in Vierteln; end < 0: bis zum naechsten Schlag) */
-typedef struct { float next, end; uint8_t on, vel, live; uint16_t k; } gd_drum_arp;
 
 typedef struct {
     gd_engine *eng;
@@ -45,10 +41,9 @@ typedef struct {
     uint16_t muteMask;
     uint16_t soloMask;   /* gesetzt: nur diese Kanaele (und die Accent-Spur) klingen */
     int transpose;       /* TRANSPOSE (Halbtoene) fuer die gesetzten BS/LD-Noten beim Abspielen */
-    gd_pending pending[48];   /* 9 Drums und je bis 16 ausklingende Noten BS/LD */
+    gd_pending pending[96];
     int nPending;
     gd_arp_rt arp[2];
-    gd_drum_arp drum[9];
     char name[24];       /* Name des Stands (Preset-Datensatz 9; Werkspreset: sein Name) */
 } gd_seq;
 

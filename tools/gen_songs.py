@@ -40,7 +40,7 @@ SHAPE = {"Dur": (0, 4, 7), "Moll": (0, 3, 7), "Dom7": (0, 4, 7, 10), "Min7": (0,
          "Maj7": (0, 4, 7, 11), "Power": (0, 7), "Add9": (0, 4, 7, 2), "Min9": (0, 3, 7, 10, 2), "Dom9": (0, 4, 7, 10, 2),
          "Maj9": (0, 4, 7, 11, 2), "Dim": (0, 3, 6)}
 STYLE = {"Up": 0, "Down": 1, "UpDown": 2, "DownUp": 3, "Random": 4, "TranceGate": 9}
-GRID = {"8": 1, "8T": 2, "16": 3, "16T": 4, "32": 5, "4T": 6, "32T": 7}
+GRID = {"8": 1, "8T": 2, "16": 3, "16T": 4, "32": 5}
 FX = ["rev", "sync", "short", "mod", "grain", "cho", "pha", "ring", "talk", "pit", "comp", "dist", "deci", "eq", "lpf", "hpf"]
 DELAY = {"sync", "short", "mod", "grain", "cho", "pit"}
 DEST = {"cut": 1, "amp": 2, "pan": 3, "f1a": 4, "f1b": 5, "f2a": 6, "f2b": 7, "f3a": 8, "f3b": 9}

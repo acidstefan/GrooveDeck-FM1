@@ -1,6 +1,5 @@
 /* GrooveDeck FM-1 - Offline-Tests der hardwareunabhaengigen Teile (ohne Original-Plugin). */
 #include "gd_app.h"
-#include "gd_ui_params.h"
 #include "gd_input.h"
 #include "gd_math.h"
 #include <math.h>
@@ -133,96 +132,6 @@ static void test_seq_arp(void)
     CHECK(notes >= 15 && notes <= 17, "Arpeggiator: 16 Noten pro Takt erwartet");
     CHECK(seen == ((1u << 0) | (1u << 4) | (1u << 7)), "Arpeggiator: Toene C, E, G erwartet");
     printf("  Arp: %d Noten in einem Takt\n", notes);
-}
-
-/* Drum-Arp: einzelne Toene im Raster, LAENGE, Loslassen, normaler Schlag danach wieder auf PITCH */
-static void test_drum_arp(void)
-{
-    static gd_engine e;
-    static gd_seq s;
-    float *q;
-    int b, k, n;
-    for (k = 0; k < 2; ++k) {
-        unsigned last;
-        float top = 0.0f;
-        gd_engine_init(&e, 44100.0f);
-        gd_seq_init(&s, &e);
-        q = e.parts[2].p;
-        q[PF_ARP_ON] = 1; q[PF_ARP_STYLE] = 0; q[PF_ARP_OCT] = 0; q[PF_ARP_LEN] = k ? 4.0f : 0.0f;
-        s.pat.stepMask[2] = 1;
-        gd_engine_update(&e);
-        gd_seq_set_playing(&s, 1);
-        last = e.parts[2].ageCtr;
-        for (b = 0; b < 2750; ++b) {   /* 1 Takt bei 120 BPM */
-            float l[32] = { 0 }, r[32] = { 0 };
-            gd_seq_render(&s, l, r, 32);
-            if (e.parts[2].arpX > top) top = e.parts[2].arpX;
-        }
-        n = (int)(e.parts[2].ageCtr - last);
-        CHECK(n == (k ? 4 : 16), "Drum-Arp: Zahl der Schlaege");
-        CHECK(fabsf(top - (k ? 0.7818f : 1.0f)) < 0.001f, "Drum-Arp: hoechster Ton");
-    }
-    for (k = 0; k < 8; ++k) {   /* alle Raster ueber 8 Durchlaeufe zu 4 Takten: genaue Zahl, kein Doppelschlag am Uebergang */
-        unsigned last;
-        gd_engine_init(&e, 44100.0f);
-        gd_seq_init(&s, &e);
-        q = e.parts[2].p;
-        q[PF_ARP_ON] = 1; q[PF_ARP_GRID] = (float)k;
-        s.pat.patLen = 64; s.pat.stepMask[2] = 1;
-        gd_engine_update(&e);
-        gd_seq_set_playing(&s, 1);
-        last = e.parts[2].ageCtr;
-        for (b = 0; b < 88190; ++b) gd_seq_advance(&s, 32);   /* knapp 128 Viertel bei 120 BPM */
-        CHECK((int)(e.parts[2].ageCtr - last) == gd_roundi(128.0f / gd_arp_grid_beats(k)), "Drum-Arp: Raster ungenau");
-    }
-    q[PF_ARP_ON] = 0;
-    gd_seq_key(&s, 2, 60, 100, 1);
-    CHECK(e.parts[2].arpX == 0.0f, "Drum ohne Arp: Tonhoehe wie PITCH");
-}
-
-/* GATE: offen laeuft der Klang weiter, sonst ist er nach der Zeit zu (auch gehaltene Noten), der naechste Schlag klingt wieder */
-static void test_gate(void)
-{
-    static const int part[3] = { 0, 7, GD_KBD2 };
-    int i, open, b;
-    for (i = 0; i < 6; ++i) {
-        static gd_engine e;
-        const int p = part[i % 3];
-        open = i < 3;
-        gd_engine_init(&e, 44100.0f);
-        e.g[GP_CUT] = open ? 1.0f : 0.3f;   /* 50 ms */
-        e.parts[p].p[PF_AMPDECAY] = 1.0f;
-        gd_engine_update(&e);
-        gd_engine_note_on(&e, p, 60, 100);
-        for (b = 0; b < 4410 / 32; ++b) { float l[32] = { 0 }, r[32] = { 0 }; gd_engine_render(&e, l, r, 32); }
-        CHECK(e.parts[p].v[0].active == open, "GATE: Klang nach 100 ms");
-        gd_engine_note_on(&e, p, 60, 100);
-        CHECK(e.parts[p].v[0].active, "GATE: naechster Schlag");
-    }
-}
-
-/* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
-static void test_lfo2(void)
-{
-    uint8_t buf[4096];
-    float old[PF_COUNT];
-    const gd_pdesc *d;
-    float l[64] = { 0 }, r[64] = { 0 };
-    int n;
-    gd_app_init(&app, 44100.0f);
-    app.part = GD_KBD1; app.page = PG_LFO; app.sub = 2;
-    CHECK(gd_page_count(PG_LFO, GD_KBD1) == 4, "LFO: vier Seiten");
-    memcpy(old, app.eng.parts[GD_KBD1].p, sizeof old);
-    d = gd_page_param(PG_LFO, 2, GD_KBD1, 1);
-    CHECK(d && fabsf(gd_param_value(&app, d) - 0.5f) < 1e-6f, "LFO 2: Tiefe ab Werk 0");
-    gd_app_post_encoder(&app, GE_K1 + 1, 20);
-    gd_app_audio(&app, l, r, 64);
-    CHECK(app.eng.parts[GD_KBD1].l2->q[L2_DEPTH] > 0.5f, "LFO 2: Regler TIEFE wirkt nicht");
-    CHECK(memcmp(old, app.eng.parts[GD_KBD1].p, sizeof old) == 0, "LFO 2: Regler hat LFO 1 geaendert");
-    n = gd_preset_save(&app.seq, buf, sizeof buf);
-    gd_app_init(&app2, 44100.0f);
-    CHECK(n > 0 && gd_preset_load_data(&app2.seq, buf, n) == 0, "LFO 2: Laden");
-    CHECK(fabsf(app2.eng.parts[GD_KBD1].l2->q[L2_DEPTH] - app.eng.parts[GD_KBD1].l2->q[L2_DEPTH]) < 1e-4f, "LFO 2: nicht gesichert");
 }
 
 /* Startzustand ohne gespeicherten Song: Grundmodulation auf dem PMOD, abgeleitete Werte passen dazu */
@@ -384,9 +293,6 @@ int main(void)
     test_save_load();
     test_seq_arp();
     test_free_lfo();
-    test_lfo2();
-    test_gate();
-    test_drum_arp();
     test_presets_load();
     test_midi_leds();
     test_step_keys();

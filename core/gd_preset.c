@@ -117,11 +117,6 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
                 s->name[i] = 0;
                 pos += 2 + a;
                 break;
-            case 10:  /* LFO 2: a = Kanal, b = Feld (L2_..), dann der Wert */
-                if (pos + 5 > len) return -1;
-                if (a < GD_PARTS && b < L2_COUNT) e->parts[a].l2->q[b] = dec_val(rd8(data, pos + 3) | (rd8(data, pos + 4) << 8));
-                pos += 5;
-                break;
             default: return -1; /* defekte Daten */
         }
     }
@@ -300,7 +295,6 @@ GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
     for (i = 0; i < sizeof ctl / sizeof ctl[0]; ++i) e->parts[part].p[ctl[i]] = gd_part_default(part, ctl[i]);
     for (i = PF_X0; i < PF_SRC; ++i) if ((int)i != PF_LOWBOOST) e->parts[part].p[i] = gd_part_default(part, (int)i);
     e->parts[part].p[PF_SRC] = gd_part_default(part, PF_SRC);
-    for (i = 0; i < L2_COUNT; ++i) e->parts[part].l2->q[i] = gd_l2_default((int)i);
     pitch_lfo_to_pmod(e, 0);   /* Grundmodulation auf dem PMOD; das Preset aendert nur, was abweicht */
     {
         const unsigned end = index + 1 < gd_num_chan_presets ? gd_chan_presets[index + 1].offset : gd_preset_blob_size;
@@ -330,15 +324,13 @@ GD_COLD static unsigned enc_val(float v)
     return (unsigned)gd_clampi(gd_roundi(v * 10000.0f), 0, 0x7FFF);
 }
 
-GD_COLD static int put_val(uint8_t *buf, int cap, int *n, int type, int id, float v)
+GD_COLD static int put_param(uint8_t *buf, int cap, int *n, int id, float v)
 {
     const unsigned e = enc_val(v);
     uint8_t r[5];
-    r[0] = (uint8_t)type; r[1] = (uint8_t)(id & 255); r[2] = (uint8_t)(id >> 8); r[3] = (uint8_t)(e & 255); r[4] = (uint8_t)(e >> 8);
+    r[0] = 6; r[1] = (uint8_t)(id & 255); r[2] = (uint8_t)(id >> 8); r[3] = (uint8_t)(e & 255); r[4] = (uint8_t)(e >> 8);
     return put(buf, cap, n, r, 5);
 }
-
-GD_COLD static int put_param(uint8_t *buf, int cap, int *n, int id, float v) { return put_val(buf, cap, n, 6, id, v); }
 
 GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
 {
@@ -372,7 +364,7 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
             if (f == PF_CHORD_FORM) continue;    /* Form zuletzt: setzt sonst die Slots zurueck */
             if (e->parts[p].p[f] != gd_part_default(p, f) && put_param(buf, cap, &n, 64 + p * PF_COUNT + f, e->parts[p].p[f])) return -1;
         }
-    for (p = 0; p <= GD_KBD2; ++p) { /* Form vor den Slots wiederherstellen: erst Form, dann Slots erneut */
+    for (p = GD_KBD1; p <= GD_KBD2; ++p) { /* Form vor den Slots wiederherstellen: erst Form, dann Slots erneut */
         const int f = PF_CHORD_FORM;
         if (e->parts[p].p[f] != gd_part_default(p, f)) {
             if (put_param(buf, cap, &n, 64 + p * PF_COUNT + f, e->parts[p].p[f])) return -1;
@@ -380,9 +372,6 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
                 if (put_param(buf, cap, &n, 64 + p * PF_COUNT + PF_SLOT0 + i, e->parts[p].p[PF_SLOT0 + i])) return -1;
         }
     }
-    for (p = 0; p <= GD_KBD2; ++p)   /* LFO 2 */
-        for (f = 0; f < L2_COUNT && (p <= 8 || gd_is_kbd(p)); ++f)
-            if (e->parts[p].l2->q[f] != gd_l2_default(f) && put_val(buf, cap, &n, 10, p | (f << 8), e->parts[p].l2->q[f])) return -1;
     for (k = 0; k < 2; ++k) {   /* eigene Arp-Muster, nur wenn von der Voreinstellung abweichend */
         int u;
         for (u = 0; u < GA_USER_STYLES; ++u) {
