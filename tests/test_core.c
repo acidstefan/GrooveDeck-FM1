@@ -337,6 +337,29 @@ static void test_auto(void)
     for (b = 0; b < PF_A0; ++b) if (app.eng.parts[GD_KBD1].p[b] != app2.eng.parts[GD_KBD1].p[b]) { CHECK(0, "NUR KLANG: Klang nicht uebernommen"); break; }
 }
 
+/* AUSGANG, GATE, FADE, AUTO, INHALT gehoeren dem Geraet: nicht im Song, Laden laesst sie stehen; KANAL 100 gehoert zum Song */
+static void test_device_settings(void)
+{
+    static uint8_t A[4096], B[4096];
+    int n, m, k;
+    gd_app_init(&app, 44100.0f);
+    CHECK(app.eng.g[GP_CUT] == 1.0f && app.eng.cutT == 0.0f, "Geraet: GATE ab Werk offen");
+    n = gd_preset_save(&app.seq, A, sizeof A);
+    for (k = 0; k < GP_DEVICES; ++k) app.eng.g[GP_DEVICE + k] = 1.25f;
+    m = gd_preset_save(&app.seq, B, sizeof B);
+    CHECK(n == m && memcmp(A, B, (size_t)n) == 0, "Geraet: Einstellung im Song");
+    app.eng.g[GP_LEVELMAX] = 0.7f;
+    m = gd_preset_save(&app.seq, B, sizeof B);
+    gd_preset_load_data(&app.seq, A, n);
+    CHECK(app.eng.g[GP_LEVELMAX] == 0.5f, "KANAL 100 kommt vom Song");
+    gd_preset_load_data(&app.seq, B, m);
+    CHECK(fabsf(app.eng.g[GP_LEVELMAX] - 0.7f) < 1e-4f, "KANAL 100 im Song");
+    for (k = 0; k < GP_DEVICES; ++k) CHECK(app.eng.g[GP_DEVICE + k] == 1.25f, "Geraet: Laden aendert Einstellung");
+    B[0] = 6; B[1] = GP_MONO; B[2] = 0; B[3] = 3; B[4] = 0; B[5] = 0;   /* alter Song mit AUSGANG */
+    gd_preset_load_data(&app.seq, B, 6);
+    CHECK(app.eng.g[GP_MONO] == 1.25f, "Geraet: alter Song aendert AUSGANG");
+}
+
 /* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
 static void test_lfo2(void)
 {
@@ -526,6 +549,7 @@ int main(void)
     test_noise_gate();
     test_fade();
     test_auto();
+    test_device_settings();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();

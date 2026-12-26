@@ -73,13 +73,14 @@ enum {
     GP_TEMPO = 0, GP_GATE, GP_FXCHAIN, GP_TUBEMASTER, GP_GOODON, GP_GOODAMT, GP_GOODSTYLE, GP_GOODAUTO, GP_MASTERVOL,
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
+    /* ab GP_MONO: Einstellungen des Geraets. Sie stehen nicht im Song; der FM-1 merkt sie sich selbst (project.c) */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
     GP_CUT,        /* GATE: jeder Klang wird nach dieser Zeit geschlossen (gd_cut_time), 1 = offen, darueber Noise-Gate */
     GP_FADE,       /* FADE: 0 aus, sonst Stufe + 1 wie gd_bar_rate */
-    /* ab GP_FADE: Einstellungen des Geraets, sie bleiben beim Laden stehen (bei STOP gilt, was der Song mitbringt) */
     GP_AUTO,       /* Schleife ueber die Speicherplaetze: 0 aus, 1 = 2x FADE, 2.. = 1, 2, 4 .. 64 Pattern */
     GP_SOUND,      /* Preset-Wechsel bei PLAY: 0 komplett, 1 nur Klang (Noten, Laenge, Arp und Akkorde laufen weiter) */
-    GP_COUNT
+    GP_COUNT,
+    GP_DEVICE = GP_MONO, GP_DEVICES = GP_COUNT - GP_MONO
 };
 
 typedef struct {

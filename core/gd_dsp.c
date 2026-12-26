@@ -689,7 +689,7 @@ GD_COLD void gd_engine_reset_patch(gd_engine *e)
         for (f = 0; f < (e->keepNotes ? PF_A0 : PF_COUNT); ++f) e->parts[p].p[f] = gd_part_default(p, f);
     for (p = 0; p < 12; ++p)
         for (f = 0; f < L2_COUNT; ++f) e->l2[p].q[f] = gd_l2_default(f);
-    for (f = 0; f < GP_FADE; ++f) if (f != GP_MASTERVOL) e->g[f] = gd_global_default(f);
+    for (f = 0; f < GP_DEVICE; ++f) if (f != GP_MASTERVOL) e->g[f] = gd_global_default(f);
 }
 
 /* Stimmen-Zeiger der Kanaele in den eigenen Pool setzen (auch nach dem Kopieren einer Engine noetig) */
@@ -720,6 +720,7 @@ GD_COLD void gd_engine_init(gd_engine *e, float sampleRate)
     e->mGain = 1.0f;
     e->relCoef = gd_powx(0.9993f, 44100.0f / e->sr);
     e->g[GP_MASTERVOL] = 0.8f;
+    e->g[GP_CUT] = 1.0f;
     gd_engine_reset_patch(e);
     for (p = 0; p < GD_PARTS; ++p) { e->parts[p].rng = 12345u; e->parts[p].lastNote = 60.0f; }
     g_delayOwner = g_revOwner = -1;

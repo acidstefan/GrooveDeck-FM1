@@ -12,11 +12,10 @@
 #include "gd/gd_preset.h"
 
 /* Nutzerspeicher (Offsets in der Benutzer-Partition):
-     0 ... 8191        alter einzelner Benutzerstand (wird beim ersten Start nach U01 uebernommen, sonst nur gelesen)
-     GD_CFG_OFF        zuletzt benutzt (Platz oder Klang-Satz): wird beim Start wieder geladen
+     0 ... 8191        unbenutzt (frueher ein einzelner Benutzerstand)
+     GD_CFG_OFF        zuletzt benutzt (Platz oder Klang-Satz) und die Einstellungen des Geraets: beim Start wieder geladen
      GD_SLOT_OFF       16 Speicherplaetze, je ein Sektor: Kopf 32 Byte (Kennung, Laenge, Pruefsumme, Name), Daten
      GD_SET_BASE ...   Klang-Satz von der Webseite (gd_presetpack.c) */
-#define GD_OLD_MAGIC 0x31534447u    /* "GDS1": alter Benutzerstand */
 #define GD_SLOT_MAGIC 0x31554447u   /* "GDU1" */
 #define GD_CFG_MAGIC 0x31434447u    /* "GDC1" */
 #define GD_SLOT_DATA (FM1_FLASH_SECTOR_BYTES - 32u)
@@ -25,6 +24,7 @@
 static uint8_t check[256];
 static volatile int save_pending, save_len, save_slot, cfg_pending;
 static uint32_t cfg_kind, cfg_slot;
+static float cfg_dev[GP_DEVICES];   /* zuletzt gesicherte Geraete-Einstellungen (AUSGANG, GATE, FADE, AUTO, INHALT) */
 static char save_name[16];
 int gd_flash_busy(void) { return save_pending; }
 int gd_boot_set;   /* 1: beim Start den Klang-Satz laden (gd_pack_init) */
@@ -92,23 +92,27 @@ GD_COLD static int write_slot(int k, const uint8_t *data, uint32_t len, const ch
 
 GD_COLD static void write_cfg(void)
 {
-    uint32_t c[4] = { GD_CFG_MAGIC, cfg_kind, cfg_slot, 0 };
+    uint32_t c[4 + GP_DEVICES] = { GD_CFG_MAGIC, cfg_kind, cfg_slot, GP_DEVICES };   /* 4. Wort: Zahl der Einstellungen, frueher 0 */
+    memcpy(cfg_dev, gd_state.eng.g + GP_DEVICE, sizeof cfg_dev);
+    memcpy(c + 4, cfg_dev, sizeof cfg_dev);
     if (fm1_flash_erase(GD_CFG_OFF) == FM1_FLASH_OK) (void)fm1_flash_write(GD_CFG_OFF, c, sizeof c);
 }
 
-/* Start (Control-Task): alten Benutzerstand nach U01 uebernehmen, dann den zuletzt benutzten Stand laden */
+/* Start (Control-Task): Einstellungen des Geraets und den zuletzt benutzten Stand laden */
 GD_COLD void gd_flash_load(void)
 {
-    uint32_t hdr[4];
+    uint32_t hdr[4 + GP_DEVICES];
+    memcpy(cfg_dev, gd_state.eng.g + GP_DEVICE, sizeof cfg_dev);
     gd_state.slot_load = gd_flash_slot_load;
     gd_state.slot_name = gd_flash_slot_name;
     if (fm1_flash_size() < GD_SET_BASE) { gd_state.slot_load = 0; gd_state.slot_name = 0; return; }
-    if (!slot_head(0) && fm1_flash_read(0, hdr, sizeof hdr) == FM1_FLASH_OK && hdr[0] == GD_OLD_MAGIC && hdr[1] > 0 &&
-        hdr[1] <= GD_SLOT_DATA && fm1_flash_read(16, gd_state.user, hdr[1]) == FM1_FLASH_OK &&
-        sum32(gd_state.user, hdr[1]) == hdr[2]) {
-        if (write_slot(0, gd_state.user, hdr[1], "BENUTZER") == 0) { cfg_kind = 1; cfg_slot = 0; write_cfg(); }
-    }
     if (fm1_flash_read(GD_CFG_OFF, hdr, sizeof hdr) != FM1_FLASH_OK || hdr[0] != GD_CFG_MAGIC) return;
+    cfg_kind = hdr[1]; cfg_slot = hdr[2];   /* write_cfg schreibt beides wieder mit */
+    if (hdr[3] == GP_DEVICES) {
+        memcpy(cfg_dev, hdr + 4, sizeof cfg_dev);
+        memcpy(gd_state.eng.g + GP_DEVICE, cfg_dev, sizeof cfg_dev);
+        gd_engine_update_global(&gd_state.eng);
+    }
     if (hdr[1] == 2u) { gd_boot_set = 1; return; }
     if (hdr[1] == 1u && hdr[2] < GD_SLOTS) {
         const int n = gd_flash_slot_load((int)hdr[2], gd_state.user, (int)sizeof gd_state.user);
@@ -140,7 +144,13 @@ GD_COLD void gd_flash_poll(void)
 {
     /* Waehrend Flash-Schreibvorgaengen setzt der DSP-Worker auf Kern 1 aus (Ausfall im Ton). Beim Abspielen daher
        erst nach STOP schreiben; der Stand ist bis dahin im RAM vorgemerkt. */
-    if ((!save_pending && !cfg_pending) || gd_state.seq.playing) return;
+    if (gd_state.seq.playing) return;
+    if (gd_state.slot_load && memcmp(cfg_dev, gd_state.eng.g + GP_DEVICE, sizeof cfg_dev)) {   /* Einstellung geaendert: 3 s nach der letzten Drehung */
+        int i, late = 1;
+        for (i = 0; i < 4; ++i) if (gd_state.audioMs - gd_state.encMs[GE_K1 + i] < 3000u) late = 0;
+        if (late) cfg_pending = 1;
+    }
+    if (!save_pending && !cfg_pending) return;
     gd_render_hold(1);   /* gd_state.user darf sich waehrend des Schreibens nicht aendern */
     if (save_pending) {
         if (write_slot(save_slot, gd_state.user, (uint32_t)save_len, save_name) != 0) gd_app_message(&gd_state, "Flash-Fehler");
