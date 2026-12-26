@@ -196,7 +196,6 @@ GD_COLD const char *gd_param_label(const gd_app *a, const gd_pdesc *d, char *buf
 }
 
 GD_COLD __attribute__((noinline)) static void fmt_pct(char *b, int cap, float x) { gd_snprintf(b, (size_t)cap, "%d %%", gd_roundi(x)); }
-__attribute__((noinline)) GD_COLD static void fmt_st(char *b, int cap, float x) { const int st = gd_roundi(x); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); }
 
 GD_COLD static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
 {
@@ -216,7 +215,7 @@ GD_COLD static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b,
         case 6: fmt_hz(b, cap, 0.1f * pw(60.0f, v)); return;
         case 7: fmt_hz(b, cap, 20.0f * pw(100.0f, v)); return;
         case 8: fmt_hz(b, cap, 0.2f * pw(25.0f, v)); return;
-        case 9: fmt_st(b, cap, (v - 0.5f) * 24.0f); return;
+        case 9: { const int st = gd_roundi((v - 0.5f) * 24.0f); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return; }
         case 10: gd_snprintf(b, (size_t)cap, "%.1d dB", gd_roundi((-6.0f - 34.0f * v) * 10.0f)); return;
         case 11: gd_snprintf(b, (size_t)cap, "+%.1d dB", gd_roundi((6.0206f * gd_log2x(1.0f + 40.0f * v * v)) * 10.0f)); return;
         case 12: gd_snprintf(b, (size_t)cap, "%.1d kHz", gd_roundi((44.1f / (float)(1 + (int)(v * v * 60.0f))) * 10.0f)); return;
@@ -244,8 +243,8 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
 {
     const float *q = gd_ui_q(a);
     switch (d->unit) {
-        case U_PCT: fmt_pct(b, cap, v * 100.0f); return 1;
-        case U_DB:
+        case U_PCT: gd_snprintf(b, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); return 1;
+        case U_DB: fmt_db(b, cap, v); return 1;
         case U_HEAD: fmt_db(b, cap, v); return 1;
         case U_DUCK: gd_snprintf(b, (size_t)cap, "%d dB", -gd_roundi(v * 24.0f)); return 1;
         case U_PAN: {
@@ -258,17 +257,16 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
         case U_BIP: {
             /* MOD TIEFE bei BS/LD mit Ziel TRANSPOSE: Halbtoene (100 % = 24) */
             const int st = d->field == PF_MODDEPTH && gd_is_kbd(a->part) && gd_roundi(q[PF_MODDEST]) == 0;
-            const int p = gd_roundi((v - 0.5f) * 200.0f);
-            if (st) fmt_st(b, cap, (v - 0.5f) * 48.0f);
-            else gd_snprintf(b, (size_t)cap, p ? "%+d %%" : "0 %%", p);
+            const int p = gd_roundi((v - 0.5f) * (st ? 48.0f : 200.0f));
+            gd_snprintf(b, (size_t)cap, p ? (st ? "%+d st" : "%+d %%") : (st ? "0 st" : "0 %%"), p);
             return 1;
         }
         case U_TIME: fmt_time(b, cap, 0.02f * pw(200.0f, v)); return 1;
         case U_PITCH:   /* BD/SD/TM/PC: Grundton in Hz; sonst Verstimmung in Halbtoenen */
             if (a->part <= 3) fmt_hz(b, cap, 20.0f * pw(600.0f, v));
-            else fmt_st(b, cap, (v - 0.5f) * 48.0f);
+            else { const int st = gd_roundi((v - 0.5f) * 48.0f); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); }
             return 1;
-        case U_OSC2: fmt_st(b, cap, 12.0f * (-1.0f + 5.0f * v)); return 1;
+        case U_OSC2: { const int st = gd_roundi(12.0f * (-1.0f + 5.0f * v)); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return 1; }
         case U_GLIDE: gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(v * 500.0f)); return 1;
         case U_CUT: {
             const float t = gd_cut_time(v);
@@ -294,7 +292,7 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
         case U_FX: fmt_fx(a, d, v, b, cap); return 1;
         case U_BPM: gd_snprintf(b, (size_t)cap, "%.1d BPM", gd_roundi(v * 10.0f)); return 1;
         case U_STEPS: gd_snprintf(b, (size_t)cap, "%d Steps", gd_roundi(v)); return 1;
-        case U_ST: fmt_st(b, cap, v); return 1;
+        case U_ST: gd_snprintf(b, (size_t)cap, gd_roundi(v) ? "%+d st" : "0 st", gd_roundi(v)); return 1;
         default: return 0;
     }
 }
@@ -307,7 +305,7 @@ GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int 
     switch (d->kind) {
         case PK_CONT: gd_snprintf(buf, (size_t)cap, "%d", gd_roundi(v * 100.0f)); break;
         case PK_TEMPO: gd_snprintf(buf, (size_t)cap, "%.1d", gd_roundi(v * 10.0f)); break;
-        case PK_PCT: fmt_pct(buf, cap, v * 100.0f); break;
+        case PK_PCT: gd_snprintf(buf, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); break;
         case PK_INT: gd_snprintf(buf, (size_t)cap, d->scope == SC_TRANSP ? "%+d" : "%d", (d->field == PF_ARP_OCT || d->field == PF_CHORD_LEN) && d->scope == SC_PART ? iv + 1 : iv); break;
         case PK_CHOICE:
             if (d->field == PF_MODDEST && d->scope == SC_PART) {   /* LFO-Ziel: BS/LD transponieren, 4..9 Effektparameter */

@@ -406,6 +406,17 @@ GD_COLD const char *gd_chan_preset_name(int index)
 #endif
 }
 
+#if GD_PRESETS_MINI
+GD_COLD int gd_chan_preset_count(int part) { return gd_num_chan_presets ? gd_chan_counts[gd_chan_preset_cat(part)] : 0; }
+
+GD_COLD int gd_chan_preset_nth(int part, int n)
+{
+    int c = gd_chan_preset_cat(part);
+    if (n < 0 || n >= gd_chan_preset_count(part)) return -1;
+    while (--c >= 0) n += gd_chan_counts[c];
+    return n;
+}
+#else
 GD_COLD int gd_chan_preset_count(int part)
 {
     const int cat = gd_chan_preset_cat(part);
@@ -422,6 +433,7 @@ GD_COLD int gd_chan_preset_nth(int part, int n)
         if (gd_chan_presets[i].part == cat && n-- == 0) return i;
     return -1;
 }
+#endif
 
 GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
 {

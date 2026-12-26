@@ -152,6 +152,7 @@ const gd_chan_entry gd_chan_presets[] = {
     GD_CHAN(15, "Rave Stab", 41),
     GD_CHAN(15, "Noise Lead", 45),
 };
+const uint8_t gd_chan_counts[16] = { 18, 12, 9, 14, 7, 9, 7, 8, 0, 0, 0, 0, 0, 0, 28, 24 };
 const char gd_chan_names[] =
     "808 Long\0"
     "909 Punch\0"
