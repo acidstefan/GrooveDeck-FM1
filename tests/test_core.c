@@ -134,6 +134,17 @@ static void test_seq_arp(void)
     printf("  Arp: %d Noten in einem Takt\n", notes);
 }
 
+/* Startzustand ohne gespeicherten Song: Grundmodulation auf dem PMOD, abgeleitete Werte passen dazu */
+static void test_free_lfo(void)
+{
+    gd_engine e;
+    int p, bad = 0;
+    gd_engine_init(&e, 44100.0f);
+    gd_preset_free_lfo(&e);
+    for (p = 0; p <= 8; ++p) if (e.parts[p].p[PF_MODDEPTH] != 0.5f || e.parts[p].md != 0.5f || e.parts[p].mdT != 0.5f) ++bad;
+    CHECK(bad == 0 && e.parts[0].p[PF_PMDEPTH] > 0.7f, "Startzustand: LFO der Drums nicht frei");
+}
+
 static void test_presets_load(void)
 {
     int i, bad = 0;
@@ -281,6 +292,7 @@ int main(void)
     test_input();
     test_save_load();
     test_seq_arp();
+    test_free_lfo();
     test_presets_load();
     test_midi_leds();
     test_step_keys();

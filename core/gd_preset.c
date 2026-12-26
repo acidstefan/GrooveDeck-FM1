@@ -239,7 +239,7 @@ GD_COLD static void pitch_lfo_to_pmod(gd_engine *e, int kbd)
     }
 }
 
-GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); }
+GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); gd_engine_update(e); }
 
 GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
