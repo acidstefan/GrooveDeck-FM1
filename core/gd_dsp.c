@@ -167,6 +167,7 @@ float gd_part_default(int part, int f)
     if (f == PF_TUBE) return 0.0f;
     if (f >= PF_X0) {
         if (f == PF_MODNOISE && part == 1) return 1.0f;
+        if (f == PF_CLAPN && part == 4) return 3.0f;
         return k_extra_def[f - PF_X0];
     }
     if (part >= 0 && part <= 8) {
@@ -184,6 +185,8 @@ float gd_part_default(int part, int f)
     if (f == PF_PITCH && !gd_is_kbd(part)) return 0.5f;
     return 0.0f;
 }
+
+GD_COLD float gd_clap_gap(float x) { return 0.011f * gd_exp2((gd_clampf(x, 0.0f, 1.0f) - 0.5f) * 2.32192809f); }
 
 float gd_global_default(int id)
 {
@@ -796,6 +799,15 @@ GD_COLD static void part_update(gd_engine *e, int part)
     P->erBase = 20.0f * gd_powx(600.0f, gd_clampf(q[PF_PITCH], 0.0f, 1.0f));
     P->osc2Ratio = gd_exp2(-1.0f + 5.0f * q[PF_OSC2P]);
     P->pitchRatio = gd_exp2((q[PF_PITCH] - 0.5f) * 4.0f); /* (pitch-0.5)*48 Halbtoene */
+    if (part == 4) {
+        P->mixT = gd_clap_gap(q[PF_CLAPGAP]);
+        P->mixN = (float)gd_clampi(gd_roundi(q[PF_CLAPN]), 0, 4) * P->mixT + 0.002f;
+        /* laengere Klatscher-Folgen als die 33 ms des Grundklangs klingen dabei langsamer aus, sonst gehen die letzten unter */
+        P->clapCoef = P->mixN > 0.0351f ? gd_exp(-6.9f * 0.033f / ((P->mixN - 0.002f) * ampT * sr)) : P->ampCoef;
+    } else {
+        const float m = gd_clampf(q[PF_METALMIX], 0.0f, 1.0f);
+        P->mixT = gd_minf(1.0f, 2.0f - 2.0f * m); P->mixN = gd_minf(1.0f, 2.0f * m);
+    }
     {   /* LFO AN/AUS blendet, alles andere wirkt sofort (TRANSPOSE bei BS/LD ebenso: ganze Toene) */
         const int on = q[PF_LFOON] > 0.5f ? 2 : 1, still = !P->lfoOn || (P->md == P->mdT && on == P->lfoOn);
         P->mdT = on > 1 ? q[PF_MODDEPTH] : 0.5f;
@@ -1323,7 +1335,7 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
         if (def->kind == S_METAL) {
             /* Sechs Rechtecke: je zwei 16-Bit-Phasen in einem Wort, der Ueberlauf ersetzt floor, das oberste Bit ist das
                Rechteck. So bleibt alles in Registern. (Uebertrag der unteren in die obere Phase: 1/65536 Periode) */
-            const float base = def->f0 * P->pitchRatio * dt, g = 0.7f * def->noise, tn = 0.1f * def->tone;
+            const float base = def->f0 * P->pitchRatio * dt, g = 0.7f * def->noise * P->mixN, tn = 0.1f * def->tone * P->mixT;
             uint32_t a = v->mph[0], b = v->mph[1], d = v->mph[2], ia = 0, ib = 0, id = 0;
             GD_COMPACT for (i = 0; i < c; ++i) {
                 uint32_t s;
@@ -1336,11 +1348,12 @@ __attribute__((noinline)) GD_HOT static void drum_src(const gd_part *P, gd_voice
                 x[i] = (float)(6 - 2 * (int)((s + (s >> 16)) & 7u)) * tn + x[i] * g;
             }
             v->mph[0] = a; v->mph[1] = b; v->mph[2] = d;
-        } else if (def->kind != S_CLAP || v->t < 0.035f) {
+        } else if (def->kind != S_CLAP || v->t < P->mixN) {
+            const float gap = P->mixT, inv = 1.0f / gap, on = gap * (6.0f / 11.0f), end = P->mixN;   /* CLAP */
             float t = v->t;
             GD_COMPACT for (i = 0; i < c; ++i) {
                 float b = def->noise;
-                if (def->kind == S_CLAP) b = t < 0.035f && t - 0.011f * gd_floorf(t * (1.0f / 0.011f)) >= 0.006f ? 0.35f : 1.0f;
+                if (def->kind == S_CLAP) b = t < end && t - gap * gd_floorf(t * inv) >= on ? 0.35f : 1.0f;
 #if GD_OLD_PARTS
                 else if (def->kind == S_GLITCH) b = (((int)(t * 30.0f)) & 1) ? 1.0f : 0.15f;
 #endif
@@ -1491,7 +1504,7 @@ __attribute__((noinline)) GD_COLD GD_HOT static void tail_mix(gd_voice *v, float
    x[]: Stimme mono nach Huellkurve und Anschlag, vor Pegel/Pan */
 GD_HOT static void drum_lean(gd_engine *e, const gd_part *P, int part, gd_voice *v, const lfo_blk *L, float *x, int c)
 {
-    const float dt = 1.0f / e->sr, vel = v->vel, k = P->ampCoef;
+    const float dt = 1.0f / e->sr, vel = v->vel, k = part == 4 && v->t < P->mixN ? P->clapCoef : P->ampCoef;
     GD_SCRATCH float tp[GD_BLK];
     float a = v->amp;
     vmod M;
@@ -1662,6 +1675,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     const float pd = (q[PF_PMDEPTH] - 0.5f) * 2.0f;
     const float pscale = er ? 48.0f : 12.0f;
     const int ampEg = q[PF_AMPEG] > 0.5f || part <= 8;
+    const float ampK = part == 4 && v->t < P->mixN ? P->clapCoef : P->ampCoef;
     const float lb = gd_clampf(q[PF_LOWBOOST], 0.0f, 1.0f);
     const int dist = kbd && q[PF_DIST] > 0.5f;
     const float od = gd_minf(q[PF_OVERDRIVE], 1.0f);
@@ -1737,7 +1751,7 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
                 v->amp += dt * 500.0f;
                 if (v->amp >= 1.0f) { v->amp = 1.0f; v->stage = 1; }
             } else if (v->stage == 1) {
-                if (ampEg) { v->amp *= P->ampCoef; if (v->amp < endAmp) ended = 1; }
+                if (ampEg) { v->amp *= ampK; if (v->amp < endAmp) ended = 1; }
             } else {
                 v->amp *= e->relCoef;
                 if (v->amp < endAmp) ended = 1;

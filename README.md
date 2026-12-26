@@ -129,7 +129,9 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 
 | Drums | Regler 1 | Regler 2 | Regler 3 | Regler 4 |
 |---|---|---|---|---|
-| 1 KANAL | KANAL-PRESET | QUELLE | PITCH | AMP DECAY |
+| 1 KANAL (BD, SD, TM, PC) | KANAL-PRESET | QUELLE (Sinus, Dreieck) | PITCH | AMP DECAY |
+| 1 KANAL (CP) | KANAL-PRESET | KLATSCHER (1–5) | ABSTAND (5–25 ms) | AMP DECAY |
+| 1 KANAL (CH, OH, CY, C2) | KANAL-PRESET | MET/RAUSCHEN (50/50 = beide voll) | PITCH | AMP DECAY |
 | 2 PMOD | PMOD TYP | PMOD TIEFE | PMOD TEMPO | LOW BOOST |
 | 3 FILTER | CUTOFF | RESO | EG INT | EG TIME |
 | 4 FILTER 2 | FLT TYP | STEILHEIT | OVERDRIVE | MUFFLER |
