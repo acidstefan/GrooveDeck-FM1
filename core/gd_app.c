@@ -563,7 +563,6 @@ GD_COLD static void midi_event(gd_app *a, int status, int d1, int d2)
                     if (dt > 100u && dt < 4000u) {
                         const float bpm = 60000.0f / (float)dt;
                         a->eng.g[GP_TEMPO] += 0.5f * (bpm - a->eng.g[GP_TEMPO]);
-                        gd_fade_touch(&a->seq, &a->eng.g[GP_TEMPO]);
                         gd_engine_update(&a->eng);
                     }
                     a->clockCount = 0;
@@ -687,7 +686,6 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
         a->encMs[enc] = a->audioMs;
         delta *= dt < 25u ? 5 : (dt < 60u ? 2 : 1);
         a->eng.g[GP_TEMPO] = gd_clampf((float)gd_roundi(a->eng.g[GP_TEMPO]) + (float)delta, 20.0f, 300.0f);
-        gd_fade_touch(&a->seq, &a->eng.g[GP_TEMPO]);
         gd_engine_update(&a->eng);
         return;
     }

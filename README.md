@@ -157,6 +157,10 @@ GRID bei allen Arps: 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T. Drum-Arp: e
 | 2 | LFO MODUS | LFO AN/AUS | – | – |
 | 3, 4 | LFO 2, Aufteilung wie 1 und 2 | | | |
 
+GATE (GLO Seite 1): links von OFFEN schließt jeder Klang nach 10 ms bis 2 s, rechts davon wirkt ein Noise-Gate je Kanal (-59 bis -6 dB); der nächste Anschlag öffnet wieder.
+
+FADE (GLO Seite 3, statt STEP GATE): beim Laden eines Songs oder Kanal-Presets während PLAY gleiten die stufenlosen Werte in 1/32T bis 64 Pattern zu den neuen. Noten, Typen und Schalter wechseln sofort; ein von Hand gedrehter Regler bleibt, wo er steht. STOP beendet die Blende. Das Tempo bleibt bei PLAY immer stehen, auch ohne FADE; bei STOP gilt das des geladenen Songs.
+
 MOD TEMPO und PMOD TEMPO im TAKT-Modus: 1/32T bis 1/1T, 1 bis 64 Takte, danach 2, 4, 8, 16, 32 und 64 Pattern-Längen.
 
 LFO 2 hat dieselben Formen, Tempi und Ziele wie LFO 1. Haben beide dasselbe Ziel, addieren sie sich.
