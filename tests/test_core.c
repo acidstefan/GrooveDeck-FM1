@@ -76,7 +76,7 @@ static void test_save_load(void)
     int n, p, f, k, i, same = 1;
     float l[512], r[512];
     gd_app_init(&app2, 44100.0f);
-    gd_preset_load(&app2.seq, 123);
+    gd_preset_load(&app2.seq, 23);
     app2.eng.parts[GD_KBD2].p[PF_CUTOFF] = 0.3333f;
     app2.eng.g[GP_TEMPO] = 97.5f;
     app2.seq.pat.stepMask[3] = 0x8000000000000001ull;
@@ -134,15 +134,33 @@ static void test_seq_arp(void)
     printf("  Arp: %d Noten in einem Takt\n", notes);
 }
 
+/* Startzustand ohne gespeicherten Song: Grundmodulation auf dem PMOD, abgeleitete Werte passen dazu */
+static void test_free_lfo(void)
+{
+    gd_engine e;
+    int p, bad = 0;
+    gd_engine_init(&e, 44100.0f);
+    gd_preset_free_lfo(&e);
+    for (p = 0; p <= 8; ++p) if (e.parts[p].p[PF_MODDEPTH] != 0.5f || e.parts[p].md != 0.5f || e.parts[p].mdT != 0.5f) ++bad;
+    CHECK(bad == 0 && e.parts[0].p[PF_PMDEPTH] > 0.7f, "Startzustand: LFO der Drums nicht frei");
+}
+
 static void test_presets_load(void)
 {
     int i, bad = 0;
     for (i = 0; i < gd_num_presets; ++i) {
-        gd_preset_load(&app.seq, i);
-        if (app.seq.pat.patLen < 1 || app.eng.g[GP_TEMPO] < 20.0f) ++bad;
+        int p;
+        if (gd_preset_load(&app.seq, i) != 0) ++bad;
+        if (app.seq.pat.patLen != 64 || app.eng.g[GP_TEMPO] < 20.0f) ++bad;
+        for (p = 0; p <= 8; ++p)   /* Drums: Tonhoehe macht der PMOD, nicht der LFO */
+            if (fabsf(app.eng.parts[p].p[PF_MODDEPTH] - 0.5f) > 0.001f && app.eng.parts[p].p[PF_MODDEST] < 0.5f) ++bad;
+    }
+    for (i = 0; i < gd_num_chan_presets; ++i) {
+        const int c = gd_chan_presets[i].part;
+        if (gd_chan_preset_apply(&app.seq, c, i) != 0 || (c <= 8 && app.eng.parts[c].p[PF_MODDEPTH] != 0.5f)) ++bad;
     }
     CHECK(bad == 0, "Werkspresets nicht ladbar");
-    CHECK(gd_num_presets == 440, "440 Werkspresets erwartet");
+    CHECK(gd_num_presets == 110, "110 Werkspresets erwartet");
     for (i = 0; i < 16; ++i) if (i != GD_ACCENT && i <= 8) CHECK(gd_chan_preset_count(i) > 0 || i == 8, "Kanal-Presets fehlen");
 }
 
@@ -274,6 +292,7 @@ int main(void)
     test_input();
     test_save_load();
     test_seq_arp();
+    test_free_lfo();
     test_presets_load();
     test_midi_leds();
     test_step_keys();

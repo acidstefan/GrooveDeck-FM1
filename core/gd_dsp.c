@@ -1289,6 +1289,7 @@ __attribute__((noinline)) GD_HOT static void tp_noise(const vmod *M, gd_voice *v
     int i;
     n = M->noiseEr ? n * (1.0f / 12.0f) : 0.0f;
     r = M->pm5 ? r * (1.0f / 12.0f) : 0.0f;
+    if (n == 0.0f) { n = r; r = 0.0f; }   /* nur eines von beiden: eine Zufallszahl je Sample */
     GD_COMPACT for (i = 0; i < c; ++i) {
         float a = pm + gd_rnd(&v->rng) * n;
         if (r != 0.0f) a += gd_rnd(&v->rng) * r;

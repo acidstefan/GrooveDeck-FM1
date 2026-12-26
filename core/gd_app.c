@@ -71,6 +71,7 @@ GD_COLD void gd_app_init(gd_app *a, float sampleRate)
     a->heldStep = -1;
     a->battery = -1;
 #if GD_SLOT_BROWSE
+    gd_preset_free_lfo(&a->eng);
     a->presetSel = -1;   /* Stand kommt aus dem Speicher (project.c) */
 #else
     load_preset(a, 0);

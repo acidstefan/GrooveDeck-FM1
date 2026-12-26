@@ -99,6 +99,22 @@ EXPORT int web_demo_load(int i)
     return 0;
 }
 
+/* ---------------------------------------------------------------- Song-Presets (Auswahlliste nach Richtungen) */
+EXPORT int web_song_count(void) { return gd_num_presets; }
+EXPORT const char *web_song_name(int i) { return i >= 0 && i < gd_num_presets ? gd_presets[i].name : ""; }
+EXPORT const char *web_song_genre(int i) { return i >= 0 && i < gd_num_presets ? gd_genre_names[gd_presets[i].genre] : ""; }
+EXPORT const char *web_song_sub(int i) { return i >= 0 && i < gd_num_presets ? gd_sub_names[gd_presets[i].genre][gd_presets[i].sub] : ""; }
+EXPORT int web_song_load(int i)
+{
+    if (gd_preset_load(&app.seq, i) != 0) return -1;
+    app.preset = app.presetSel = i;
+    memset(app.chanSel, 0xff, sizeof app.chanSel);
+    app.stepPage = 0;
+    app.dirty = 1;
+    ++app.uiStamp;
+    return 0;
+}
+
 /* ---------------------------------------------------------------- Editor fuer eigene Arp-Muster und Akkorde
    (werden mit "Klang aufs FM-1 senden" uebertragen: Muster als Preset-Datensatz 8, Akkord als Kanalwerte) */
 EXPORT int web_arp_user_get(int kp, int st, int i) { return app.seq.arp[kp & 1].user[st & 7][i & 15]; }

@@ -1,6 +1,6 @@
 # GrooveDeck FM-1
 
-Eigene Firmware für den **M-VAVE FM-1** auf Basis der Klangerzeugung von [GrooveDeck](https://github.com/acidstefan/GrooveDeck) (Stufe 1): Step-Sequencer mit 16–64 Steps, synthetische ESX-1-artige Drums, Bass und Lead mit 303-Filter, LFOs mit Takt-Sync, Arpeggiator und Chord Variator (32 + 8 Akkordformen), FX und Soundgoodizer mit Auto-Pegel, 440 Werkspresets und 92 Kanal-Presets.
+Eigene Firmware für den **M-VAVE FM-1** auf Basis der Klangerzeugung von [GrooveDeck](https://github.com/acidstefan/GrooveDeck) (Stufe 1): Step-Sequencer mit 16–64 Steps, synthetische ESX-1-artige Drums, Bass und Lead mit 303-Filter, LFOs mit Takt-Sync, Arpeggiator und Chord Variator (32 + 8 Akkordformen), FX und Soundgoodizer mit Auto-Pegel, 110 Song-Presets und 136 Kanal-Presets.
 
 **Lizenz: GNU GPL Version 3** mit der Ausnahme zum Verlinken der FM1-Systembibliothek, siehe [LICENSE.md](LICENSE.md). Die Firmware für das Gerät (`fm1open/`) baut auf **FM1 Open** von M-VAVE auf; Fremdanteile und ihre Bedingungen stehen in [THIRD_PARTY.md](THIRD_PARTY.md) und [NOTICE.md](NOTICE.md). Ohne Gewährleistung. Dies ist kein Produkt von M-VAVE.
 
@@ -15,10 +15,10 @@ Eigene Firmware für den **M-VAVE FM-1** auf Basis der Klangerzeugung von [Groov
 
 ### Prüfergebnisse
 
-- **Klanggleichheit mit dem Plugin:** Die Original-Engine (`Source/Dsp.h`) und die FM-1-Engine bekommen dieselben Parameter und Noten, für alle 440 Werkspresets:
+- **Klanggleichheit mit dem Plugin:** Die Original-Engine (`Source/Dsp.h`) und die FM-1-Engine bekommen dieselben Parameter und Noten, für die 440 Presets des Plugins (Stand 7c9e3f7):
   - ohne FX: Korrelation 1,000, Pegelabweichung 0,00 dB (sample-genau)
   - mit FX: Korrelation ≥ 0,997, Pegelabweichung 0,00 dB (Delay mit 16 Bit statt 32 Bit)
-- Alle 440 Presets laufen ohne Übersteuerung, ohne NaN und ohne Stille.
+- Alle 110 Song-Presets laufen über volle 64 Takte ohne Übersteuerung, ohne NaN und ohne Stille.
 - **Rechenzeit:** schwerstes Preset ca. 190 Mio. x86-Befehle je Sekunde Audio, davon ca. 100 Mio. Stimmen und ca. 75 Mio. FX/Master. Ein Kern des FM-1 schafft im Emulator-Modell 125 Mio. Befehle/s. Deshalb ist die Engine in zwei Hälften teilbar (zwei Kerne), und es gibt Spar-Schalter (`--lean`). Ob es auf einem Kern reicht, zeigt erst der Emulator.
 
 ## Fassungen für das Gerät
@@ -166,9 +166,20 @@ core/     hardwareunabhaengig (C99)
   gd_config.h Groessen und Spar-Schalter
 host/     PC-Werkzeuge (WAV-Renderer, Bedien-Simulation)
 tests/    Offline-Tests, Klangvergleich mit dem Plugin
-tools/    Generatoren (Presets aus dem Plugin, Pixelfont)
+tools/    Generatoren (Presets, Pixelfont)
 target/   FM-1: Einstieg, Build-Skript, Anleitung
 ```
 
-Presets neu erzeugen, wenn sich die Presets im Plugin ändern:
-`python tools/gen_presets_c.py <Pfad>/GrooveDeck/Source`
+## Presets
+
+110 Song-Presets (22 Richtungen mit je fünf Unterstilen) und 136 Kanal-Presets. Die Songs haben 64 Steps (vier Takte);
+LFOs im TAKT-Modus fahren Filter und Effekte über 8 bis 64 Takte und blenden Kanäle über CUTOFF ein und aus. Den
+Tonhöhenverlauf der Drums macht der PMOD, der LFO ist frei. Ältere Songs werden beim Laden umgestellt und klingen gleich.
+
+- `tools/preset_sounds.py`: Klangbibliothek (Kanal-Presets)
+- `tools/preset_songs.py`: Grooves, Linien und Songs
+
+```
+python3 tools/gen_songs.py --levels    # erzeugen und Kanalpegel einmessen (braucht cc)
+python3 tools/gen_presets_pack.py      # Kanal-Presets für die Firmware packen
+```
