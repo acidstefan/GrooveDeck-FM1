@@ -144,15 +144,15 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
     if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(gd_ui_q(a), 1)) {
         /* eine Folge aus Takten und Hz; schnelles Drehen haelt an der Grenze an, langsames geht hinueber */
         float *q = gd_ui_q(a);
-        const int k = gd_pmod_step(q), bar = k <= GD_BARSTEPS;
-        int n = gd_clampi(k + delta, 0, GD_BARSTEPS + 101);
-        if ((n <= GD_BARSTEPS) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARSTEPS : GD_BARSTEPS + 1;
-        q[PF_PMBAR] = n <= GD_BARSTEPS ? GD_BARMODE : 0.0f;
-        if (n <= GD_BARSTEPS) v = (float)n / (float)GD_BARSTEPS;
+        const int k = gd_pmod_step(q), bar = k <= GD_BARTOP;
+        int n = gd_clampi(k + delta, 0, GD_BARTOP + 101);
+        if ((n <= GD_BARTOP) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARTOP : GD_BARTOP + 1;
+        q[PF_PMBAR] = n <= GD_BARTOP ? GD_BARMODE : 0.0f;
+        if (n <= GD_BARTOP) v = (float)n / (float)GD_BARSTEPS;
         else if (bar) v = 0.0f;
         else v = gd_clampf(v + 0.01f * (float)(n - k), 0.0f, 1.0f);
     } else if (d->unit == U_MODSPD && gd_mod_bars(gd_ui_q(a), d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
-        v = (float)gd_clampi(gd_roundi(v * (float)GD_BARSTEPS) + delta, 0, GD_BARSTEPS) / (float)GD_BARSTEPS;
+        v = (float)gd_clampi(gd_bar_step(v) + delta, 0, GD_BARTOP) / (float)GD_BARSTEPS;
     else if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
     {
         const float x = gd_param_pos(a, d, v);

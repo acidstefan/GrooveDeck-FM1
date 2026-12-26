@@ -267,9 +267,9 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
             const int pm = d->field == PF_PMSPEED;
             if (gd_mod_eg(q, pm)) fmt_time(b, cap, 0.005f * pw(400.0f, v));   /* Huellkurve */
             else if (gd_mod_bars(q, pm)) {
-                const int k = gd_clampi(gd_roundi(v * (float)GD_BARSTEPS), 0, GD_BARSTEPS);
-                gd_snprintf(b, (size_t)cap, k > GD_BAR1 ? "%d Takte" : k == GD_BAR1 ? "%d Takt" : (k & 1) ? "1/%d Takt" : "1/%dT",
-                            k >= GD_BAR1 ? k - GD_BAR1 + 1 : 32 >> (k >> 1));
+                const int k = gd_bar_step(v);
+                gd_snprintf(b, (size_t)cap, k > GD_BARSTEPS ? "%d Pattern" : k > GD_BAR1 ? "%d Takte" : k == GD_BAR1 ? "%d Takt" : (k & 1) ? "1/%d Takt" : "1/%dT",
+                            k > GD_BARSTEPS ? 2 << (k - GD_BARSTEPS - 1) : k >= GD_BAR1 ? k - GD_BAR1 + 1 : 32 >> (k >> 1));
             } else if (!pm && q[PF_MODSYNC] > 0.5f) {
                 static const char *const nv[6] = { "1 Takt", "1/2", "1/4", "1/8", "1/16", "1/32" };
                 gd_snprintf(b, (size_t)cap, "%s", nv[gd_clampi((int)(v * 5.999f), 0, 5)]);
@@ -344,8 +344,8 @@ static int curve_of(const gd_app *a, const gd_pdesc *d)
 /* PMOD TEMPO als eine Folge: 0..68 Takte (1/32..64), 69..169 Hz (langsam..schnell) */
 GD_COLD int gd_pmod_step(const float *q)
 {
-    return q[PF_PMBAR] > 0.5f ? gd_clampi(gd_roundi(q[PF_PMSPEED] * (float)GD_BARSTEPS), 0, GD_BARSTEPS)
-                              : GD_BARSTEPS + 1 + gd_clampi(gd_roundi(q[PF_PMSPEED] * 100.0f), 0, 100);
+    return q[PF_PMBAR] > 0.5f ? gd_bar_step(q[PF_PMSPEED])
+                              : GD_BARTOP + 1 + gd_clampi(gd_roundi(q[PF_PMSPEED] * 100.0f), 0, 100);
 }
 
 GD_COLD float gd_param_pos(const gd_app *a, const gd_pdesc *d, float v)
@@ -397,7 +397,8 @@ GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
     float v = gd_param_value(a, d), lo = gd_pdesc_lo(d), hi = gd_pdesc_hi(d);
     if (gd_param_order(d)) v = (float)gd_param_index(d, v);
     if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(gd_ui_q(a), 1))
-        return (float)gd_pmod_step(gd_ui_q(a)) / (float)(GD_BARSTEPS + 101);
+        return (float)gd_pmod_step(gd_ui_q(a)) / (float)(GD_BARTOP + 101);
+    if (d->unit == U_MODSPD && gd_mod_bars(gd_ui_q(a), 0)) hi = (float)GD_BARTOP / (float)GD_BARSTEPS;
     if (curve_of(a, d)) return gd_param_pos(a, d, v) / (curve_of(a, d) == 6 ? 2.0f : 1.0f);
     if (d->kind == PK_CHAN) { hi = (float)(gd_chan_preset_count(a->part) - 1); if (v < 0.0f) return 0.0f; }
     if (hi <= lo) return 0.0f;

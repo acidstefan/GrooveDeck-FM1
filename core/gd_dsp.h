@@ -53,8 +53,11 @@ float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
    0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
    Aeltere Einteilungen rechnet gd_preset.c beim Laden um: 1 = 7 Stufen (1..64 Viertel), 2 = 69 Stufen ohne Triolen */
 #define GD_BARSTEPS 74
+#define GD_BARTOP 80   /* 75..80: 2, 4 .. 64 Pattern (Wert k/74, also ueber 1) */
 #define GD_BAR1 11          /* Stufe fuer 1 Takt */
 #define GD_BARMODE 3.0f
+int gd_bar_step(float speed);   /* Reglerwert -> Stufe */
+extern float gd_pat_bars;       /* Pattern-Laenge in Takten, setzt der Sequencer */
 float gd_bar_rate(int k);   /* Durchlaeufe je Takt */
 /* LFO AN/AUS auf dem in keinem Preset gesetzten PF_START: 1 an (Standard), 0 aus; Tiefe und Tempo bleiben erhalten */
 #define PF_LFOON PF_START

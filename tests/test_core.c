@@ -180,6 +180,31 @@ static void test_drum_arp(void)
     CHECK(e.parts[2].arpX == 0.0f, "Drum ohne Arp: Tonhoehe wie PITCH");
 }
 
+/* TEMPO in Pattern-Laengen: Stufe 75 + n = 2 << n Pattern, auch bei krummer Laenge und ueber das Zurueckstellen hinweg */
+static void test_pattern_lfo(void)
+{
+    static gd_engine e;
+    static gd_seq s;
+    float *q;
+    int b, wraps = 0;
+    float last = 0.0f;
+    gd_engine_init(&e, 44100.0f);
+    gd_seq_init(&s, &e);
+    s.pat.patLen = 7;
+    q = e.parts[GD_KBD1].l2->q;
+    q[L2_TYPE] = 0; q[L2_DEPTH] = 0.9f; q[L2_DEST] = 4; q[L2_SPEED] = 76.0f / (float)GD_BARSTEPS;   /* 4 Pattern = 7 Viertel */
+    CHECK(gd_bar_step(q[L2_SPEED]) == 76, "Pattern-LFO: Stufe");
+    gd_engine_update(&e);
+    gd_seq_set_playing(&s, 1);
+    for (b = 0; b < 44100 * 351 / 32; ++b) {   /* 702 Viertel bei 120 BPM */
+        float l[32] = { 0 }, r[32] = { 0 };
+        gd_seq_render(&s, l, r, 32);
+        if (e.parts[GD_KBD1].l2->ph < last) ++wraps;
+        last = e.parts[GD_KBD1].l2->ph;
+    }
+    CHECK(wraps == 100, "Pattern-LFO: Zahl der Durchlaeufe");
+}
+
 /* GATE: offen laeuft der Klang weiter, sonst ist er nach der Zeit zu (auch gehaltene Noten), der naechste Schlag klingt wieder */
 static void test_gate(void)
 {
@@ -386,6 +411,7 @@ int main(void)
     test_free_lfo();
     test_lfo2();
     test_gate();
+    test_pattern_lfo();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();

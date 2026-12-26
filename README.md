@@ -157,6 +157,8 @@ GRID bei allen Arps: 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T. Drum-Arp: e
 | 2 | LFO MODUS | LFO AN/AUS | – | – |
 | 3, 4 | LFO 2, Aufteilung wie 1 und 2 | | | |
 
+MOD TEMPO und PMOD TEMPO im TAKT-Modus: 1/32T bis 1/1T, 1 bis 64 Takte, danach 2, 4, 8, 16, 32 und 64 Pattern-Längen.
+
 LFO 2 hat dieselben Formen, Tempi und Ziele wie LFO 1. Haben beide dasselbe Ziel, addieren sie sich.
 
 ![Bildschirm und Bedienfeld-LEDs aus der PC-Simulation](docs/leds.png)

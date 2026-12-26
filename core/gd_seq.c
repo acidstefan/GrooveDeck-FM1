@@ -398,6 +398,7 @@ GD_COLD void gd_seq_advance(gd_seq *s, int n)
     gd_engine *e = s->eng;
     const float b0 = s->beat, inc = e->bpm / (60.0f * e->sr) * (float)n;
     float b1;
+    gd_pat_bars = (float)clampi(s->pat.patLen, 1, GD_MAX_STEPS) * 0.0625f;
     if (!s->playing) s->beatErr = 0.0f;
     b1 = clock_add(b0, inc, &s->beatErr);
     gd_seq_tick(s, b0, b1);
