@@ -26,6 +26,7 @@ const char *gd_arp_form_name(int i);
 const int8_t *gd_arp_form_slots(int i); /* nur Werksformen 0..31 */
 const char *gd_arp_style_name(int i);
 const char *gd_arp_voicing_name(int i);
+enum { GA_GRIDS = 8 };
 const char *gd_arp_grid_name(int i);
 float gd_arp_grid_beats(int i); /* in Vierteln */
 int gd_arp_style_code(int style, int step);

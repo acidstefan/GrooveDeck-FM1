@@ -162,12 +162,10 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
     }
     else if (d->kind == PK_TEMPO) v = gd_clampf((float)gd_roundi(v) + (float)delta, (float)d->lo, (float)d->hi);
     else if (d->scope == SC_CHAN) v = (float)gd_clampi(gd_roundi(v) + delta, 0, gd_chan_preset_count(a->part) - 1);
-    else if (d->scope == SC_PART && d->field == PF_MUFFLER) {   /* Anzeige nach Frequenz sortiert, gespeichert wie bisher */
-        static const uint8_t ord[13] = { 0, 3, 1, 4, 2, 5, 6, 7, 8, 9, 10, 11, 12 };
-        int i = 0;
-        while (i < 12 && ord[i] != gd_roundi(v)) ++i;
-        v = (float)ord[gd_clampi(i + delta, 0, 12)];
-    } else v = (float)gd_clampi(gd_roundi(v) + delta, d->lo, d->hi);
+    else {
+        const int n = gd_clampi(gd_param_index(d, v) + delta, d->lo, d->hi);
+        v = (float)(gd_param_order(d) ? gd_param_order(d)[n] : n);
+    }
     switch (d->scope) {
         case SC_GLOBAL:
         case SC_PART: {
