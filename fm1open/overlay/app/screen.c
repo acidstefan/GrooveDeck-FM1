@@ -291,7 +291,7 @@ void gd_irq_master(void)
 /* Adresse des Pausenschalters aus dem Code der Bibliothek (festgenagelte SDK-Version): fm1_engine_render ruft eine
    Funktion, die als Erstes  csync; r11 = <basis>; r1 = [r11+336]  ausfuehrt (= control_hold). Nur wenn das Muster
    genau passt; sonst bleibt der Master im Control-Task. */
-static volatile uint32_t *find_dsp_pause(void)
+GD_COLD static volatile uint32_t *find_dsp_pause(void)
 {
     const uint8_t *p = (const uint8_t *)(uintptr_t)&fm1_engine_render, *q;
     uint32_t rel, base, addr;
@@ -406,7 +406,7 @@ static void draw_strips(int max)
 }
 
 
-static void update_leds(uint32_t now)
+GD_COLD static void update_leds(uint32_t now)
 {
     uint8_t keys[GD_KEYS], btn[GB_COUNT], green;
     unsigned i;
@@ -416,7 +416,7 @@ static void update_leds(uint32_t now)
     gd_led_green(green);
 }
 
-void groove_screen_init(void)
+GD_COLD void groove_screen_init(void)
 {
     unsigned i;
     for (i = 0; i < sizeof keep_runtime / sizeof keep_runtime[0]; ++i) if (!keep_runtime[i]) return;
@@ -445,7 +445,7 @@ void groove_screen_init(void)
 
 /* Bedienteil-Spiegel: jede Eingabe zusaetzlich per USB-MIDI auf Kanal 16 (fuer das Browser-Bedienfeld, web/):
    Note 0-26 = Taste, Note 32+n = Button n (GB_*), CC 1+n = Drehregler n relativ (1..63 / 65..127), CC 8 = MASTER */
-static void mirror(uint8_t status, unsigned d1, unsigned d2)
+GD_COLD static void mirror(uint8_t status, unsigned d1, unsigned d2)
 {
     uint8_t m[3];
     if (!(fm1_midi_ready_ports() & (1u << FM1_MIDI_USB))) return;
@@ -453,7 +453,7 @@ static void mirror(uint8_t status, unsigned d1, unsigned d2)
     (void)fm1_midi_send_port(FM1_MIDI_USB, m, sizeof m);
 }
 
-void groove_screen_control(void)
+GD_COLD void groove_screen_control(void)
 {
     struct fm1_controls in;
     const uint32_t now = fm1_millis();
@@ -597,7 +597,7 @@ void groove_screen_control(void)
 
 /* Von der Bibliothek erwartet; GrooveDeck nutzt dafuer eigene Wege */
 void groove_screen_tap(uint32_t now) { (void)now; }
-void groove_screen_mmc(unsigned command)
+GD_COLD void groove_screen_mmc(unsigned command)
 {
     /* MIDI Machine Control: 1 Stop, 2 Play, 3 Deferred Play */
     if (command == 1u && gd_state.seq.playing) { gd_app_post_button(&gd_state, GB_PLAY, 1); gd_app_post_button(&gd_state, GB_PLAY, 0); }

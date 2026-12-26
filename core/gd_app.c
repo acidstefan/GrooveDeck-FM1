@@ -20,7 +20,7 @@ void gd_app_post_button(gd_app *a, int btn, int down) { post(a, EV_BTN, btn, dow
 void gd_app_post_encoder(gd_app *a, int enc, int delta) { post(a, EV_ENC, enc, delta); }
 void gd_app_post_master(gd_app *a, float v01) { post(a, EV_MASTER, 0, gd_roundi(gd_clampf(v01, 0.0f, 1.0f) * 1000.0f)); }
 
-static void message(gd_app *a, const char *m)
+GD_COLD static void message(gd_app *a, const char *m)
 {
     strncpy(a->msg, m, sizeof a->msg - 1);
     a->msg[sizeof a->msg - 1] = 0;
@@ -28,7 +28,7 @@ static void message(gd_app *a, const char *m)
     ++a->uiStamp;   /* sonst erscheint die Meldung im Stillstand erst beim naechsten Neuzeichnen */
 }
 
-void gd_app_tick(gd_app *a, int ms)
+GD_COLD void gd_app_tick(gd_app *a, int ms)
 {
     if (a->msgMs > 0) { a->msgMs -= ms; if (a->msgMs <= 0) { a->msgMs = 0; ++a->uiStamp; } }
 }
@@ -81,7 +81,7 @@ GD_COLD void gd_app_init(gd_app *a, float sampleRate)
 
 void gd_app_message(gd_app *a, const char *m) { message(a, m); }
 
-int gd_app_load_user(gd_app *a, const uint8_t *data, int len)
+GD_COLD int gd_app_load_user(gd_app *a, const uint8_t *data, int len)
 {
     if (len <= 0 || len > (int)sizeof a->user) return -1;
     memcpy(a->user, data, (size_t)len);
@@ -109,14 +109,14 @@ GD_COLD static void l2_store(gd_app *a, const float *q)
     if (on_l2(a)) for (i = 0; i < L2_COUNT; ++i) a->eng.parts[a->part].l2->q[i] = q[gd_l2_field[i]];
 }
 
-static float *pref(gd_app *a, const gd_pdesc *d)
+GD_COLD static float *pref(gd_app *a, const gd_pdesc *d)
 {
     if (d->scope == SC_GLOBAL) return &a->eng.g[d->field];
     if (d->scope == SC_PART) return &gd_ui_q(a)[d->field];
     return 0;
 }
 
-float gd_param_value(const gd_app *a, const gd_pdesc *d)
+GD_COLD float gd_param_value(const gd_app *a, const gd_pdesc *d)
 {
     switch (d->scope) {
         case SC_GLOBAL: return a->eng.g[d->field];
@@ -233,7 +233,7 @@ static void mo_put(gd_app *a, int n, int b0, int b1, int b2)
     for (i = 0; i < n; ++i) { a->midiOut[a->moW % sizeof a->midiOut] = b[i]; a->moW = a->moW + 1u; }
 }
 
-int gd_app_midi_out_read(gd_app *a, uint8_t *dst, int cap)
+GD_COLD int gd_app_midi_out_read(gd_app *a, uint8_t *dst, int cap)
 {
     int n = 0;
     while (n < cap && a->moR != a->moW) { dst[n++] = a->midiOut[a->moR % sizeof a->midiOut]; a->moR = a->moR + 1u; }
@@ -241,7 +241,7 @@ int gd_app_midi_out_read(gd_app *a, uint8_t *dst, int cap)
 }
 
 /* Kanaele wie beim MIDI-Eingang: Drums Kanal 10 (GM-Noten), Bass Kanal 1, Lead Kanal 2 */
-static void mo_note(gd_app *a, int part, int note, int vel, int on)
+GD_COLD static void mo_note(gd_app *a, int part, int note, int vel, int on)
 {
     static const uint8_t gm[9] = { 36, 38, 45, 37, 39, 42, 46, 49, 51 };
     int ch;
@@ -269,7 +269,7 @@ GD_COLD static void mo_clock(gd_app *a, int n)
 /* ------------------------------------------------------------- Tastatur */
 static int is_ui_part(int p) { return p <= 8 || p == GD_ACCENT || p == GD_KBD1 || p == GD_KBD2; }
 
-static void set_step(gd_app *a, int part, int step, int on, int note)
+GD_COLD static void set_step(gd_app *a, int part, int step, int on, int note)
 {
     gd_pattern *pt = &a->seq.pat;
     if (step < 0 || step >= GD_MAX_STEPS) return;
@@ -532,7 +532,7 @@ GD_COLD static void check_holds(gd_app *a)
 
 /* ---------------------------------------------------------------- MIDI */
 /* Kanal 10: Drums nach GM-Notennummern; Kanal 1: Bass; Kanal 2: Lead; sonst: gewaehlter Kanal */
-static int midi_drum_part(int note)
+GD_COLD static int midi_drum_part(int note)
 {
     switch (note) {
         case 35: case 36: return 0;            /* Bass Drum */
@@ -613,7 +613,7 @@ GD_COLD static void midi_event(gd_app *a, int status, int d1, int d2)
     }
 }
 
-void gd_midi_byte(gd_midi *m, gd_app *a, uint8_t b)
+GD_COLD void gd_midi_byte(gd_midi *m, gd_app *a, uint8_t b)
 {
     if (b >= 0xF8) { post(a, EV_MIDI, b, 0); return; }          /* Echtzeit: sofort, ohne Running Status */
     if (b == 0xF0) { m->sysex = 1; return; }

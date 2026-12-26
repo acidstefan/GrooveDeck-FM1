@@ -102,7 +102,7 @@ static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3 };
 static const gd_ppage *const L_ARP_D[] = { &P_ARP_D, &P_ARP2_D };
 static const gd_ppage *const L_ARP[] = { &P_ARP, &P_CHORD, &P_ARP2 };
 
-static const gd_ppage *const *pages_of(int page, int part, int *n)
+GD_COLD static const gd_ppage *const *pages_of(int page, int part, int *n)
 {
     const int kbd = gd_is_kbd(part);
     *n = 0;
@@ -118,14 +118,14 @@ static const gd_ppage *const *pages_of(int page, int part, int *n)
     }
 }
 
-int gd_page_count(int page, int part)
+GD_COLD int gd_page_count(int page, int part)
 {
     int n;
     (void)pages_of(page, part, &n);
     return n > 0 ? n : 1;
 }
 
-const gd_pdesc *gd_page_param(int page, int sub, int part, int k)
+GD_COLD const gd_pdesc *gd_page_param(int page, int sub, int part, int k)
 {
     int n;
     const gd_ppage *const *pg = pages_of(page, part, &n);
@@ -142,13 +142,13 @@ GD_COLD const char *gd_page_title(int page, int sub, int part)
     return pg[sub]->title;
 }
 
-const char *gd_page_name(int page)
+GD_COLD const char *gd_page_name(int page)
 {
     static const char *n[PG_COUNT] = { "HOME", "ENV", "LFO", "EDIT", "FX", "GLOBAL", "ARP/CHORD", "KANAL", "SPEICHER" };
     return page >= 0 && page < PG_COUNT ? n[page] : "";
 }
 
-const char *gd_part_short(int part)
+GD_COLD const char *gd_part_short(int part)
 {
     static const char *n[GD_PARTS] = { "BD", "SD", "TM", "PC", "CP", "CH", "OH", "CY", "C2", "S1", "S2", "SL", "AI", "AC", "BS", "LD" };
     return part >= 0 && part < GD_PARTS ? n[part] : "?";
@@ -157,18 +157,18 @@ const char *gd_part_short(int part)
 GD_COLD /* Werte mit Einheit: Umrechnung wie in der Engine (gd_dsp.c part_update / render). Hilfsfunktionen bewusst nicht
    eingebettet: spart Platz im FM1-Abbild. */
 #define pw gd_powx
-__attribute__((noinline)) static void fmt_time(char *b, int cap, float s)
+GD_COLD __attribute__((noinline)) static void fmt_time(char *b, int cap, float s)
 {
     if (s < 1.0f) gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(s * 1000.0f));
     else gd_snprintf(b, (size_t)cap, "%.2d s", gd_roundi(s * 100.0f));
 }
-__attribute__((noinline)) static void fmt_hz(char *b, int cap, float hz)
+GD_COLD __attribute__((noinline)) static void fmt_hz(char *b, int cap, float hz)
 {
     if (hz < 10.0f) gd_snprintf(b, (size_t)cap, "%.1d Hz", gd_roundi(hz * 10.0f));
     else if (hz < 1000.0f) gd_snprintf(b, (size_t)cap, "%d Hz", gd_roundi(hz));
     else gd_snprintf(b, (size_t)cap, "%.1d kHz", gd_roundi((hz / 1000.0f) * 10.0f));
 }
-__attribute__((noinline)) static void fmt_db(char *b, int cap, float g)
+GD_COLD __attribute__((noinline)) static void fmt_db(char *b, int cap, float g)
 {
     if (g < 0.0001f) gd_snprintf(b, (size_t)cap, "-inf dB");
     else gd_snprintf(b, (size_t)cap, "%.1d dB", gd_roundi((6.0206f * gd_log2x(g)) * 10.0f));
@@ -192,9 +192,9 @@ GD_COLD const char *gd_param_label(const gd_app *a, const gd_pdesc *d, char *buf
     return buf;
 }
 
-__attribute__((noinline)) static void fmt_pct(char *b, int cap, float x) { gd_snprintf(b, (size_t)cap, "%d %%", gd_roundi(x)); }
+GD_COLD __attribute__((noinline)) static void fmt_pct(char *b, int cap, float x) { gd_snprintf(b, (size_t)cap, "%d %%", gd_roundi(x)); }
 
-static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
+GD_COLD static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
 {
     int e;
     const int fx = fx_of(d, &e), t = gd_clampi(gd_roundi(a->eng.g[GP_FX1_TYPE + 3 * fx]), 0, 15);
@@ -331,7 +331,7 @@ GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int 
 
 /* Reglerkurven: der Regler bewegt eine Position 0..1, gespeichert bleibt der Rohwert wie bisher
    (1 LEVEL in dB-Schritten, 2 bipolar fein um 0, 3 fein am oberen Ende, 4 fein am unteren Ende, 5 GLIDE exponentiell) */
-static int curve_of(const gd_app *a, const gd_pdesc *d)
+GD_COLD static int curve_of(const gd_app *a, const gd_pdesc *d)
 {
     if (d->kind != PK_CONT) return 0;
     switch (d->unit) {

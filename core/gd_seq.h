@@ -52,6 +52,7 @@ typedef struct {
     gd_arp_rt arp[2];
     gd_drum_arp drum[9];
     uint16_t fadeT[GD_FADE_ROWS][GD_FADE_N];   /* Ziele der Blende (gd_fade_tick), Wert * 10000 */
+    uint8_t fadeK[GD_FADE_ROWS][GD_FADE_N];    /* wovon die Werte vor dem Laden abhingen */
     float fadeLeft;      /* restliche Viertel */
     uint8_t fadeOn, fadePos;
     char name[24];       /* Name des Stands (Preset-Datensatz 9; Werkspreset: sein Name) */

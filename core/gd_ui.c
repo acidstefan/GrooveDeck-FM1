@@ -21,7 +21,7 @@ extern const uint8_t gd_font5x7[95][5];
 #define C_BEAT RGB(58, 64, 82)
 #define C_CURSOR RGB(255, 255, 255)
 
-static uint16_t part_color(int p)
+GD_COLD static uint16_t part_color(int p)
 {
     switch (p) {
         case 0: return RGB(255, 90, 70);
@@ -70,7 +70,7 @@ static int text(gd_canvas *c, int x, int y, const char *s, uint16_t col, int sca
 static int text_w(const char *s, int scale) { return (int)strlen(s) * 6 * scale - scale; }
 static void text_c(gd_canvas *c, int cx, int y, const char *s, uint16_t col, int scale) { text(c, cx - text_w(s, scale) / 2, y, s, col, scale); }
 
-static void note_name(int n, char *b, int cap)
+GD_COLD static void note_name(int n, char *b, int cap)
 {
     static const char *nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     n = gd_clampi(n, 0, 127);

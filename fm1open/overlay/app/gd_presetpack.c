@@ -35,7 +35,7 @@ static int receiving, last_pct = -1;
 static void barrier(void) { __asm__ volatile("csync" ::: "memory"); }
 static uint32_t u35(const uint8_t *p) { uint32_t v = 0; int i; for (i = 4; i >= 0; --i) v = (v << 7) | (p[i] & 0x7Fu); return v; }
 
-static uint32_t set_space(void)
+GD_COLD static uint32_t set_space(void)
 {
     const uint32_t size = fm1_flash_size();
     return size > GD_SET_BASE + 4096u ? size - GD_SET_BASE : 0u;
@@ -70,7 +70,7 @@ GD_COLD void gd_pack_init(void)
 }
 
 /* ---------------------------------------------------------------- SysEx */
-void gd_pack_sysex(const uint8_t *m, size_t n)
+GD_COLD void gd_pack_sysex(const uint8_t *m, size_t n)
 {
     if (!m || n < 6 || n > sizeof in.bytes || in.length) return;
     if (m[0] != 0xF0 || m[1] != 0x7D || m[2] != 0x47 || m[3] != 0x44 || m[n - 1] != 0xF7) return;
