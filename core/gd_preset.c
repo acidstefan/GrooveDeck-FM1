@@ -93,7 +93,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
                 float v;
                 if (pos + 5 > len) return -1;
                 v = dec_val(rd8(data, pos + 3) | (rd8(data, pos + 4) << 8));
-                if (id < GP_COUNT) { if (id != GP_MASTERVOL) e->g[id] = v; }
+                if (id < GP_COUNT) { if (id != GP_MASTERVOL && !(id == GP_FADE && s->playing)) e->g[id] = v; }
                 else if (id >= 64) set_field(e, (id - 64) / PF_COUNT, (id - 64) % PF_COUNT, v);
                 pos += 5;
                 break;
@@ -137,7 +137,7 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
 #define GD_PRESETS_MINI 0
 #endif
 #if GD_PRESETS_MINI
-#define GD_PRESET_MAX 1024                     /* nur Kanal-Presets eingebaut */
+#define GD_PRESET_MAX 128                     /* nur Kanal-Presets eingebaut */
 #else
 #define GD_PRESET_MAX 2048                     /* groesstes Song-Preset, gen_songs.py prueft das */
 #endif
@@ -196,7 +196,11 @@ GD_COLD static int builtin_bytes(unsigned off, unsigned end)
 GD_COLD static unsigned song_end(int index)
 {
     if (index + 1 < gd_num_presets) return gd_presets[index + 1].offset;
+#if GD_PRESETS_MINI
+    return 0;   /* keine Songs eingebaut */
+#else
     return gd_num_chan_presets ? gd_chan_presets[0].offset : gd_preset_blob_size;
+#endif
 }
 
 void gd_preset_set_external(const gd_preset_source *src) { ext = (src && src->count > 0) ? src : 0; meta_idx = -1; }
@@ -246,13 +250,118 @@ GD_COLD static void pitch_lfo_to_pmod(gd_engine *e, int kbd)
 
 GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); gd_engine_update(e); }
 
+/* ------------------------------------------------------------ FADE */
+/* Reihenfolge: die letzten drei (Tiefe von LFO 1, PMOD, LFO 2) haengen an Form und Ziel, siehe fade_kind */
+static const uint8_t fadeP[GD_FADE_N - 1] = {
+    PF_PITCH, PF_CUTOFF, PF_RESO, PF_EGINT, PF_LEVEL, PF_PAN, PF_EGTIME, PF_DUCK, PF_LOWBOOST, PF_OSC2P, PF_OSCBAL, PF_AMPDECAY,
+    PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_MODDEPTH, PF_PMDEPTH };
+static const uint8_t fadeG[] = { GP_TEMPO, GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_CUT, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
+#define FADE_GLOB (GD_FADE_ROWS - 1)
+#define FADE_G1 5    /* ab hier Effektparameter */
+#define FADE_K 20    /* ab hier Tiefen */
+
+GD_COLD static int fade_part(int row) { return row < 9 ? row : row + 5; }
+GD_COLD static float *fade_ptr(gd_engine *e, int row, int i)
+{
+    gd_part *P = &e->parts[fade_part(row)];
+    if (row == FADE_GLOB) return i < (int)sizeof fadeG ? &e->g[fadeG[i]] : 0;
+    return i == GD_FADE_N - 1 ? &P->l2->q[L2_DEPTH] : &P->p[fadeP[i]];
+}
+/* Tempo passt durch 100 geteilt in 16 Bit */
+GD_COLD static float fade_scale(const gd_engine *e, const float *p) { return p == &e->g[GP_TEMPO] ? 100.0f : 10000.0f; }
+GD_COLD static void fade_put(gd_seq *s, int row, int i)
+{
+    const float *p = fade_ptr(s->eng, row, i);
+    if (p) s->fadeT[row][i] = (uint16_t)gd_clampi(gd_roundi(*p * fade_scale(s->eng, p)), 0, 65535);
+}
+/* Wovon die Bedeutung des Werts abhaengt: Effekttyp, LFO-Form und -Ziel (0: nichts) */
+GD_COLD static int fade_kind(const gd_engine *e, int row, int i)
+{
+    const gd_part *P = &e->parts[fade_part(row)];
+    const float *q = P->p;
+    if (row == FADE_GLOB) return i < FADE_G1 ? 0 : (int)e->g[GP_FX1_TYPE + 3 * ((i - FADE_G1) >> 1)];
+    if (i < FADE_K) return 0;
+    if (i == FADE_K + 1) return (int)q[PF_PMTYPE];
+    if (i > FADE_K) { q = P->l2->q; return (int)(q[L2_TYPE] + 8.0f * q[L2_NOISE] + 16.0f * q[L2_SINE] + 32.0f * q[L2_ON]) * 16 + (int)q[L2_DEST]; }
+    return (int)(q[PF_MODTYPE] + 8.0f * q[PF_MODNOISE] + 16.0f * q[PF_MODSINE] + 32.0f * q[PF_LFOON]) * 16 + (int)q[PF_MODDEST];
+}
+
+/* vor dem Laden: bisherige Werte merken (Zeilen a..b). 0: keine Blende */
+GD_COLD static int fade_save(gd_seq *s, int16_t *kind, int a, int b)
+{
+    int r, i;
+    if (!s->playing || s->eng->g[GP_FADE] < 0.5f) return 0;
+    if (!s->fadeOn) { a = 0; b = FADE_GLOB; }
+    for (r = a; r <= b; ++r)
+        for (i = 0; i < GD_FADE_N; ++i) fade_put(s, r, i);
+    for (r = a; r <= b; ++r)
+        for (i = 0; i < 6; ++i) kind[r * 6 + i] = (int16_t)fade_kind(s->eng, r, (r == FADE_GLOB ? FADE_G1 : FADE_K - 3) + i);
+    return 1;
+}
+
+/* nach dem Laden: neue Werte werden Ziele, die gemerkten wieder aktuell */
+GD_COLD static void fade_start(gd_seq *s, const int16_t *kind, int a, int b)
+{
+    gd_engine *e = s->eng;
+    int r, i;
+    for (r = a; r <= b; ++r)
+        for (i = 0; i < GD_FADE_N; ++i) {
+            float *p = fade_ptr(e, r, i), old;
+            const int k = i - (r == FADE_GLOB ? FADE_G1 : FADE_K - 3);
+            if (!p) continue;
+            old = (float)s->fadeT[r][i] / fade_scale(e, p);
+            if (k >= 0) {
+                const int now = fade_kind(e, r, i);
+                if (now != kind[r * 6 + k]) old = r == FADE_GLOB ? *p : 0.5f;   /* Effekt gewechselt: neuer Wert; LFO: von 0 an einblenden */
+                if (r >= 9 && r < FADE_GLOB && k >= 3 && k != 4 && !(now & 15)) old = *p; /* TRANSPOSE: keine falschen Toene unterwegs */
+            }
+            fade_put(s, r, i);
+            *p = old;
+        }
+    gd_pat_bars = (float)s->pat.patLen * 0.0625f;
+    s->fadeLeft = 4.0f / gd_bar_rate(gd_roundi(e->g[GP_FADE]) - 1);
+    s->fadeOn = 1;
+}
+
+GD_COLD void gd_fade_touch(gd_seq *s, const float *p)
+{
+    int r, i;
+    for (r = 0; r < GD_FADE_ROWS; ++r)
+        for (i = 0; i < GD_FADE_N; ++i) if (fade_ptr(s->eng, r, i) == p) fade_put(s, r, i);
+}
+
+/* jeden zweiten Block eine Zeile, alle nach 24 Bloecken (17 ms): Schritt = Anteil der verstrichenen an der restlichen Zeit */
+GD_COLD void gd_fade_tick(gd_seq *s, float inc)
+{
+    const float dt = 2.0f * (float)GD_FADE_ROWS * inc;
+    const int row = s->fadePos >> 1;
+    float f = 1.0f;
+    int i;
+    if (!s->playing && s->fadeLeft > 0.0f) s->fadeLeft = 0.0f;   /* STOP: gleich fertig */
+    if (s->fadeLeft > 0.0f) f = dt / (s->fadeLeft + dt);
+    s->fadeLeft -= inc;
+    if (++s->fadePos >= 2 * GD_FADE_ROWS) s->fadePos = 0;
+    if (s->fadePos & 1) return;
+    for (i = 0; i < GD_FADE_N; ++i) {
+        float *p = fade_ptr(s->eng, row, i), t;
+        if (!p) continue;
+        t = (float)s->fadeT[row][i] / fade_scale(s->eng, p);
+        *p = f < 1.0f ? *p + f * (t - *p) : t;
+    }
+    if (row == FADE_GLOB) gd_engine_update_global(s->eng);
+    else gd_engine_update_part(s->eng, fade_part(row));
+    if (s->fadeLeft < -dt) s->fadeOn = 0;
+}
+
 GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
-    int r, n;
+    int16_t kind[6 * GD_FADE_ROWS];
+    int r, n, fd;
     if (index < 0 || index >= gd_preset_count()) return -1;
     n = ext ? ext->read(index, pbuf, GD_PRESET_MAX) : builtin_bytes(gd_presets[index].offset, song_end(index));
     if (n <= 0) return -1;
-    gd_seq_panic(s);
+    fd = fade_save(s, kind, 0, FADE_GLOB);
+    if (!fd) { s->fadeOn = 0; gd_seq_panic(s); }   /* mit FADE klingen die Noten weiter */
     gd_engine_reset_patch(s->eng);
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
@@ -261,6 +370,7 @@ GD_COLD int gd_preset_load(gd_seq *s, int index)
     s->name[sizeof s->name - 1] = 0;
     pitch_lfo_to_pmod(s->eng, 0);
     pitch_lfo_to_pmod(s->eng, 1);
+    if (fd) fade_start(s, kind, 0, FADE_GLOB);
     gd_engine_update(s->eng);
     return r;
 }
@@ -269,6 +379,17 @@ GD_COLD int gd_chan_preset_cat(int part)
 {
     if (part == 8) return 7;   /* Drum7B: Becken */
     return part;
+}
+
+GD_COLD const char *gd_chan_preset_name(int index)
+{
+#if GD_PRESETS_MINI
+    const char *p = gd_chan_names;
+    while (index-- > 0) while (*p++) {}
+    return p;
+#else
+    return gd_chan_presets[index].name;
+#endif
 }
 
 GD_COLD int gd_chan_preset_count(int part)
@@ -294,21 +415,32 @@ GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
     static const int ctl[] = { PF_START, PF_REVERSE, PF_PITCH, PF_FTYPE, PF_CUTOFF, PF_RESO, PF_EGINT, PF_EGTIME,
                                PF_AMPEG, PF_MODTYPE, PF_MODDEPTH, PF_MODSPEED, PF_MODDEST, PF_MODSYNC };
     gd_engine *e = s->eng;
+    const int row = part > 8 ? part - 5 : part;
+    int16_t kind[6 * GD_FADE_ROWS];
     unsigned i;
-    int r;
+    int r, fd;
     if (index < 0 || index >= gd_num_chan_presets || part < 0 || part >= GD_PARTS || part == GD_ACCENT) return -1;
+    fd = row < FADE_GLOB && row >= 0 && (part <= 8 || gd_is_kbd(part)) && fade_save(s, kind, row, row);
     for (i = 0; i < sizeof ctl / sizeof ctl[0]; ++i) e->parts[part].p[ctl[i]] = gd_part_default(part, ctl[i]);
     for (i = PF_X0; i < PF_SRC; ++i) if ((int)i != PF_LOWBOOST) e->parts[part].p[i] = gd_part_default(part, (int)i);
     e->parts[part].p[PF_SRC] = gd_part_default(part, PF_SRC);
     for (i = 0; i < L2_COUNT; ++i) e->parts[part].l2->q[i] = gd_l2_default((int)i);
     pitch_lfo_to_pmod(e, 0);   /* Grundmodulation auf dem PMOD; das Preset aendert nur, was abweicht */
     {
+#if GD_PRESETS_MINI
+        unsigned end = 0;
+        int n;
+        for (i = 0; (int)i <= index; ++i) end += gd_chan_presets[i].len;
+        n = builtin_bytes(end - gd_chan_presets[index].len, end);
+#else
         const unsigned end = index + 1 < gd_num_chan_presets ? gd_chan_presets[index + 1].offset : gd_preset_blob_size;
         const int n = builtin_bytes(gd_chan_presets[index].offset, end);
+#endif
         if (n <= 0) return -1;
         r = decode(s, pbuf, pbuf + n, part);
     }
     pitch_lfo_to_pmod(e, 1);
+    if (fd) fade_start(s, kind, row, row);
     gd_engine_update(e);
     return r;
 }
@@ -407,15 +539,18 @@ GD_COLD int gd_preset_save(const gd_seq *s, uint8_t *buf, int cap)
 
 GD_COLD int gd_preset_load_data(gd_seq *s, const uint8_t *data, int len)
 {
-    int r;
+    int16_t kind[6 * GD_FADE_ROWS];
+    int r, fd;
     if (!data || len <= 0) return -1;
-    gd_seq_panic(s);
+    fd = fade_save(s, kind, 0, FADE_GLOB);
+    if (!fd) { s->fadeOn = 0; gd_seq_panic(s); }   /* mit FADE klingen die Noten weiter */
     gd_engine_reset_patch(s->eng);
     gd_pattern_clear(&s->pat);
     gd_seq_arp_user_reset(s);
     s->name[0] = 0;
     r = decode(s, data, data + len, -1);
     pitch_lfo_to_pmod(s->eng, 0);
+    if (fd) fade_start(s, kind, 0, FADE_GLOB);
     gd_engine_update(s->eng);
     return r;
 }

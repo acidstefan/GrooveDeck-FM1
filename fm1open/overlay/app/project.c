@@ -123,7 +123,9 @@ GD_COLD void gd_flash_load(void)
 /* Aus der Klangerzeugung (do_save): data ist gd_state.user - nur vormerken, Flash darf nur der Control-Task */
 GD_COLD int gd_flash_save_hook(int slot, const uint8_t *data, int len)
 {
-    if (save_pending || data != gd_state.user || len <= 0 || (unsigned)len > GD_SLOT_DATA || slot < 0 || slot >= GD_SLOTS)
+    if (save_pending && slot != save_slot) return -1;
+    if (!data) return 0;   /* nur Anfrage: ist der Puffer frei? */
+    if (data != gd_state.user || len <= 0 || (unsigned)len > GD_SLOT_DATA || slot < 0 || slot >= GD_SLOTS)
         return -1;
     memset(save_name, 0, sizeof save_name);
     strncpy(save_name, gd_state.seq.name, sizeof save_name - 1);

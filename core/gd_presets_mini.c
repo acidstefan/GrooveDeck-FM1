@@ -15,143 +15,281 @@ const gd_preset_entry gd_presets[] = {
 };
 const int gd_num_chan_presets = 136;
 const gd_chan_entry gd_chan_presets[] = {
-    GD_CHAN(0, "808 Long", 0),
-    GD_CHAN(0, "909 Punch", 17),
-    GD_CHAN(0, "Deep Sub", 26),
-    GD_CHAN(0, "Techno Hard", 47),
-    GD_CHAN(0, "Click Kick", 68),
-    GD_CHAN(0, "Soft House", 85),
-    GD_CHAN(0, "Distorted", 106),
-    GD_CHAN(0, "Gabber", 127),
-    GD_CHAN(0, "Triangle Thump", 152),
-    GD_CHAN(0, "Boom Bap", 177),
-    GD_CHAN(0, "Long Sweep", 206),
-    GD_CHAN(0, "Filtered Kick", 223),
-    GD_CHAN(0, "Rumble", 252),
-    GD_CHAN(0, "Psy Kick", 281),
-    GD_CHAN(0, "Hardstyle", 302),
-    GD_CHAN(0, "Zap Kick", 331),
-    GD_CHAN(0, "Lo-Fi Kick", 352),
-    GD_CHAN(0, "Dub Kick", 381),
-    GD_CHAN(1, "Tight Snare", 406),
-    GD_CHAN(1, "Fat 808 Snare", 415),
-    GD_CHAN(1, "Crisp 909", 428),
-    GD_CHAN(1, "Rimshot", 449),
-    GD_CHAN(1, "Snappy Break", 470),
-    GD_CHAN(1, "Lo-Fi Snare", 495),
-    GD_CHAN(1, "Gated Snare", 520),
-    GD_CHAN(1, "Dirty Snare", 541),
-    GD_CHAN(1, "Brush", 562),
-    GD_CHAN(1, "Electro Snare", 579),
-    GD_CHAN(1, "Trap Snare", 604),
-    GD_CHAN(1, "Noise Burst", 629),
-    GD_CHAN(2, "Low Tom", 654),
-    GD_CHAN(2, "Mid Tom", 663),
-    GD_CHAN(2, "High Tom", 676),
-    GD_CHAN(2, "Electro Tom", 689),
-    GD_CHAN(2, "Tribal Tom", 706),
-    GD_CHAN(2, "Syn Drum", 731),
-    GD_CHAN(2, "Log Drum", 748),
-    GD_CHAN(2, "Zap Down", 781),
-    GD_CHAN(2, "Taiko", 798),
-    GD_CHAN(3, "Rim Click", 827),
-    GD_CHAN(3, "Conga", 844),
-    GD_CHAN(3, "Cowbell", 865),
-    GD_CHAN(3, "Metal Hit", 902),
-    GD_CHAN(3, "Blip", 923),
-    GD_CHAN(3, "FM Zap", 944),
-    GD_CHAN(3, "Wood Block", 965),
-    GD_CHAN(3, "Shaker Noise", 986),
-    GD_CHAN(3, "Bongo", 1011),
-    GD_CHAN(3, "Clave", 1032),
-    GD_CHAN(3, "Glass", 1045),
-    GD_CHAN(3, "Bubble", 1070),
-    GD_CHAN(3, "Anvil", 1091),
-    GD_CHAN(3, "Static", 1120),
-    GD_CHAN(4, "Classic Clap", 1149),
-    GD_CHAN(4, "Tight Clap", 1166),
-    GD_CHAN(4, "Big Room Clap", 1183),
-    GD_CHAN(4, "Snap", 1200),
-    GD_CHAN(4, "Dirty Clap", 1213),
-    GD_CHAN(4, "Low Clap", 1234),
-    GD_CHAN(4, "Bright Clap", 1247),
-    GD_CHAN(5, "Closed Short", 1264),
-    GD_CHAN(5, "Closed Tight", 1277),
-    GD_CHAN(5, "Closed Metal", 1290),
-    GD_CHAN(5, "Closed Soft", 1311),
-    GD_CHAN(5, "Closed High", 1320),
-    GD_CHAN(5, "Closed Lo-Fi", 1337),
-    GD_CHAN(5, "Closed Ping", 1354),
-    GD_CHAN(5, "Shaker Hat", 1375),
-    GD_CHAN(5, "Closed Dirty", 1396),
-    GD_CHAN(6, "Open Long", 1417),
-    GD_CHAN(6, "Open Short", 1430),
-    GD_CHAN(6, "Open Metal", 1443),
-    GD_CHAN(6, "Open Soft", 1460),
-    GD_CHAN(6, "Open Sweep", 1469),
-    GD_CHAN(6, "Open Dirty", 1490),
-    GD_CHAN(6, "Open High", 1507),
-    GD_CHAN(7, "Crash Long", 1524),
-    GD_CHAN(7, "Crash Short", 1537),
-    GD_CHAN(7, "Ride Bell", 1550),
-    GD_CHAN(7, "Ride Soft", 1567),
-    GD_CHAN(7, "Splash", 1576),
-    GD_CHAN(7, "Reverse Swell", 1593),
-    GD_CHAN(7, "Ride Ping", 1614),
-    GD_CHAN(7, "Dark Ride", 1635),
-    GD_CHAN(14, "Sub", 1648),
-    GD_CHAN(14, "Sub 808", 1685),
-    GD_CHAN(14, "Rolling", 1726),
-    GD_CHAN(14, "Acid 303", 1755),
-    GD_CHAN(14, "Acid Square", 1812),
-    GD_CHAN(14, "Acid Dirty", 1881),
-    GD_CHAN(14, "Reese", 1950),
-    GD_CHAN(14, "Pluck", 1999),
-    GD_CHAN(14, "Growl", 2028),
-    GD_CHAN(14, "Disco", 2065),
-    GD_CHAN(14, "Synthwave", 2098),
-    GD_CHAN(14, "Dub", 2123),
-    GD_CHAN(14, "Wobble", 2160),
-    GD_CHAN(14, "EBM", 2213),
-    GD_CHAN(14, "Minimal", 2254),
-    GD_CHAN(14, "Garage", 2291),
-    GD_CHAN(14, "Hoover", 2324),
-    GD_CHAN(14, "Trance", 2369),
-    GD_CHAN(14, "Electro", 2398),
-    GD_CHAN(14, "FM Bass", 2435),
-    GD_CHAN(14, "Rubber", 2476),
-    GD_CHAN(14, "Sync Bass", 2525),
-    GD_CHAN(14, "Hard Lead Bass", 2570),
-    GD_CHAN(14, "Psy Bass", 2611),
-    GD_CHAN(14, "Moog Walk", 2652),
-    GD_CHAN(14, "Log Bass", 2701),
-    GD_CHAN(14, "Upright", 2750),
-    GD_CHAN(14, "Drone", 2787),
-    GD_CHAN(15, "Saw", 2820),
-    GD_CHAN(15, "Supersaw", 2845),
-    GD_CHAN(15, "Square", 2870),
-    GD_CHAN(15, "Lead Pluck", 2903),
-    GD_CHAN(15, "Pad", 2932),
-    GD_CHAN(15, "Bell", 2981),
-    GD_CHAN(15, "Stab", 3018),
-    GD_CHAN(15, "Organ", 3047),
-    GD_CHAN(15, "Vibes", 3084),
-    GD_CHAN(15, "Glass Pad", 3149),
-    GD_CHAN(15, "Hoover Lead", 3202),
-    GD_CHAN(15, "Sync Lead", 3247),
-    GD_CHAN(15, "FM Bell", 3288),
-    GD_CHAN(15, "Chip", 3321),
-    GD_CHAN(15, "Brass", 3350),
-    GD_CHAN(15, "Clav", 3387),
-    GD_CHAN(15, "Dub Chord", 3428),
-    GD_CHAN(15, "Flute", 3465),
-    GD_CHAN(15, "Strings", 3514),
-    GD_CHAN(15, "Acid Lead", 3551),
-    GD_CHAN(15, "Reed", 3604),
-    GD_CHAN(15, "Marimba", 3637),
-    GD_CHAN(15, "Rave Stab", 3670),
-    GD_CHAN(15, "Noise Lead", 3711),
+    GD_CHAN(0, "808 Long", 17),
+    GD_CHAN(0, "909 Punch", 9),
+    GD_CHAN(0, "Deep Sub", 21),
+    GD_CHAN(0, "Techno Hard", 21),
+    GD_CHAN(0, "Click Kick", 17),
+    GD_CHAN(0, "Soft House", 21),
+    GD_CHAN(0, "Distorted", 21),
+    GD_CHAN(0, "Gabber", 25),
+    GD_CHAN(0, "Triangle Thump", 25),
+    GD_CHAN(0, "Boom Bap", 29),
+    GD_CHAN(0, "Long Sweep", 17),
+    GD_CHAN(0, "Filtered Kick", 29),
+    GD_CHAN(0, "Rumble", 29),
+    GD_CHAN(0, "Psy Kick", 21),
+    GD_CHAN(0, "Hardstyle", 29),
+    GD_CHAN(0, "Zap Kick", 21),
+    GD_CHAN(0, "Lo-Fi Kick", 29),
+    GD_CHAN(0, "Dub Kick", 25),
+    GD_CHAN(1, "Tight Snare", 9),
+    GD_CHAN(1, "Fat 808 Snare", 13),
+    GD_CHAN(1, "Crisp 909", 21),
+    GD_CHAN(1, "Rimshot", 21),
+    GD_CHAN(1, "Snappy Break", 25),
+    GD_CHAN(1, "Lo-Fi Snare", 25),
+    GD_CHAN(1, "Gated Snare", 21),
+    GD_CHAN(1, "Dirty Snare", 21),
+    GD_CHAN(1, "Brush", 17),
+    GD_CHAN(1, "Electro Snare", 25),
+    GD_CHAN(1, "Trap Snare", 25),
+    GD_CHAN(1, "Noise Burst", 25),
+    GD_CHAN(2, "Low Tom", 9),
+    GD_CHAN(2, "Mid Tom", 13),
+    GD_CHAN(2, "High Tom", 13),
+    GD_CHAN(2, "Electro Tom", 17),
+    GD_CHAN(2, "Tribal Tom", 25),
+    GD_CHAN(2, "Syn Drum", 17),
+    GD_CHAN(2, "Log Drum", 33),
+    GD_CHAN(2, "Zap Down", 17),
+    GD_CHAN(2, "Taiko", 29),
+    GD_CHAN(3, "Rim Click", 17),
+    GD_CHAN(3, "Conga", 21),
+    GD_CHAN(3, "Cowbell", 37),
+    GD_CHAN(3, "Metal Hit", 21),
+    GD_CHAN(3, "Blip", 21),
+    GD_CHAN(3, "FM Zap", 21),
+    GD_CHAN(3, "Wood Block", 21),
+    GD_CHAN(3, "Shaker Noise", 25),
+    GD_CHAN(3, "Bongo", 21),
+    GD_CHAN(3, "Clave", 13),
+    GD_CHAN(3, "Glass", 25),
+    GD_CHAN(3, "Bubble", 21),
+    GD_CHAN(3, "Anvil", 29),
+    GD_CHAN(3, "Static", 29),
+    GD_CHAN(4, "Classic Clap", 17),
+    GD_CHAN(4, "Tight Clap", 17),
+    GD_CHAN(4, "Big Room Clap", 17),
+    GD_CHAN(4, "Snap", 13),
+    GD_CHAN(4, "Dirty Clap", 21),
+    GD_CHAN(4, "Low Clap", 13),
+    GD_CHAN(4, "Bright Clap", 17),
+    GD_CHAN(5, "Closed Short", 13),
+    GD_CHAN(5, "Closed Tight", 13),
+    GD_CHAN(5, "Closed Metal", 21),
+    GD_CHAN(5, "Closed Soft", 9),
+    GD_CHAN(5, "Closed High", 17),
+    GD_CHAN(5, "Closed Lo-Fi", 17),
+    GD_CHAN(5, "Closed Ping", 21),
+    GD_CHAN(5, "Shaker Hat", 21),
+    GD_CHAN(5, "Closed Dirty", 21),
+    GD_CHAN(6, "Open Long", 13),
+    GD_CHAN(6, "Open Short", 13),
+    GD_CHAN(6, "Open Metal", 17),
+    GD_CHAN(6, "Open Soft", 9),
+    GD_CHAN(6, "Open Sweep", 21),
+    GD_CHAN(6, "Open Dirty", 17),
+    GD_CHAN(6, "Open High", 17),
+    GD_CHAN(7, "Crash Long", 13),
+    GD_CHAN(7, "Crash Short", 13),
+    GD_CHAN(7, "Ride Bell", 17),
+    GD_CHAN(7, "Ride Soft", 9),
+    GD_CHAN(7, "Splash", 17),
+    GD_CHAN(7, "Reverse Swell", 21),
+    GD_CHAN(7, "Ride Ping", 21),
+    GD_CHAN(7, "Dark Ride", 13),
+    GD_CHAN(14, "Sub", 37),
+    GD_CHAN(14, "Sub 808", 41),
+    GD_CHAN(14, "Rolling", 29),
+    GD_CHAN(14, "Acid 303", 57),
+    GD_CHAN(14, "Acid Square", 69),
+    GD_CHAN(14, "Acid Dirty", 69),
+    GD_CHAN(14, "Reese", 49),
+    GD_CHAN(14, "Pluck", 29),
+    GD_CHAN(14, "Growl", 37),
+    GD_CHAN(14, "Disco", 33),
+    GD_CHAN(14, "Synthwave", 25),
+    GD_CHAN(14, "Dub", 37),
+    GD_CHAN(14, "Wobble", 53),
+    GD_CHAN(14, "EBM", 41),
+    GD_CHAN(14, "Minimal", 37),
+    GD_CHAN(14, "Garage", 33),
+    GD_CHAN(14, "Hoover", 45),
+    GD_CHAN(14, "Trance", 29),
+    GD_CHAN(14, "Electro", 37),
+    GD_CHAN(14, "FM Bass", 41),
+    GD_CHAN(14, "Rubber", 49),
+    GD_CHAN(14, "Sync Bass", 45),
+    GD_CHAN(14, "Hard Lead Bass", 41),
+    GD_CHAN(14, "Psy Bass", 41),
+    GD_CHAN(14, "Moog Walk", 49),
+    GD_CHAN(14, "Log Bass", 49),
+    GD_CHAN(14, "Upright", 37),
+    GD_CHAN(14, "Drone", 33),
+    GD_CHAN(15, "Saw", 25),
+    GD_CHAN(15, "Supersaw", 25),
+    GD_CHAN(15, "Square", 33),
+    GD_CHAN(15, "Lead Pluck", 29),
+    GD_CHAN(15, "Pad", 49),
+    GD_CHAN(15, "Bell", 37),
+    GD_CHAN(15, "Stab", 29),
+    GD_CHAN(15, "Organ", 37),
+    GD_CHAN(15, "Vibes", 65),
+    GD_CHAN(15, "Glass Pad", 53),
+    GD_CHAN(15, "Hoover Lead", 45),
+    GD_CHAN(15, "Sync Lead", 41),
+    GD_CHAN(15, "FM Bell", 33),
+    GD_CHAN(15, "Chip", 29),
+    GD_CHAN(15, "Brass", 37),
+    GD_CHAN(15, "Clav", 41),
+    GD_CHAN(15, "Dub Chord", 37),
+    GD_CHAN(15, "Flute", 49),
+    GD_CHAN(15, "Strings", 37),
+    GD_CHAN(15, "Acid Lead", 53),
+    GD_CHAN(15, "Reed", 33),
+    GD_CHAN(15, "Marimba", 33),
+    GD_CHAN(15, "Rave Stab", 41),
+    GD_CHAN(15, "Noise Lead", 45),
 };
+const char gd_chan_names[] =
+    "808 Long\0"
+    "909 Punch\0"
+    "Deep Sub\0"
+    "Techno Hard\0"
+    "Click Kick\0"
+    "Soft House\0"
+    "Distorted\0"
+    "Gabber\0"
+    "Triangle Thump\0"
+    "Boom Bap\0"
+    "Long Sweep\0"
+    "Filtered Kick\0"
+    "Rumble\0"
+    "Psy Kick\0"
+    "Hardstyle\0"
+    "Zap Kick\0"
+    "Lo-Fi Kick\0"
+    "Dub Kick\0"
+    "Tight Snare\0"
+    "Fat 808 Snare\0"
+    "Crisp 909\0"
+    "Rimshot\0"
+    "Snappy Break\0"
+    "Lo-Fi Snare\0"
+    "Gated Snare\0"
+    "Dirty Snare\0"
+    "Brush\0"
+    "Electro Snare\0"
+    "Trap Snare\0"
+    "Noise Burst\0"
+    "Low Tom\0"
+    "Mid Tom\0"
+    "High Tom\0"
+    "Electro Tom\0"
+    "Tribal Tom\0"
+    "Syn Drum\0"
+    "Log Drum\0"
+    "Zap Down\0"
+    "Taiko\0"
+    "Rim Click\0"
+    "Conga\0"
+    "Cowbell\0"
+    "Metal Hit\0"
+    "Blip\0"
+    "FM Zap\0"
+    "Wood Block\0"
+    "Shaker Noise\0"
+    "Bongo\0"
+    "Clave\0"
+    "Glass\0"
+    "Bubble\0"
+    "Anvil\0"
+    "Static\0"
+    "Classic Clap\0"
+    "Tight Clap\0"
+    "Big Room Clap\0"
+    "Snap\0"
+    "Dirty Clap\0"
+    "Low Clap\0"
+    "Bright Clap\0"
+    "Closed Short\0"
+    "Closed Tight\0"
+    "Closed Metal\0"
+    "Closed Soft\0"
+    "Closed High\0"
+    "Closed Lo-Fi\0"
+    "Closed Ping\0"
+    "Shaker Hat\0"
+    "Closed Dirty\0"
+    "Open Long\0"
+    "Open Short\0"
+    "Open Metal\0"
+    "Open Soft\0"
+    "Open Sweep\0"
+    "Open Dirty\0"
+    "Open High\0"
+    "Crash Long\0"
+    "Crash Short\0"
+    "Ride Bell\0"
+    "Ride Soft\0"
+    "Splash\0"
+    "Reverse Swell\0"
+    "Ride Ping\0"
+    "Dark Ride\0"
+    "Sub\0"
+    "Sub 808\0"
+    "Rolling\0"
+    "Acid 303\0"
+    "Acid Square\0"
+    "Acid Dirty\0"
+    "Reese\0"
+    "Pluck\0"
+    "Growl\0"
+    "Disco\0"
+    "Synthwave\0"
+    "Dub\0"
+    "Wobble\0"
+    "EBM\0"
+    "Minimal\0"
+    "Garage\0"
+    "Hoover\0"
+    "Trance\0"
+    "Electro\0"
+    "FM Bass\0"
+    "Rubber\0"
+    "Sync Bass\0"
+    "Hard Lead Bass\0"
+    "Psy Bass\0"
+    "Moog Walk\0"
+    "Log Bass\0"
+    "Upright\0"
+    "Drone\0"
+    "Saw\0"
+    "Supersaw\0"
+    "Square\0"
+    "Lead Pluck\0"
+    "Pad\0"
+    "Bell\0"
+    "Stab\0"
+    "Organ\0"
+    "Vibes\0"
+    "Glass Pad\0"
+    "Hoover Lead\0"
+    "Sync Lead\0"
+    "FM Bell\0"
+    "Chip\0"
+    "Brass\0"
+    "Clav\0"
+    "Dub Chord\0"
+    "Flute\0"
+    "Strings\0"
+    "Acid Lead\0"
+    "Reed\0"
+    "Marimba\0"
+    "Rave Stab\0"
+    "Noise Lead\0"
+    ;
 const unsigned gd_preset_blob_size = 3756;   /* entpackt */
 const unsigned gd_preset_blob_packed = 2144;
 const uint8_t gd_preset_blob[] = {

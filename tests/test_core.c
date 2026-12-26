@@ -226,6 +226,77 @@ static void test_gate(void)
     }
 }
 
+/* Noise-Gate: der Ausklang endet, sobald er unter der Schwelle liegt; laute Schlaege kommen durch */
+static void test_noise_gate(void)
+{
+    static const int part[4] = { 0, 1, 7, GD_KBD1 };
+    int i, b, on[2];
+    for (i = 0; i < 8; ++i) {
+        static gd_engine e;
+        const int p = part[i % 4];
+        float pk = 0.0f;
+        gd_engine_init(&e, 44100.0f);
+        gd_preset_free_lfo(&e);
+        e.g[GP_CUT] = i < 4 ? 1.0f : 1.25f;   /* -35 dB */
+        e.parts[p].p[PF_AMPDECAY] = 0.8f; e.parts[p].p[PF_AMPEG] = 1.0f;
+        gd_engine_update(&e);
+        gd_engine_note_on(&e, p, 36, 100);
+        for (b = on[0] = 0; b < 4 * 44100 / 32 && e.parts[p].v[0].active; ++b) {
+            float l[32] = { 0 }, r[32] = { 0 };
+            gd_engine_render(&e, l, r, 32);
+            if (e.parts[p].meter > pk) pk = e.parts[p].meter;
+        }
+        on[1] = b;
+        if (i < 4) printf("  Noise-Gate %d: offen %d ms", p, b * 32000 / 44100);
+        else printf("  %d mit -35 dB: %d ms", p, b * 32000 / 44100);
+        CHECK(pk > 0.02f, "Noise-Gate: Anschlag fehlt");
+        CHECK(i < 4 || (on[1] > 50 && on[1] < 3 * 44100 / 32), "Noise-Gate: Dauer");
+    }
+    printf("\n");
+}
+
+/* FADE: stetig, linear, fertig nach der eingestellten Zeit; nur bei PLAY; von Hand gestellte Werte bleiben */
+static void test_fade(void)
+{
+    static uint8_t A[4096];
+    float l[32], r[32], prev, maxd = 0.0f, mid = 0.0f;
+    int n, b, dur;
+    gd_app_init(&app, 44100.0f);
+    app.eng.parts[0].p[PF_CUTOFF] = 0.9f; app.eng.parts[0].p[PF_LEVEL] = 0.2f; app.eng.g[GP_TEMPO] = 150.0f; app.seq.pat.patLen = 16;
+    app.eng.parts[GD_KBD2].l2->q[L2_DEPTH] = 0.9f;
+    n = gd_preset_save(&app.seq, A, sizeof A);
+    app.eng.parts[0].p[PF_CUTOFF] = 0.1f; app.eng.parts[0].p[PF_LEVEL] = 0.8f; app.eng.g[GP_TEMPO] = 120.0f;
+    app.eng.parts[GD_KBD2].l2->q[L2_DEPTH] = 0.5f; app.eng.parts[1].p[PF_CUTOFF] = 0.2f;
+    app.eng.g[GP_FADE] = (float)(GD_BARSTEPS + 1 + 1);   /* 2 Pattern = 8 Viertel */
+    gd_engine_update(&app.eng);
+    gd_seq_set_playing(&app.seq, 1);
+    gd_app_audio(&app, l, r, 32);
+    CHECK(gd_preset_load_data(&app.seq, A, n) == 0, "FADE: Laden");
+    CHECK(fabsf(app.eng.parts[0].p[PF_CUTOFF] - 0.1f) < 1e-3f && fabsf(app.eng.g[GP_TEMPO] - 120.0f) < 0.01f, "FADE: beginnt nicht beim alten Wert");
+    CHECK(app.eng.g[GP_FADE] == (float)(GD_BARSTEPS + 2), "FADE: Einstellung bleibt");
+    app.eng.parts[1].p[PF_CUTOFF] = 0.33f; gd_fade_touch(&app.seq, &app.eng.parts[1].p[PF_CUTOFF]);
+    prev = app.eng.parts[0].p[PF_CUTOFF];
+    for (b = 0; b < 44100 * 6 / 32 && app.seq.fadeOn; ++b) {
+        float v;
+        gd_app_audio(&app, l, r, 32);
+        v = app.eng.parts[0].p[PF_CUTOFF];
+        if (fabsf(v - prev) > maxd) maxd = fabsf(v - prev);
+        prev = v;
+        if (app.seq.fadeLeft > 4.0f) mid = v;
+    }
+    dur = b * 32000 / 44100;
+    printf("  FADE 2 Pattern (120->150 BPM): %d ms, Mitte %.3f, groesster Schritt %.4f\n", dur, (double)mid, (double)maxd);
+    CHECK(dur > 3400 && dur < 3800 && fabsf(mid - 0.5f) < 0.02f && maxd < 0.008f, "FADE: Verlauf");
+    CHECK(app.eng.parts[0].p[PF_CUTOFF] == 0.9f && app.eng.parts[0].p[PF_LEVEL] == 0.2f && app.eng.g[GP_TEMPO] == 150.0f && app.eng.bpm == 150.0f
+          && app.eng.parts[GD_KBD2].l2->q[L2_DEPTH] == 0.9f, "FADE: Endwerte");
+    CHECK(fabsf(app.eng.parts[1].p[PF_CUTOFF] - 0.33f) < 1e-3f, "FADE: Handwert ueberschrieben");
+    gd_seq_set_playing(&app.seq, 0);
+    gd_app_audio(&app, l, r, 32);
+    app.eng.parts[0].p[PF_CUTOFF] = 0.1f;
+    gd_preset_load_data(&app.seq, A, n);
+    CHECK(app.eng.parts[0].p[PF_CUTOFF] == 0.9f && !app.seq.fadeOn, "FADE: bei STOP sofort");
+}
+
 /* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
 static void test_lfo2(void)
 {
@@ -412,6 +483,8 @@ int main(void)
     test_lfo2();
     test_gate();
     test_pattern_lfo();
+    test_noise_gate();
+    test_fade();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();

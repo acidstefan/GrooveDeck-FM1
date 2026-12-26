@@ -203,7 +203,7 @@ GD_COLD float gd_l2_default(int f)
     }
 }
 
-GD_COLD float gd_cut_time(float x) { return x > 0.995f ? 0.0f : 0.01f * gd_powx(200.0f, x * (1.0f / 0.99f)); }
+GD_COLD float gd_cut_time(float x) { return x > 1.005f ? -gd_db2lin(100.0f * x - 160.0f) : x > 0.995f ? 0.0f : 0.01f * gd_powx(200.0f, x * (1.0f / 0.99f)); }
 
 GD_COLD float gd_clap_gap(float x) { return 0.011f * gd_exp2((gd_clampf(x, 0.0f, 1.0f) - 0.5f) * 2.32192809f); }
 
@@ -685,13 +685,13 @@ static void good_process(gd_good *g, float *l, float *r)
 GD_COLD void gd_engine_reset_patch(gd_engine *e)
 {
     int p, f;
-    const float mv = e->g[GP_MASTERVOL];
+    const float mv = e->g[GP_MASTERVOL], fd = e->g[GP_FADE];
     for (p = 0; p < GD_PARTS; ++p)
         for (f = 0; f < PF_COUNT; ++f) e->parts[p].p[f] = gd_part_default(p, f);
     for (p = 0; p < 12; ++p)
         for (f = 0; f < L2_COUNT; ++f) e->l2[p].q[f] = gd_l2_default(f);
     for (f = 0; f < GP_COUNT; ++f) e->g[f] = gd_global_default(f);
-    e->g[GP_MASTERVOL] = mv;
+    e->g[GP_MASTERVOL] = mv; e->g[GP_FADE] = fd;
 }
 
 /* Stimmen-Zeiger der Kanaele in den eigenen Pool setzen (auch nach dem Kopieren einer Engine noetig) */
@@ -891,13 +891,12 @@ GD_COLD static void part_update(gd_engine *e, int part)
 }
 
 GD_COLD void gd_engine_update_part(gd_engine *e, int part) { if (part != GD_ACCENT) part_update(e, part); }
-GD_COLD void gd_engine_update(gd_engine *e)
+GD_COLD void gd_engine_update_global(gd_engine *e)
 {
     int p;
     e->bpm = gd_maxf(1.0f, e->g[GP_TEMPO]);
     e->cutT = gd_cut_time(e->g[GP_CUT]);
     good_set(&e->good, e->g[GP_GOODON] > 0.5f, e->g[GP_GOODAMT], gd_roundi(e->g[GP_GOODSTYLE]), e->g[GP_GOODAUTO] > 0.5f);
-    for (p = 0; p < GD_PARTS; ++p) if (p != GD_ACCENT) part_update(e, p);
     for (p = 0; p < 3; ++p)
         fx_set(&e->fx[p], p, gd_roundi(e->g[GP_FX1_TYPE + 3 * p]), e->g[GP_FX1_E1 + 3 * p], e->g[GP_FX1_E2 + 3 * p]);
     for (p = 0; p < 3; ++p) { /* freigewordene Speicher nachtraeglich vergeben */
@@ -905,6 +904,14 @@ GD_COLD void gd_engine_update(gd_engine *e)
         if (fx_needs_delay(f->type) && !f->delayRes && g_delayOwner == -1) { g_delayOwner = p; f->delayRes = 1; fx_clear(f); }
         if (f->type == 0 && !f->revRes && g_revOwner == -1) { g_revOwner = p; f->revRes = 1; fx_clear(f); }
     }
+}
+
+GD_COLD void gd_engine_update(gd_engine *e)
+{
+    int p;
+    e->bpm = gd_maxf(1.0f, e->g[GP_TEMPO]);   /* Raten im Takt */
+    for (p = 0; p < GD_PARTS; ++p) if (p != GD_ACCENT) part_update(e, p);
+    gd_engine_update_global(e);
 }
 
 void gd_engine_all_off(gd_engine *e)
@@ -1923,10 +1930,16 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     }
 }
 
-/* GATE: Stimmen, deren letzter Anschlag laenger als t her ist, in ~5 ms schliessen */
-__attribute__((noinline)) GD_COLD static void gate_cut(gd_part *P, float t, int nv)
+/* GATE: Stimmen, deren letzter Anschlag laenger als t her ist, in ~5 ms schliessen. t < 0: Noise-Gate, schliesst, sobald der
+   Kanal 25 ms lang leiser als -t ist (so lange, damit tiefe Toene nicht im Nulldurchgang abreissen); der naechste Anschlag oeffnet */
+__attribute__((noinline)) GD_COLD static void gate_cut(gd_part *P, float t, int nv, int c)
 {
     int k;
+    if (t < 0.0f) {
+        P->quietN = (uint16_t)(P->meter > -t ? 0 : gd_clampi(P->quietN + c, 0, 60000));
+        if (P->quietN < 1100) return;
+        t = 0.025f;
+    }
     for (k = 0; k < nv; ++k) if (P->v[k].active && P->v[k].kf <= 0.0f && P->v[k].t >= t) P->v[k].kf = 1.0f;
 }
 
@@ -2098,7 +2111,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             }
         }
         if (e->shed > 0) shed_part(e, P, part, nv);
-        if (e->cutT > 0.0f) gate_cut(P, e->cutT, nv);
+        if (e->cutT != 0.0f) gate_cut(P, e->cutT, nv, c);
         if (fxd < 0) lfo_run(e, P, e->beatPos, binc, c, &L, P->need);
         if (c != GD_BLK) { P->menvC = gd_powx(P->menvCoef, (float)c); P->pmC = gd_powx(P->pmCoef, (float)c); }
         b = P->p[PF_FXSEND] > 0.5f ? 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2) : 0;

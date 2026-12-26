@@ -172,6 +172,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             float *p = pref(a, d);
             *p = v;
             if (d->scope == SC_PART) l2_store(a, p - d->field);
+            gd_fade_touch(&a->seq, on_l2(a) && d->field == PF_MODDEPTH ? &a->eng.parts[a->part].l2->q[L2_DEPTH] : p);
             if (d->scope == SC_PART && d->field == PF_CHORD_FORM && gd_roundi(v) < GA_FORMS) {
                 const int8_t *sl = gd_arp_form_slots(gd_roundi(v));
                 int i;
@@ -190,7 +191,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             if (idx >= 0) {
                 a->chanSel[a->part] = i;
                 gd_chan_preset_apply(&a->seq, a->part, idx);
-                message(a, gd_chan_presets[idx].name);
+                message(a, gd_chan_preset_name(idx));
             }
             break;
         }
@@ -381,11 +382,22 @@ GD_COLD static void select_part(gd_app *a, int delta)
 }
 
 #if defined(GD_FM1OPEN) && GD_FM1OPEN
+/* Bei PLAY Gesichertes wartet in a->user auf STOP (gd_flash_poll). Bis dahin darf nichts anderes in den Puffer, sonst stuende
+   der falsche Stand auf dem Platz; derselbe Platz darf erneut gesichert werden */
+GD_COLD static int save_waits(gd_app *a, int slot)
+{
+    if (!a->save_hook || a->save_hook(slot, 0, 0) == 0) return 0;
+    message(a, "Erst STOP: sichert");
+    return 1;
+}
+
 /* FM-1: immer Speicherplaetze (project.c); ohne Nutzerspeicher (Emulator) nur eine Meldung */
 GD_COLD static void do_save(gd_app *a)
 {
     char m[32];
-    const int n = gd_preset_save(&a->seq, a->user, 4064);   /* ein Flash-Sektor je Platz */
+    int n;
+    if (save_waits(a, a->slot)) return;
+    n = gd_preset_save(&a->seq, a->user, 4064);   /* ein Flash-Sektor je Platz */
     if (n < 0) { message(a, "Speicher voll"); return; }
     a->dirty = 0;
     if (!a->save_hook || a->save_hook(a->slot, a->user, n) != 0) { message(a, "Flash-Fehler"); return; }
@@ -394,10 +406,13 @@ GD_COLD static void do_save(gd_app *a)
 }
 
 /* SEL + SAVE: gewaehlten Speicherplatz laden */
-GD_COLD static void do_load(gd_app *a)
+GD_COLD static void do_load(gd_app *a, int slot)
 {
     char m[32];
-    const int n = a->slot_load ? a->slot_load(a->slot, a->user, (int)sizeof a->user) : -1;
+    int n;
+    if (save_waits(a, -1)) return;
+    a->slot = slot;
+    n = a->slot_load ? a->slot_load(a->slot, a->user, (int)sizeof a->user) : -1;
     if (n <= 0) gd_snprintf(m, sizeof m, "U%02d ist leer", a->slot + 1);
     else {
         gd_preset_load_data(&a->seq, a->user, n); a->dirty = 0; gd_snprintf(m, sizeof m, "U%02d geladen", a->slot + 1);
@@ -418,8 +433,9 @@ GD_COLD static void do_save(gd_app *a)
     message(a, "Gesichert");
 }
 
-GD_COLD static void do_load(gd_app *a)
+GD_COLD static void do_load(gd_app *a, int slot)
 {
+    (void)slot;
     if (!a->userValid) { message(a, "Noch nichts gesichert"); return; }
     gd_preset_load_data(&a->seq, a->user, a->userLen);
     a->dirty = 0;
@@ -457,7 +473,7 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
         case GB_SAVE:   /* SAVE halten = sichern (wie die Werks-Firmware); SEL + SAVE = gesicherten Stand laden */
             if (down && a->btnDown[GB_SEL]) {
                 a->holdDone[b] = a->comboUsed[GB_SEL] = 1;
-                do_load(a);
+                do_load(a, a->slot);
             } else if (!down && !a->holdDone[b]) { a->page = PG_MEM; a->sub = 0; }   /* kurz: Speicherplaetze */
             break;
         case GB_OCTDN:
@@ -547,6 +563,7 @@ GD_COLD static void midi_event(gd_app *a, int status, int d1, int d2)
                     if (dt > 100u && dt < 4000u) {
                         const float bpm = 60000.0f / (float)dt;
                         a->eng.g[GP_TEMPO] += 0.5f * (bpm - a->eng.g[GP_TEMPO]);
+                        gd_fade_touch(&a->seq, &a->eng.g[GP_TEMPO]);
                         gd_engine_update(&a->eng);
                     }
                     a->clockCount = 0;
@@ -582,8 +599,13 @@ GD_COLD static void midi_event(gd_app *a, int status, int d1, int d2)
         part = ch == 0 ? GD_KBD1 : ch == 1 ? GD_KBD2 : a->part;
         switch (d1) {
             case 7: a->eng.g[GP_MASTERVOL] = (float)d2 / 127.0f; break;
-            case 71: a->eng.parts[part].p[PF_RESO] = (float)d2 / 127.0f; break;
-            case 74: a->eng.parts[part].p[PF_CUTOFF] = (float)d2 / 127.0f; break;
+            case 71:
+            case 74: {
+                float *p = &a->eng.parts[part].p[d1 == 71 ? PF_RESO : PF_CUTOFF];
+                *p = (float)d2 / 127.0f;
+                gd_fade_touch(&a->seq, p);
+                break;
+            }
             case 120: case 123: gd_seq_panic(&a->seq); break;
             default: return;
         }
@@ -665,6 +687,7 @@ GD_COLD static void encoder_event(gd_app *a, int enc, int delta)
         a->encMs[enc] = a->audioMs;
         delta *= dt < 25u ? 5 : (dt < 60u ? 2 : 1);
         a->eng.g[GP_TEMPO] = gd_clampf((float)gd_roundi(a->eng.g[GP_TEMPO]) + (float)delta, 20.0f, 300.0f);
+        gd_fade_touch(&a->seq, &a->eng.g[GP_TEMPO]);
         gd_engine_update(&a->eng);
         return;
     }
@@ -738,7 +761,7 @@ GD_COLD static void advance(gd_app *a, int n)
     if (a->extClock && a->audioMs - a->lastClockMs > 1000u) a->extClock = 0;
     check_holds(a);
 #if GD_SLOT_BROWSE
-    if (a->presetSel >= 0 && a->audioMs - a->presetTurnMs >= 500u) { a->slot = a->presetSel; a->presetSel = -1; do_load(a); }
+    if (a->presetSel >= 0 && a->audioMs - a->presetTurnMs >= 500u) { const int slot = a->presetSel; a->presetSel = -1; do_load(a, slot); }
 #else
     if (a->presetSel != a->preset && a->audioMs - a->presetTurnMs >= 500u) load_preset(a, a->presetSel);
 #endif

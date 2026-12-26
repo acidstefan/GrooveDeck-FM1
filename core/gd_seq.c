@@ -1,5 +1,6 @@
 /* GrooveDeck FM-1 - Sequencer und Arpeggiator-Laufzeit (Portierung aus GrooveDeck PluginProcessor.cpp). */
 #include "gd_seq.h"
+#include "gd_preset.h"
 #include "gd_math.h"
 #include <string.h>
 #include <math.h>
@@ -401,6 +402,7 @@ GD_COLD void gd_seq_advance(gd_seq *s, int n)
     gd_pat_bars = (float)clampi(s->pat.patLen, 1, GD_MAX_STEPS) * 0.0625f;
     if (!s->playing) s->beatErr = 0.0f;
     b1 = clock_add(b0, inc, &s->beatErr);
+    if (s->fadeOn) gd_fade_tick(s, inc);
     gd_seq_tick(s, b0, b1);
     if (s->playing) { e->beatPos = b0; e->barBase = s->bars; s->beat = b1; } else { s->beat = 0.0f; s->bars = 0; }
     gd_seq_wrap(s);
