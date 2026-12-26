@@ -75,7 +75,10 @@ enum {
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
     GP_CUT,        /* GATE: jeder Klang wird nach dieser Zeit geschlossen (gd_cut_time), 1 = offen, darueber Noise-Gate */
-    GP_FADE,       /* FADE: 0 aus, sonst Stufe + 1 wie gd_bar_rate; bleibt beim Laden stehen */
+    GP_FADE,       /* FADE: 0 aus, sonst Stufe + 1 wie gd_bar_rate */
+    /* ab GP_FADE: Einstellungen des Geraets, sie bleiben beim Laden stehen (bei STOP gilt, was der Song mitbringt) */
+    GP_AUTO,       /* Schleife ueber die Speicherplaetze: 0 aus, 1 = 2x FADE, 2.. = 1, 2, 4 .. 64 Pattern */
+    GP_SOUND,      /* Preset-Wechsel bei PLAY: 0 komplett, 1 nur Klang (Noten, Laenge, Arp und Akkorde laufen weiter) */
     GP_COUNT
 };
 
@@ -214,6 +217,7 @@ typedef struct {
     const struct gd_kit_entry *kitE;
     const int16_t *kitPcm;
     int kitN, baking;
+    int keepNotes;  /* waehrend des Ladens: Arp- und Akkordwerte behalten (GP_SOUND) */
     int rollTrig;   /* intern: note_on kommt aus einer Roll-Wiederholung */
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];

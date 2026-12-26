@@ -140,7 +140,10 @@ def main():
     lens = [b - a for a, b in zip([m[2] for m in mchans], [m[2] for m in mchans[1:]] + [len(raw)])]
     assert base == 0 and max(lens) <= 128   # GD_PRESET_MAX am Geraet
     L += ["    GD_CHAN(%d, %s, %d)," % (c, c_str(n), l) for (c, n, o), l in zip(mchans, lens)]
-    L += ["};", "const char gd_chan_names[] ="] + ["    " + c_str(n + "\0").replace("\0", "\\0") for c, n, o in mchans]
+    cats = [c for c, n, o in mchans]
+    assert cats == sorted(cats)   # je Kanal zusammenhaengend, siehe gd_chan_preset_nth
+    L += ["};", "const uint8_t gd_chan_counts[16] = { %s };" % ", ".join(str(cats.count(c)) for c in range(16))]
+    L += ["const char gd_chan_names[] ="] + ["    " + c_str(n + "\0").replace("\0", "\\0") for c, n, o in mchans]
     L += ["    ;", "const unsigned gd_preset_blob_size = %d;   /* entpackt */" % len(raw),
           "const unsigned gd_preset_blob_packed = %d;" % len(packed), "const uint8_t gd_preset_blob[] = {"]
     L += ["    " + ",".join(str(b) for b in packed[i:i + 24]) + "," for i in range(0, len(packed), 24)]

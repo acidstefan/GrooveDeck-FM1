@@ -10,8 +10,9 @@ extern "C" {
 
 typedef struct { uint8_t genre, sub; const char *name; uint32_t offset; } gd_preset_entry;
 #if GD_PRESETS_MINI
-typedef struct { uint8_t part, len; } gd_chan_entry;   /* Platz im Abbild: Daten liegen hintereinander, Namen in gd_chan_names */
-#define GD_CHAN(p, n, l) { p, l }
+typedef struct { uint8_t len; } gd_chan_entry;   /* Platz im Abbild: Daten liegen hintereinander, Namen in gd_chan_names */
+#define GD_CHAN(p, n, l) { l }
+extern const uint8_t gd_chan_counts[16];   /* Anzahl je Kanal, in dieser Reihenfolge */
 extern const char gd_chan_names[];
 #else
 typedef struct { uint8_t part; const char *name; uint32_t offset; } gd_chan_entry;

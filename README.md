@@ -122,7 +122,7 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 |---|---|---|
 | HOME | Cutoff, Reso, EG Int, Level | Pan, EG Time, Tube, Mute |
 | FX | FX1 Typ, Edit 1, Edit 2, FX Send | FX2 Typ, Edit 1, Edit 2, FX-Wahl |
-| GLO | Tempo, Pattern-Länge (1–64), Gate (jeder Klang schließt nach 10 ms bis 2 s, ganz rechts offen), Soundgoodizer | Stil, Auto-Pegel, Master Tube, Soundgoodizer an; Seite 3: Headroom, Ausgang, Step Gate |
+| GLO | Tempo, Pattern-Länge (1–64), Gate (jeder Klang schließt nach 10 ms bis 2 s, ganz rechts offen), Soundgoodizer | Stil, Auto-Pegel, Master Tube, Soundgoodizer an; Seite 3: Inhalt, Fade, Auto; Seite 4: Headroom, Ausgang |
 | ARP (Bass/Lead) | Arp an, Style, Grid, Oktaven | Chord an, Akkordform, Voicing, Arp Gate |
 
 ### Kanalseiten (SEL zurück, ENV vor) und LFO
@@ -156,6 +156,10 @@ GRID bei allen Arps: 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T. Drum-Arp: e
 | 1 | MOD TYP | MOD TIEFE | MOD TEMPO | MOD ZIEL |
 | 2 | LFO MODUS | LFO AN/AUS | – | – |
 | 3, 4 | LFO 2, Aufteilung wie 1 und 2 | | | |
+
+AUTO (GLO Seite 3): bei PLAY läuft eine Schleife über die Speicherplätze, Wechsel nach 1 bis 64 Pattern oder nach der doppelten FADE-Zeit (dann muss FADE an sein). Leere Plätze trennen Gruppen; nach dem letzten Platz einer Gruppe geht es an ihrem Anfang weiter. Auch von Hand gewählte Presets starten bei PLAY erst am nächsten Pattern-Anfang; bis dahin ist die Platznummer oben links grün.
+
+INHALT (GLO Seite 3): KOMPLETT oder NUR KLANG. Bei NUR KLANG bleiben beim Wechsel während PLAY Noten, Pattern-Länge, Arp und Akkorde, nur Klang und Effekte kommen vom neuen Preset. KANAL 100 und AUSGANG liegen auf GLO Seite 4.
 
 GATE (GLO Seite 1): links von OFFEN schließt jeder Klang nach 10 ms bis 2 s, rechts davon wirkt ein Noise-Gate je Kanal (-59 bis -6 dB); der nächste Anschlag öffnet wieder.
 

@@ -59,6 +59,7 @@ typedef struct {
     int preset, part, page, sub, stepMode, rec, octave, stepPage;
     int selSub;             /* zuletzt benutzte SEL-Seite */
     int presetSel;          /* PRESETS-Regler: angewaehltes Preset (wird nach kurzer Pause geladen) */
+    int autoSteps;          /* AUTO: Steps seit dem letzten Wechsel */
     uint32_t presetTurnMs;  /* audioMs der letzten Drehung */
     int lastNote[2];
     int keyNote[GD_KEYS], keyPart[GD_KEYS];

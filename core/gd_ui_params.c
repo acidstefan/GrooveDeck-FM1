@@ -20,6 +20,7 @@ static const char *const N_STYLE[] = { "AUSGEW.", "PUNCH", "WARM", "HELL", "BREI
 static const char *const N_SWEEP[] = { "FAST", "NORMAL", "SLOW" };
 static const char *const N_ROLL[] = { "AUS", "1/32", "1/16", "1/24", "1/48", "1/64", "SCHNELLER", "LANGSAMER", "ECHO", "FLAM" };
 static const char *const N_STEREO[] = { "STEREO", "MONO", "NUR LINKS", "NUR RECHTS" };
+static const char *const N_SOUND[] = { "KOMPLETT", "NUR KLANG" };
 static const char *const N_ARPSRC[] = { "TASTEN", "HALTEN", "STEPS" };
 
 static const char *const N_PMTYPE[] = { "SAW", "SQR", "TRI", "S&H", "EG", "NOISE", "SINUS" };
@@ -78,7 +79,9 @@ static const gd_ppage P_GLO = { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_T
                                            GU("GATE", GP_CUT, 0, 1540, U_CUT), GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT) } };
 static const gd_ppage P_GLO2 = { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                                                GU("MASTER TUBE", GP_TUBEMASTER, 0, 1000, U_PCT), G("GOODIZER AN", GP_GOODON, PK_SWITCH, 0, 1, N_ONOFF) } };
-static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, U_HEAD, 100, 1000, 0 }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), { "FADE", SC_GLOBAL, PK_TEMPO, GP_FADE, U_FADE, 0, GD_BARTOP + 1, 0 }, NONE } };
+/* Was bei PLAY beim Wechsel des Presets geschieht */
+static const gd_ppage P_GLO3 = { "WECHSEL", { G("INHALT", GP_SOUND, PK_SWITCH, 0, 1, N_SOUND), NONE, { "FADE", SC_GLOBAL, PK_TEMPO, GP_FADE, U_FADE, 0, GD_BARTOP + 1, 0 }, { "AUTO", SC_GLOBAL, PK_INT, GP_AUTO, U_AUTO, 0, 8, 0 } } };
+static const gd_ppage P_GLO4 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, U_HEAD, 100, 1000, 0 }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } };
 static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, GA_GRIDS - 1, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_ARP_D = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, GA_GRIDS - 1, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_ARP2_D = { "ARP 2", { P("TOENE", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0), { "LAENGE", SC_PART, PK_INT, PF_ARP_LEN, U_ALEN, 0, 16, 0 },
@@ -98,7 +101,7 @@ static const gd_ppage *const L_SEL_HH[] = { &P_KANAL_HH, &P_PMOD, &P_FILTER, &P_
 static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZENT, &P_GLIDE };
 static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2, &P_LFO, &P_LFO2 };   /* Seite 3 und 4: LFO 2 (gd_ui_q) */
 static const gd_ppage *const L_FX[] = { &P_FX1, &P_FX2, &P_FX3 };
-static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3 };
+static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3, &P_GLO4 };
 static const gd_ppage *const L_ARP_D[] = { &P_ARP_D, &P_ARP2_D };
 static const gd_ppage *const L_ARP[] = { &P_ARP, &P_CHORD, &P_ARP2 };
 
@@ -112,7 +115,7 @@ GD_COLD static const gd_ppage *const *pages_of(int page, int part, int *n)
         case PG_SEL: *n = kbd ? 8 : 6; return kbd ? L_SEL_K : (part == 0 ? L_SEL_BD : (part == 4 ? L_SEL_CP : (part <= 3 ? L_SEL_D : L_SEL_HH)));
         case PG_LFO: *n = 4; return L_LFO;
         case PG_FX: *n = 3; return L_FX;
-        case PG_GLO: *n = 3; return L_GLO;
+        case PG_GLO: *n = 4; return L_GLO;
         case PG_ARP: *n = kbd ? 3 : 2; return kbd ? L_ARP : L_ARP_D;
         default: return 0;
     }
@@ -270,6 +273,8 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
             if (t > 0.0f) fmt_time(b, cap, t); else gd_snprintf(b, (size_t)cap, t < 0.0f ? "%d dB" : "OFFEN", gd_roundi(v * 100.0f) - 160);
             return 1;
         }
+        case U_AUTO: if (v > 0.5f) { gd_snprintf(b, (size_t)cap, v > 1.5f ? "%d Pattern" : "2x FADE", 1 << (gd_roundi(v) - (v > 1.5f ? 2 : 1))); return 1; }
+            /* fall through */
         case U_FADE: if (v < 0.5f) gd_snprintf(b, (size_t)cap, "AUS"); else fmt_bars(b, cap, gd_roundi(v) - 1); return 1;
         case U_ALEN: gd_snprintf(b, (size_t)cap, gd_roundi(v) ? "%d Steps" : "BIS SCHLAG", gd_roundi(v)); return 1;
         case U_GAP: gd_snprintf(b, (size_t)cap, "%.1d ms", gd_roundi(gd_clap_gap(v) * 10000.0f)); return 1;

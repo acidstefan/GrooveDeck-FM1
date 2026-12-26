@@ -163,7 +163,7 @@ GD_COLD int gd_mod_eg(const float *q, int pm)
 }
 GD_COLD int gd_mod_bars(const float *q, int pm) { return q[pm ? PF_PMBAR : PF_MODBAR] > 0.5f && !gd_mod_eg(q, pm); }
 
-float gd_part_default(int part, int f)
+GD_COLD float gd_part_default(int part, int f)
 {
     if (f >= PF_A0) return k_arp_def[f - PF_A0];
     if (f == PF_SRC) return part <= 8 ? ((part == 1 || part == 3) ? 2.0f : 1.0f) : 0.0f;
@@ -207,7 +207,7 @@ GD_COLD float gd_cut_time(float x) { return x > 1.005f ? -gd_db2lin(100.0f * x -
 
 GD_COLD float gd_clap_gap(float x) { return 0.011f * gd_exp2((gd_clampf(x, 0.0f, 1.0f) - 0.5f) * 2.32192809f); }
 
-float gd_global_default(int id)
+GD_COLD float gd_global_default(int id)
 {
     switch (id) {
         case GP_TEMPO: return 120.0f;
@@ -221,7 +221,7 @@ float gd_global_default(int id)
     }
 }
 
-float gd_master_gain(float v)
+GD_COLD float gd_master_gain(float v)
 {
     float db;
     v = gd_clampf(v, 0.0f, 1.0f);
@@ -685,13 +685,11 @@ static void good_process(gd_good *g, float *l, float *r)
 GD_COLD void gd_engine_reset_patch(gd_engine *e)
 {
     int p, f;
-    const float mv = e->g[GP_MASTERVOL], fd = e->g[GP_FADE];
     for (p = 0; p < GD_PARTS; ++p)
-        for (f = 0; f < PF_COUNT; ++f) e->parts[p].p[f] = gd_part_default(p, f);
+        for (f = 0; f < (e->keepNotes ? PF_A0 : PF_COUNT); ++f) e->parts[p].p[f] = gd_part_default(p, f);
     for (p = 0; p < 12; ++p)
         for (f = 0; f < L2_COUNT; ++f) e->l2[p].q[f] = gd_l2_default(f);
-    for (f = 0; f < GP_COUNT; ++f) e->g[f] = gd_global_default(f);
-    e->g[GP_MASTERVOL] = mv; e->g[GP_FADE] = fd;
+    for (f = 0; f < GP_FADE; ++f) if (f != GP_MASTERVOL) e->g[f] = gd_global_default(f);
 }
 
 /* Stimmen-Zeiger der Kanaele in den eigenen Pool setzen (auch nach dem Kopieren einer Engine noetig) */
@@ -914,7 +912,7 @@ GD_COLD void gd_engine_update(gd_engine *e)
     gd_engine_update_global(e);
 }
 
-void gd_engine_all_off(gd_engine *e)
+GD_COLD void gd_engine_all_off(gd_engine *e)
 {
     int k;
     for (k = 0; k < GD_POOL; ++k) e->pool[k].active = e->pool[k].held = 0;
@@ -923,7 +921,7 @@ void gd_engine_all_off(gd_engine *e)
 
 /* ROLL-Typen: 0 aus, 1 1/32 (frueher "an"), 2 1/16, 3 1/24, 4 1/48, 5 1/64, 6 schneller werdend, 7 langsamer werdend,
    8 Echo (1/16, leiser werdend, auch nach dem Gate), 9 Flam (ein leiser Nachschlag nach 25 ms) */
-static float roll_interval_n(const gd_engine *e, int type, int n)
+GD_COLD static float roll_interval_n(const gd_engine *e, int type, int n)
 {
     static const float div[6] = { 8.0f, 8.0f, 4.0f, 6.0f, 12.0f, 16.0f };
     const float q = e->sr * 60.0f / e->bpm;

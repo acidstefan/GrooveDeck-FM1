@@ -372,21 +372,33 @@ GD_COLD static void drum_arp_shift(gd_seq *s, float w)
     for (p = 0; p < 9; ++p) { s->drum[p].next -= w; if (s->drum[p].end >= 0.0f) s->drum[p].end -= w; }
 }
 
+GD_COLD void gd_seq_shift(gd_seq *s, float w)
+{
+    int i, k;
+    s->beat -= w;
+    s->bars += (int)w / 4;
+    for (i = 0; i < s->nPending; ++i) s->pending[i].offBeat -= w;
+    drum_arp_shift(s, w);
+    for (k = 0; k < 2; ++k) for (i = 0; i < s->arp[k].nOffs; ++i) s->arp[k].offs[i].offBeat -= w;
+    s->arpFree -= w;
+}
+
+/* rechnet genau wie gd_seq_advance/gd_seq_tick, damit beide denselben Block meinen */
+GD_COLD long gd_seq_pattern_start(const gd_seq *s, int n)
+{
+    float err = s->beatErr;
+    const float b1 = clock_add(s->beat, s->eng->bpm / (60.0f * s->eng->sr) * (float)n, &err);
+    const long st = gd_ceill(s->beat * 4.0f - 1e-6f);
+    return (float)st / 4.0f < b1 && st % clampi(s->pat.patLen, 1, GD_MAX_STEPS) == 0 ? st : -1;
+}
+
 GD_COLD void gd_seq_wrap(gd_seq *s)
 {
     /* Laufzeit begrenzen (float-Genauigkeit): um ganze Pattern- und 64-Viertel-Vielfache zurueckstellen */
     const float W = 64.0f * (float)clampi(s->pat.patLen, 1, GD_MAX_STEPS);
     int i, k;
-    if (s->beat >= W) {
-        s->beat -= W;
-        s->bars += (int)W / 4;
-        for (i = 0; i < s->nPending; ++i) s->pending[i].offBeat -= W;
-        drum_arp_shift(s, W);
-        if (s->playing) {
-            for (k = 0; k < 2; ++k) for (i = 0; i < s->arp[k].nOffs; ++i) s->arp[k].offs[i].offBeat -= W;
-            s->arpFree -= W;
-        }
-    }
+    if (s->beat >= W)
+        gd_seq_shift(s, W);
     if (!s->playing && s->arpFree >= 1024.0f) {
         s->arpFree -= 1024.0f;
         drum_arp_shift(s, 1024.0f);

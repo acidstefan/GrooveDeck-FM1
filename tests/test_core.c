@@ -303,6 +303,40 @@ static void test_fade(void)
     CHECK(app.eng.g[GP_TEMPO] == 133.0f && app.eng.bpm == 133.0f && app.eng.parts[0].p[PF_CUTOFF] == 0.9f, "Laden bei PLAY: Tempo bleibt");
 }
 
+/* AUTO: Wechsel genau am Pattern-Anfang (auch bei verschiedenen Laengen), gleichmaessig; NUR KLANG laesst die Noten stehen */
+static void test_auto(void)
+{
+    float l[32], r[32];
+    int b, last = 0, n = 0, bad = 0, old, len;
+    gd_pattern pat;
+    gd_app_init(&app, 44100.0f);
+    app.eng.g[GP_AUTO] = 3.0f;   /* 2 Pattern */
+    gd_seq_set_playing(&app.seq, 1);
+    old = app.preset; len = app.seq.pat.patLen;
+    for (b = 0; b < 44100 * 100 / 32; ++b) {
+        gd_app_audio(&app, l, r, 32);
+        if (app.preset != old) {
+            const float want = 2.0f * (float)len * 15.0f * 44100.0f / app.eng.bpm / 32.0f;
+            if (app.seq.currentStep != 0 || fabsf((float)(b - last) - want) > 1.01f) ++bad;
+            last = b; old = app.preset; ++n;
+            len = app.seq.pat.patLen;
+        }
+    }
+    printf("  AUTO: %d Wechsel in 100 s, falsch %d\n", n, bad);
+    CHECK(n > 5 && bad == 0, "AUTO: Wechselpunkt");
+    app.eng.g[GP_AUTO] = 1.0f; app.eng.g[GP_FADE] = 0.0f; old = app.preset;
+    for (b = 0; b < 44100 * 20 / 32; ++b) gd_app_audio(&app, l, r, 32);
+    CHECK(app.preset == old, "AUTO 2x FADE ohne FADE: kein Wechsel");
+    app.eng.g[GP_SOUND] = 1.0f; app.eng.parts[GD_KBD1].p[PF_ARP_ON] = 1.0f; app.eng.parts[GD_KBD1].p[PF_SLOT0 + 2] = 9.0f;
+    pat = app.seq.pat;
+    gd_preset_load(&app.seq, (old + 5) % 110);
+    CHECK(memcmp(&pat, &app.seq.pat, sizeof pat) == 0 && app.eng.parts[GD_KBD1].p[PF_ARP_ON] == 1.0f && app.eng.parts[GD_KBD1].p[PF_SLOT0 + 2] == 9.0f, "NUR KLANG: Noten geaendert");
+    CHECK(app.eng.g[GP_SOUND] == 1.0f, "NUR KLANG: Einstellung bleibt");
+    gd_app_init(&app2, 44100.0f);
+    gd_preset_load(&app2.seq, (old + 5) % 110);
+    for (b = 0; b < PF_A0; ++b) if (app.eng.parts[GD_KBD1].p[b] != app2.eng.parts[GD_KBD1].p[b]) { CHECK(0, "NUR KLANG: Klang nicht uebernommen"); break; }
+}
+
 /* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
 static void test_lfo2(void)
 {
@@ -491,6 +525,7 @@ int main(void)
     test_pattern_lfo();
     test_noise_gate();
     test_fade();
+    test_auto();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();
