@@ -40,15 +40,28 @@ enum {
 /* DUCKING auf dem in keinem Preset gesetzten PF_MOTION: so weit senkt die Bassdrum diesen Kanal ab, 0..1 = 0..24 dB bei
    GOODIZER 100 %, darunter anteilig; Standard 0 (aus) */
 #define PF_DUCK PF_MOTION
+/* Drums ohne Tonquelle belegen freie BS/LD-Felder: CP KLATSCHER (0..4 = 1..5) und ABSTAND (0..1 = 5..25 ms, Mitte 11 ms),
+   CH/OH/CY/C2 Mischung Metall/Rauschen (Mitte = beide voll) */
+#define PF_CLAPN PF_OSC1
+#define PF_CLAPGAP PF_OSCBAL
+#define PF_METALMIX PF_OSCBAL
+/* Drum-Arp: LAENGE (0 = bis zum naechsten Schlag, sonst Steps) auf dem bei Drums ungenutzten Akkord-Voicing */
+#define PF_ARP_LEN PF_CHORD_VOICING
+float gd_cut_time(float x);    /* GATE: 10 ms bis 2 s, 0 = offen */
+float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
 /* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 3): Stufe 0..74, gespeichert als Stufe / 74:
    0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
    Aeltere Einteilungen rechnet gd_preset.c beim Laden um: 1 = 7 Stufen (1..64 Viertel), 2 = 69 Stufen ohne Triolen */
 #define GD_BARSTEPS 74
+#define GD_BARTOP 80   /* 75..80: 2, 4 .. 64 Pattern (Wert k/74, also ueber 1) */
 #define GD_BAR1 11          /* Stufe fuer 1 Takt */
 #define GD_BARMODE 3.0f
+int gd_bar_step(float speed);   /* Reglerwert -> Stufe */
+extern float gd_pat_bars;       /* Pattern-Laenge in Takten, setzt der Sequencer */
 float gd_bar_rate(int k);   /* Durchlaeufe je Takt */
 /* LFO AN/AUS auf dem in keinem Preset gesetzten PF_START: 1 an (Standard), 0 aus; Tiefe und Tempo bleiben erhalten */
 #define PF_LFOON PF_START
+#define PF_LFOTOP (PF_MODLOOP + 1)   /* hoechstes Feld des LFOs + 1 */
 /* Zaehlt TEMPO von LFO (pm 0) bzw. PMOD (pm 1) in Takten? Beim Typ EG ist es immer die Huellkurvenzeit */
 float gd_powx(float b, float e);   /* b^e, log2(x): nicht eingesetzte Fassungen aus gd_dsp.c */
 float gd_log2x(float x);
@@ -61,6 +74,7 @@ enum {
     GP_FX1_TYPE, GP_FX1_E1, GP_FX1_E2, GP_FX2_TYPE, GP_FX2_E1, GP_FX2_E2, GP_FX3_TYPE, GP_FX3_E1, GP_FX3_E2,
     GP_LEVELMAX,   /* Kanalpegel 100 entspricht diesem Anteil (Headroom fuer Summe und Effekte), Standard 50 % */
     GP_MONO,       /* Ausgang: 0 stereo, 1 mono, 2 mono nur links, 3 mono nur rechts */
+    GP_CUT,        /* GATE: jeder Klang wird nach dieser Zeit geschlossen (gd_cut_time), 1 = offen */
     GP_COUNT
 };
 
@@ -114,14 +128,29 @@ typedef struct {
 
 typedef struct { float g, tb, is; } tube_k;   /* Roehrenstufe: Verstaerkung, Ruhelage, Ausgleich */
 
+/* zweiter LFO je Kanal: rechnet je Block einen Wert fuer den ganzen Kanal (Anfang a, Ende b), Ziele wie LFO 1.
+   q[]: Reglerwerte in dieser Reihenfolge, gespeichert als Preset-Datensatz 10 */
+enum { L2_TYPE = 0, L2_DEPTH, L2_SPEED, L2_DEST, L2_SYNC, L2_NOISE, L2_SINE, L2_BAR, L2_LOOP, L2_ON, L2_COUNT };
+extern const uint8_t gd_l2_field[L2_COUNT];   /* zugehoerige Felder von LFO 1 */
+float gd_l2_default(int f);
+typedef struct {
+    float q[L2_COUNT];
+    float ph, sh, sm, env, inc, envC, md, a, b, pLA, pRA;   /* pLA, pRA: Panorama am Blockanfang */
+    int8_t dest, type;   /* dest -1: aus */
+} gd_lfo2;
+
 typedef struct {
     gd_voice *v;      /* Zeiger in gd_engine.pool (gd_engine_bind); nv Stimmen */
     int nv;
+    gd_lfo2 *l2;      /* Zeiger in gd_engine.l2 */
     unsigned ageCtr;
     float p[PF_COUNT];
     /* abgeleitete Koeffizienten (gd_part_update) */
     float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, mufTwo, menvCoef, ampCoef, pmCoef, lbA, lbG;
     float lfoRate, plfoRate, cutBase, erBase, osc2Ratio, pitchRatio;
+    float mixT, mixN;   /* CLAP: Abstand und Ende der Klatscher (s); HH/CY: Anteil Metall und Rauschen (1 = voll) */
+    float arpX;         /* Drum-Arp: Tonhoehenfaktor - 1 (0 = PITCH) */
+    float clapCoef;     /* CLAP: Ausklang waehrend der Klatscher */
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
     uint32_t rng;
     uint8_t rolling;
@@ -186,8 +215,10 @@ typedef struct {
     int rollTrig;   /* intern: note_on kommt aus einer Roll-Wiederholung */
     int shed;   /* Ueberlaststufe (0 aus, 1: Release-Fahnen kuerzen, 2: zusaetzlich alte Stimmen/Drum-Fahnen), von aussen gesetzt */
     float g[GP_COUNT];
+    float cutT;        /* GATE in s, 0 = offen */
     gd_part parts[GD_PARTS];
     gd_voice pool[GD_POOL];
+    gd_lfo2 l2[12];   /* BD..C2, BS, LD; der letzte fuer Kanaele ohne LFO 2 (immer aus) */
     gd_fx fx[3];
     gd_good good;
     float mGain, mxl, myl, mxr, myr;
@@ -239,6 +270,7 @@ void gd_engine_update_part(gd_engine *e, int part);   /* nach Aenderung von Para
 /* mehrere Noten als eine Stimme (BS/LD: Akkord); Note-aus mit note[0] */
 void gd_engine_notes_on(gd_engine *e, int part, const int *note, int n, int vel127);
 void gd_engine_note_on(gd_engine *e, int part, int note, int vel127);
+void gd_engine_arp_hit(gd_engine *e, int part, int semi, int vel127);   /* Drum-Arp: ein Schlag, Halbtoene ueber PITCH */
 void gd_engine_note_off(gd_engine *e, int part, int note);
 void gd_engine_all_off(gd_engine *e);
 /* addiert n Stereo-Samples auf l/r */

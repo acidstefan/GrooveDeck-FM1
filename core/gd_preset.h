@@ -1,4 +1,4 @@
-/* GrooveDeck FM-1 - Werkspresets (440 in 22 Richtungen x 5 Untergruppen) und Kanal-Presets. */
+/* GrooveDeck FM-1 - Werkspresets (110: 22 Richtungen x 5 Unterstile) und Kanal-Presets. */
 #ifndef GD_PRESET_H
 #define GD_PRESET_H
 #include <stdint.h>
@@ -9,7 +9,12 @@ extern "C" {
 #endif
 
 typedef struct { uint8_t genre, sub; const char *name; uint32_t offset; } gd_preset_entry;
+#if GD_PRESETS_MINI
+typedef struct { const char *name; uint16_t offset; uint8_t part; } gd_chan_entry;   /* Platz im Abbild */
+#define GD_CHAN(p, n, o) { n, o, p }
+#else
 typedef struct { uint8_t part; const char *name; uint32_t offset; } gd_chan_entry;
+#endif
 
 extern const int gd_num_genres;
 extern const char *const gd_genre_names[];

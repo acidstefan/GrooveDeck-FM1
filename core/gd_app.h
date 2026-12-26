@@ -124,6 +124,8 @@ void gd_app_audio_voices(gd_app *a, gd_bus *bus, int n);
 /* Zeit fuer Meldungen weiterzaehlen (Bedien-Task) */
 void gd_app_tick(gd_app *a, int ms);
 /* gespeicherten Benutzerstand laden (z. B. beim Start aus dem Flash) */
+/* Reglerwerte des gewaehlten Kanals fuer die Seite d; auf den Seiten von LFO 2 stehen dessen Werte in den Feldern von LFO 1 */
+float *gd_ui_q(const gd_app *a);
 int gd_app_load_user(gd_app *a, const uint8_t *data, int len);
 
 /* Zeichenflaeche: ein Streifen des 240x240-Displays (RGB565). Zeilen y0 .. y0+h-1, Puffer h*240 Pixel. */

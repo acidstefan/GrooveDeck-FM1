@@ -91,10 +91,28 @@ int gd_app_load_user(gd_app *a, const uint8_t *data, int len)
 }
 
 /* --------------------------------------------------------------- Parameter */
+static int on_l2(const gd_app *a) { return a->page == PG_LFO && a->sub >= 2 && a->part != GD_ACCENT; }
+
+GD_COLD float *gd_ui_q(const gd_app *a)
+{
+    static float t[PF_LFOTOP];   /* nur die Felder von LFO 1 (und bis dahin) werden auf diesen Seiten gelesen */
+    const gd_part *P = &a->eng.parts[a->part];
+    int i;
+    if (!on_l2(a)) return (float *)P->p;
+    for (i = 0; i < L2_COUNT; ++i) t[gd_l2_field[i]] = P->l2->q[i];
+    return t;
+}
+/* auf den Seiten von LFO 2: geaenderte Werte zurueckschreiben */
+GD_COLD static void l2_store(gd_app *a, const float *q)
+{
+    int i;
+    if (on_l2(a)) for (i = 0; i < L2_COUNT; ++i) a->eng.parts[a->part].l2->q[i] = q[gd_l2_field[i]];
+}
+
 static float *pref(gd_app *a, const gd_pdesc *d)
 {
     if (d->scope == SC_GLOBAL) return &a->eng.g[d->field];
-    if (d->scope == SC_PART) return &a->eng.parts[a->part].p[d->field];
+    if (d->scope == SC_PART) return &gd_ui_q(a)[d->field];
     return 0;
 }
 
@@ -102,17 +120,17 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
 {
     switch (d->scope) {
         case SC_GLOBAL: return a->eng.g[d->field];
-        case SC_PART: return a->eng.parts[a->part].p[d->field];
+        case SC_PART: return gd_ui_q(a)[d->field];
         case SC_PATLEN: return (float)a->seq.pat.patLen;
         case SC_CHAN: return (float)a->chanSel[a->part];
         case SC_TRANSP: return (float)a->transpose;
         case SC_MODE: {   /* LFO zusaetzlich 4/5: BPM SYNC (ohne TAKT) */
-            const float *q = a->eng.parts[a->part].p;
+            const float *q = gd_ui_q(a);
             const int bar = q[d->field] > 0.5f, loop = q[d->field + 1] > 0.5f;
             return (float)(d->field == PF_MODBAR && !bar && q[PF_MODSYNC] > 0.5f ? 4 + loop : bar * 2 + loop);
         }
         case SC_LTYPE: {
-            const float *q = a->eng.parts[a->part].p;
+            const float *q = gd_ui_q(a);
             return q[PF_MODNOISE] > 0.5f ? 5.0f : (q[PF_MODSINE] > 0.5f ? 6.0f : q[PF_MODTYPE]);
         }
         default: return 0.0f;
@@ -123,38 +141,41 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
-    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(a->eng.parts[a->part].p, 1)) {
+    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(gd_ui_q(a), 1)) {
         /* eine Folge aus Takten und Hz; schnelles Drehen haelt an der Grenze an, langsames geht hinueber */
-        float *q = a->eng.parts[a->part].p;
-        const int k = gd_pmod_step(q), bar = k <= GD_BARSTEPS;
-        int n = gd_clampi(k + delta, 0, GD_BARSTEPS + 101);
-        if ((n <= GD_BARSTEPS) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARSTEPS : GD_BARSTEPS + 1;
-        q[PF_PMBAR] = n <= GD_BARSTEPS ? GD_BARMODE : 0.0f;
-        if (n <= GD_BARSTEPS) v = (float)n / (float)GD_BARSTEPS;
+        float *q = gd_ui_q(a);
+        const int k = gd_pmod_step(q), bar = k <= GD_BARTOP;
+        int n = gd_clampi(k + delta, 0, GD_BARTOP + 101);
+        if ((n <= GD_BARTOP) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARTOP : GD_BARTOP + 1;
+        q[PF_PMBAR] = n <= GD_BARTOP ? GD_BARMODE : 0.0f;
+        if (n <= GD_BARTOP) v = (float)n / (float)GD_BARSTEPS;
         else if (bar) v = 0.0f;
         else v = gd_clampf(v + 0.01f * (float)(n - k), 0.0f, 1.0f);
-    } else if (d->unit == U_MODSPD && gd_mod_bars(a->eng.parts[a->part].p, d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
-        v = (float)gd_clampi(gd_roundi(v * (float)GD_BARSTEPS) + delta, 0, GD_BARSTEPS) / (float)GD_BARSTEPS;
+    } else if (d->unit == U_MODSPD && gd_mod_bars(gd_ui_q(a), d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
+        v = (float)gd_clampi(gd_bar_step(v) + delta, 0, GD_BARTOP) / (float)GD_BARSTEPS;
     else if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
-        v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(gd_param_pos(a, d, v) + 0.01f * (float)delta, 0.0f, 1.0f)),
-                      gd_pdesc_lo(d), gd_pdesc_hi(d));
+    {
+        const float x = gd_param_pos(a, d, v);
+        float hi = gd_maxf(1.0f, gd_pdesc_hi(d));   /* RESO geht bis 200 % */
+        if (x < 0.995f && delta > 1) hi = 1.0f;     /* schnelles Drehen haelt bei 100 % an, erst danach pfeift der Filter */
+        v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(x + 0.01f * (float)delta, 0.0f, hi)), gd_pdesc_lo(d), gd_pdesc_hi(d));
+    }
     else if (d->kind == PK_TEMPO) v = gd_clampf((float)gd_roundi(v) + (float)delta, (float)d->lo, (float)d->hi);
     else if (d->scope == SC_CHAN) v = (float)gd_clampi(gd_roundi(v) + delta, 0, gd_chan_preset_count(a->part) - 1);
-    else if (d->scope == SC_PART && d->field == PF_MUFFLER) {   /* Anzeige nach Frequenz sortiert, gespeichert wie bisher */
-        static const uint8_t ord[13] = { 0, 3, 1, 4, 2, 5, 6, 7, 8, 9, 10, 11, 12 };
-        int i = 0;
-        while (i < 12 && ord[i] != gd_roundi(v)) ++i;
-        v = (float)ord[gd_clampi(i + delta, 0, 12)];
-    } else v = (float)gd_clampi(gd_roundi(v) + delta, d->lo, d->hi);
+    else {
+        const int n = gd_clampi(gd_param_index(d, v) + delta, d->lo, d->hi);
+        v = (float)(gd_param_order(d) ? gd_param_order(d)[n] : n);
+    }
     switch (d->scope) {
         case SC_GLOBAL:
         case SC_PART: {
             float *p = pref(a, d);
             *p = v;
+            if (d->scope == SC_PART) l2_store(a, p - d->field);
             if (d->scope == SC_PART && d->field == PF_CHORD_FORM && gd_roundi(v) < GA_FORMS) {
                 const int8_t *sl = gd_arp_form_slots(gd_roundi(v));
                 int i;
-                for (i = 0; i < GA_SLOTS; ++i) a->eng.parts[a->part].p[PF_SLOT0 + i] = (float)sl[i];
+                for (i = 0; i < GA_SLOTS; ++i) gd_ui_q(a)[PF_SLOT0 + i] = (float)sl[i];
             }
             if (d->scope == SC_PART) gd_engine_update_part(&a->eng, a->part);   /* nur dieser Kanal: spart Kern 1 beim Drehen */
             else gd_engine_update(&a->eng);
@@ -177,22 +198,24 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             a->seq.transpose = a->transpose = gd_roundi(v);
             break;
         case SC_MODE: {   /* LFO/PMOD MODUS: TAKT und LOOP in einem Regler */
-            float *q = a->eng.parts[a->part].p;
+            float *q = gd_ui_q(a);
             const int m = gd_roundi(v);
             if ((m == 2 || m == 3) && q[d->field] < 0.5f && !gd_mod_eg(q, d->field == PF_PMBAR))   /* Wechsel zu TAKT: bei 1 Takt anfangen (Hz-Werte passen nicht) */
                 q[d->field == PF_MODBAR ? PF_MODSPEED : PF_PMSPEED] = (float)GD_BAR1 / (float)GD_BARSTEPS;
             q[d->field] = m == 2 || m == 3 ? GD_BARMODE : 0.0f;
             q[d->field + 1] = (m & 1) ? 1.0f : 0.0f;
             if (d->field == PF_MODBAR) q[PF_MODSYNC] = m >= 4 ? 1.0f : 0.0f;
+            l2_store(a, q);
             gd_engine_update_part(&a->eng, a->part);
             break;
         }
         case SC_LTYPE: {   /* LFO-Form: 0..4 wie bisher, 5 NOISE, 6 SINUS (intern weiter als Schalter gespeichert) */
-            float *q = a->eng.parts[a->part].p;
+            float *q = gd_ui_q(a);
             const int t = gd_roundi(v);
             q[PF_MODNOISE] = t == 5 ? 1.0f : 0.0f;
             q[PF_MODSINE] = t == 6 ? 1.0f : 0.0f;
             if (t < 5) q[PF_MODTYPE] = (float)t;
+            l2_store(a, q);
             gd_engine_update_part(&a->eng, a->part);
             break;
         }
@@ -294,7 +317,7 @@ GD_COLD static void step_key(gd_app *a, int key)
             message(a, m);
         } else {
             a->part = p;
-            if (a->page == PG_ARP && !gd_is_kbd(p)) a->page = PG_HOME;
+            if (a->page == PG_ARP && p == GD_ACCENT) a->page = PG_HOME;
             message(a, gd_part_short(p));
         }
     }
@@ -337,7 +360,7 @@ GD_COLD static void key_event(gd_app *a, int key, int down)
 }
 
 /* SELECT: Kanal waehlen. Auf Seiten, die nur fuer manche Kanaele gelten, werden die anderen uebersprungen
-   (ARP: nur BS/LD; Kanal-, LFO-Seiten: ohne Accent-Spur) - man bleibt im Menue. */
+   (ARP-, Kanal-, LFO-Seiten: ohne Accent-Spur) - man bleibt im Menue. */
 GD_COLD static void select_part(gd_app *a, int delta)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
@@ -347,8 +370,7 @@ GD_COLD static void select_part(gd_app *a, int delta)
         int nx = cur + step, p;
         while (nx >= 0 && nx < 12) {
             p = order[nx];
-            if (a->page == PG_ARP && !gd_is_kbd(p)) { nx += step; continue; }
-            if ((a->page == PG_SEL || a->page == PG_LFO) && p == GD_ACCENT) { nx += step; continue; }
+            if ((a->page == PG_ARP || a->page == PG_SEL || a->page == PG_LFO) && p == GD_ACCENT) { nx += step; continue; }
             break;
         }
         if (nx < 0 || nx >= 12) break;
@@ -417,7 +439,7 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
         const int pg = pageOf[b], n = gd_page_count(pg, a->part);
         /* SEL blaettert zurueck (beim Loslassen, wegen SEL + SAVE), ENV vor; EDIT ist frei (EDIT + OCT: Step-Seite) */
         if (b == GB_SEL ? down || a->comboUsed[b] : !down) return;
-        if (pg == PG_ARP && !gd_is_kbd(a->part)) { message(a, "ARP nur fuer BS/LD"); return; }
+        if (pg == PG_ARP && a->part == GD_ACCENT) { message(a, "KEIN ARP FUER AC"); return; }
         if (a->page == pg) a->sub = (a->sub + (b == GB_SEL ? n - 1 : 1)) % n;   /* erneut druecken: naechste Seite */
         else { a->page = pg; a->sub = pg == PG_SEL && a->selSub < n ? a->selSub : 0; }   /* SEL: zuletzt benutzte Seite */
         return;
@@ -694,7 +716,7 @@ GD_COLD static void apply_events(gd_app *a)
         ++a->uiStamp;
     }
     if (!is_ui_part(a->part)) a->part = 0;
-    if (a->page == PG_ARP && !gd_is_kbd(a->part)) { a->page = PG_HOME; a->sub = 0; }
+    if (a->page == PG_ARP && a->part == GD_ACCENT) { a->page = PG_HOME; a->sub = 0; }
     if (a->sub >= gd_page_count(a->page, a->part)) a->sub = 0;
 }
 

@@ -38,13 +38,13 @@ GD_COLD const char *gd_arp_voicing_name(int i)
 }
 GD_COLD const char *gd_arp_grid_name(int i)
 {
-    static const char *n[6] = { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" };
-    return n[clampi(i, 0, 5)];
+    static const char *n[GA_GRIDS] = { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/4T", "1/32T" };   /* 6 und 7 spaeter dazu: alte Songs behalten ihre Nummern */
+    return n[clampi(i, 0, GA_GRIDS - 1)];
 }
 GD_COLD float gd_arp_grid_beats(int i)
 {
-    static const float g[6] = { 1.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f };
-    return g[clampi(i, 0, 5)];
+    static const float g[GA_GRIDS] = { 1.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f, 2.0f / 3.0f, 1.0f / 12.0f };
+    return g[clampi(i, 0, GA_GRIDS - 1)];
 }
 
 typedef struct { const char *name; int mode; const char *dsl; } style_def;
@@ -147,7 +147,7 @@ GD_COLD int gd_arp_chord_notes(const gd_arp_params *P, int key, int *out, int in
     return n;
 }
 
-GD_COLD void gd_arp_build_pool(const gd_arp_params *P, const int *held, int nHeld, gd_arp_pool *pool, int sorted)
+GD_COLD void gd_arp_build_pool(const gd_arp_params *P, const uint8_t *held, int nHeld, gd_arp_pool *pool, int sorted)
 {
     int base[GA_MAXPOOL], nb = 0, h, i, k, o, octs;
     for (h = 0; h < nHeld; ++h) {
