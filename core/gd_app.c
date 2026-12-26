@@ -91,10 +91,28 @@ int gd_app_load_user(gd_app *a, const uint8_t *data, int len)
 }
 
 /* --------------------------------------------------------------- Parameter */
+static int on_l2(const gd_app *a) { return a->page == PG_LFO && a->sub >= 2 && a->part != GD_ACCENT; }
+
+GD_COLD float *gd_ui_q(const gd_app *a)
+{
+    static float t[PF_LFOTOP];   /* nur die Felder von LFO 1 (und bis dahin) werden auf diesen Seiten gelesen */
+    const gd_part *P = &a->eng.parts[a->part];
+    int i;
+    if (!on_l2(a)) return (float *)P->p;
+    for (i = 0; i < L2_COUNT; ++i) t[gd_l2_field[i]] = P->l2->q[i];
+    return t;
+}
+/* auf den Seiten von LFO 2: geaenderte Werte zurueckschreiben */
+GD_COLD static void l2_store(gd_app *a, const float *q)
+{
+    int i;
+    if (on_l2(a)) for (i = 0; i < L2_COUNT; ++i) a->eng.parts[a->part].l2->q[i] = q[gd_l2_field[i]];
+}
+
 static float *pref(gd_app *a, const gd_pdesc *d)
 {
     if (d->scope == SC_GLOBAL) return &a->eng.g[d->field];
-    if (d->scope == SC_PART) return &a->eng.parts[a->part].p[d->field];
+    if (d->scope == SC_PART) return &gd_ui_q(a)[d->field];
     return 0;
 }
 
@@ -102,17 +120,17 @@ float gd_param_value(const gd_app *a, const gd_pdesc *d)
 {
     switch (d->scope) {
         case SC_GLOBAL: return a->eng.g[d->field];
-        case SC_PART: return a->eng.parts[a->part].p[d->field];
+        case SC_PART: return gd_ui_q(a)[d->field];
         case SC_PATLEN: return (float)a->seq.pat.patLen;
         case SC_CHAN: return (float)a->chanSel[a->part];
         case SC_TRANSP: return (float)a->transpose;
         case SC_MODE: {   /* LFO zusaetzlich 4/5: BPM SYNC (ohne TAKT) */
-            const float *q = a->eng.parts[a->part].p;
+            const float *q = gd_ui_q(a);
             const int bar = q[d->field] > 0.5f, loop = q[d->field + 1] > 0.5f;
             return (float)(d->field == PF_MODBAR && !bar && q[PF_MODSYNC] > 0.5f ? 4 + loop : bar * 2 + loop);
         }
         case SC_LTYPE: {
-            const float *q = a->eng.parts[a->part].p;
+            const float *q = gd_ui_q(a);
             return q[PF_MODNOISE] > 0.5f ? 5.0f : (q[PF_MODSINE] > 0.5f ? 6.0f : q[PF_MODTYPE]);
         }
         default: return 0.0f;
@@ -123,9 +141,9 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
 {
     float v = gd_param_value(a, d);
     a->dirty = 1;
-    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(a->eng.parts[a->part].p, 1)) {
+    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(gd_ui_q(a), 1)) {
         /* eine Folge aus Takten und Hz; schnelles Drehen haelt an der Grenze an, langsames geht hinueber */
-        float *q = a->eng.parts[a->part].p;
+        float *q = gd_ui_q(a);
         const int k = gd_pmod_step(q), bar = k <= GD_BARSTEPS;
         int n = gd_clampi(k + delta, 0, GD_BARSTEPS + 101);
         if ((n <= GD_BARSTEPS) != bar && (delta > 1 || delta < -1)) n = bar ? GD_BARSTEPS : GD_BARSTEPS + 1;
@@ -133,7 +151,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
         if (n <= GD_BARSTEPS) v = (float)n / (float)GD_BARSTEPS;
         else if (bar) v = 0.0f;
         else v = gd_clampf(v + 0.01f * (float)(n - k), 0.0f, 1.0f);
-    } else if (d->unit == U_MODSPD && gd_mod_bars(a->eng.parts[a->part].p, d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
+    } else if (d->unit == U_MODSPD && gd_mod_bars(gd_ui_q(a), d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
         v = (float)gd_clampi(gd_roundi(v * (float)GD_BARSTEPS) + delta, 0, GD_BARSTEPS) / (float)GD_BARSTEPS;
     else if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
     {
@@ -155,10 +173,11 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
         case SC_PART: {
             float *p = pref(a, d);
             *p = v;
+            if (d->scope == SC_PART) l2_store(a, p - d->field);
             if (d->scope == SC_PART && d->field == PF_CHORD_FORM && gd_roundi(v) < GA_FORMS) {
                 const int8_t *sl = gd_arp_form_slots(gd_roundi(v));
                 int i;
-                for (i = 0; i < GA_SLOTS; ++i) a->eng.parts[a->part].p[PF_SLOT0 + i] = (float)sl[i];
+                for (i = 0; i < GA_SLOTS; ++i) gd_ui_q(a)[PF_SLOT0 + i] = (float)sl[i];
             }
             if (d->scope == SC_PART) gd_engine_update_part(&a->eng, a->part);   /* nur dieser Kanal: spart Kern 1 beim Drehen */
             else gd_engine_update(&a->eng);
@@ -181,22 +200,24 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
             a->seq.transpose = a->transpose = gd_roundi(v);
             break;
         case SC_MODE: {   /* LFO/PMOD MODUS: TAKT und LOOP in einem Regler */
-            float *q = a->eng.parts[a->part].p;
+            float *q = gd_ui_q(a);
             const int m = gd_roundi(v);
             if ((m == 2 || m == 3) && q[d->field] < 0.5f && !gd_mod_eg(q, d->field == PF_PMBAR))   /* Wechsel zu TAKT: bei 1 Takt anfangen (Hz-Werte passen nicht) */
                 q[d->field == PF_MODBAR ? PF_MODSPEED : PF_PMSPEED] = (float)GD_BAR1 / (float)GD_BARSTEPS;
             q[d->field] = m == 2 || m == 3 ? GD_BARMODE : 0.0f;
             q[d->field + 1] = (m & 1) ? 1.0f : 0.0f;
             if (d->field == PF_MODBAR) q[PF_MODSYNC] = m >= 4 ? 1.0f : 0.0f;
+            l2_store(a, q);
             gd_engine_update_part(&a->eng, a->part);
             break;
         }
         case SC_LTYPE: {   /* LFO-Form: 0..4 wie bisher, 5 NOISE, 6 SINUS (intern weiter als Schalter gespeichert) */
-            float *q = a->eng.parts[a->part].p;
+            float *q = gd_ui_q(a);
             const int t = gd_roundi(v);
             q[PF_MODNOISE] = t == 5 ? 1.0f : 0.0f;
             q[PF_MODSINE] = t == 6 ? 1.0f : 0.0f;
             if (t < 5) q[PF_MODTYPE] = (float)t;
+            l2_store(a, q);
             gd_engine_update_part(&a->eng, a->part);
             break;
         }

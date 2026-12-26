@@ -1,5 +1,6 @@
 /* GrooveDeck FM-1 - Offline-Tests der hardwareunabhaengigen Teile (ohne Original-Plugin). */
 #include "gd_app.h"
+#include "gd_ui_params.h"
 #include "gd_input.h"
 #include "gd_math.h"
 #include <math.h>
@@ -166,6 +167,30 @@ static void test_drum_arp(void)
     CHECK(e.parts[2].arpX == 0.0f, "Drum ohne Arp: Tonhoehe wie PITCH");
 }
 
+/* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
+static void test_lfo2(void)
+{
+    uint8_t buf[4096];
+    float old[PF_COUNT];
+    const gd_pdesc *d;
+    float l[64] = { 0 }, r[64] = { 0 };
+    int n;
+    gd_app_init(&app, 44100.0f);
+    app.part = GD_KBD1; app.page = PG_LFO; app.sub = 2;
+    CHECK(gd_page_count(PG_LFO, GD_KBD1) == 4, "LFO: vier Seiten");
+    memcpy(old, app.eng.parts[GD_KBD1].p, sizeof old);
+    d = gd_page_param(PG_LFO, 2, GD_KBD1, 1);
+    CHECK(d && fabsf(gd_param_value(&app, d) - 0.5f) < 1e-6f, "LFO 2: Tiefe ab Werk 0");
+    gd_app_post_encoder(&app, GE_K1 + 1, 20);
+    gd_app_audio(&app, l, r, 64);
+    CHECK(app.eng.parts[GD_KBD1].l2->q[L2_DEPTH] > 0.5f, "LFO 2: Regler TIEFE wirkt nicht");
+    CHECK(memcmp(old, app.eng.parts[GD_KBD1].p, sizeof old) == 0, "LFO 2: Regler hat LFO 1 geaendert");
+    n = gd_preset_save(&app.seq, buf, sizeof buf);
+    gd_app_init(&app2, 44100.0f);
+    CHECK(n > 0 && gd_preset_load_data(&app2.seq, buf, n) == 0, "LFO 2: Laden");
+    CHECK(fabsf(app2.eng.parts[GD_KBD1].l2->q[L2_DEPTH] - app.eng.parts[GD_KBD1].l2->q[L2_DEPTH]) < 1e-4f, "LFO 2: nicht gesichert");
+}
+
 /* Startzustand ohne gespeicherten Song: Grundmodulation auf dem PMOD, abgeleitete Werte passen dazu */
 static void test_free_lfo(void)
 {
@@ -325,6 +350,7 @@ int main(void)
     test_save_load();
     test_seq_arp();
     test_free_lfo();
+    test_lfo2();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();

@@ -30,7 +30,7 @@ const char *gd_arp_grid_name(int i);
 float gd_arp_grid_beats(int i); /* in Vierteln */
 int gd_arp_style_code(int style, int step);
 int gd_arp_chord_notes(const gd_arp_params *P, int key, int *out, int inSlotOrder);
-void gd_arp_build_pool(const gd_arp_params *P, const int *held, int nHeld, gd_arp_pool *pool, int sorted);
+void gd_arp_build_pool(const gd_arp_params *P, const uint8_t *held, int nHeld, gd_arp_pool *pool, int sorted);
 gd_arp_out gd_arp_pick(long k, const gd_arp_pool *pool, const gd_arp_params *P, uint32_t *rng);
 
 #ifdef __cplusplus

@@ -103,7 +103,7 @@ GD_COLD static void drum_arp_run(gd_seq *s, float b1)
         gd_seq_read_arp(s, p, &A);
         g = gd_arp_grid_beats(A.grid);
         {
-            const int root = 48;   /* TOENE auch unter dem Grundton moeglich */
+            const uint8_t root = 48;   /* TOENE auch unter dem Grundton moeglich */
             gd_arp_out o;
             int i, n = 0;
             gd_arp_build_pool(&A, &root, 1, &pool, 1);
@@ -126,8 +126,8 @@ GD_COLD static void drum_arp_run(gd_seq *s, float b1)
 GD_COLD static void add_pending(gd_seq *s, int part, int note, float offBeat)
 {
     if (s->nPending >= (int)(sizeof s->pending / sizeof s->pending[0])) return;
-    s->pending[s->nPending].part = part;
-    s->pending[s->nPending].note = note;
+    s->pending[s->nPending].part = (uint8_t)part;
+    s->pending[s->nPending].note = (uint8_t)note;
     s->pending[s->nPending].offBeat = offBeat;
     ++s->nPending;
 }
@@ -286,7 +286,7 @@ GD_COLD static void process_arp(gd_seq *s, float b0, float b1)
                             break;
                         }
                     gd_engine_notes_on(s->eng, part, o.notes, o.n, vel);
-                    if (R->nOffs < 64) { R->offs[R->nOffs].note = note; R->offs[R->nOffs].offBeat = t + A.gate * g; ++R->nOffs; }
+                    if (R->nOffs < (int)(sizeof R->offs / sizeof R->offs[0])) { R->offs[R->nOffs].note = note; R->offs[R->nOffs].offBeat = t + A.gate * g; ++R->nOffs; }
                 }
             }
         }
