@@ -200,6 +200,8 @@ GD_COLD float gd_l2_default(int f)
     }
 }
 
+GD_COLD float gd_cut_time(float x) { return x > 0.995f ? 0.0f : 0.01f * gd_powx(200.0f, x * (1.0f / 0.99f)); }
+
 GD_COLD float gd_clap_gap(float x) { return 0.011f * gd_exp2((gd_clampf(x, 0.0f, 1.0f) - 0.5f) * 2.32192809f); }
 
 float gd_global_default(int id)
@@ -209,7 +211,7 @@ float gd_global_default(int id)
         case GP_GATE: return 0.5f;
         case GP_GOODON: return 1.0f;
         case GP_GOODAMT: return 0.3f;
-        case GP_GOODAUTO: return 1.0f;
+        case GP_GOODAUTO: case GP_CUT: return 1.0f;
         case GP_MASTERVOL: return 0.8f;
         case GP_LEVELMAX: return 0.5f;
         default: return 0.0f;
@@ -889,6 +891,7 @@ GD_COLD void gd_engine_update(gd_engine *e)
 {
     int p;
     e->bpm = gd_maxf(1.0f, e->g[GP_TEMPO]);
+    e->cutT = gd_cut_time(e->g[GP_CUT]);
     good_set(&e->good, e->g[GP_GOODON] > 0.5f, e->g[GP_GOODAMT], gd_roundi(e->g[GP_GOODSTYLE]), e->g[GP_GOODAUTO] > 0.5f);
     for (p = 0; p < GD_PARTS; ++p) if (p != GD_ACCENT) part_update(e, p);
     for (p = 0; p < 3; ++p)
@@ -1915,6 +1918,13 @@ GD_HOT static void render_voice_block(gd_engine *e, gd_part *P, int part, gd_voi
     }
 }
 
+/* GATE: Stimmen, deren letzter Anschlag laenger als t her ist, in ~5 ms schliessen */
+__attribute__((noinline)) GD_COLD static void gate_cut(gd_part *P, float t, int nv)
+{
+    int k;
+    for (k = 0; k < nv; ++k) if (P->v[k].active && P->v[k].kf <= 0.0f && P->v[k].t >= t) P->v[k].kf = 1.0f;
+}
+
 /* Ueberlastschutz: statt eines Aussetzers (Stille, Knacksen) werden die unauffaelligsten Stimmen in ~5 ms ausgeblendet.
    Stufe 1: ausklingende Keyboard-Stimmen (losgelassene Taste). Stufe 2: zusaetzlich je Keyboard-Part nur die zwei
    juengsten gehaltenen Stimmen und leise Drum-Fahnen (unter -20 dB). Bass und Lead verlieren nie ihre neueste Note. */
@@ -2083,6 +2093,7 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
             }
         }
         if (e->shed > 0) shed_part(e, P, part, nv);
+        if (e->cutT > 0.0f) gate_cut(P, e->cutT, nv);
         if (fxd < 0) lfo_run(e, P, e->beatPos, binc, c, &L, P->need);
         if (c != GD_BLK) { P->menvC = gd_powx(P->menvCoef, (float)c); P->pmC = gd_powx(P->pmCoef, (float)c); }
         b = P->p[PF_FXSEND] > 0.5f ? 1 + gd_clampi(gd_roundi(P->p[PF_FXSEL]), 0, 2) : 0;
