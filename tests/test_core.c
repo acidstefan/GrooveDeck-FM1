@@ -1,5 +1,6 @@
 /* GrooveDeck FM-1 - Offline-Tests der hardwareunabhaengigen Teile (ohne Original-Plugin). */
 #include "gd_app.h"
+#include "gd_ui_params.h"
 #include "gd_input.h"
 #include "gd_math.h"
 #include <math.h>
