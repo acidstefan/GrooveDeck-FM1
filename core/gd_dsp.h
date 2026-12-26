@@ -57,6 +57,7 @@ float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
 float gd_bar_rate(int k);   /* Durchlaeufe je Takt */
 /* LFO AN/AUS auf dem in keinem Preset gesetzten PF_START: 1 an (Standard), 0 aus; Tiefe und Tempo bleiben erhalten */
 #define PF_LFOON PF_START
+#define PF_LFOTOP (PF_MODLOOP + 1)   /* hoechstes Feld des LFOs + 1 */
 /* Zaehlt TEMPO von LFO (pm 0) bzw. PMOD (pm 1) in Takten? Beim Typ EG ist es immer die Huellkurvenzeit */
 float gd_powx(float b, float e);   /* b^e, log2(x): nicht eingesetzte Fassungen aus gd_dsp.c */
 float gd_log2x(float x);
@@ -122,9 +123,21 @@ typedef struct {
 
 typedef struct { float g, tb, is; } tube_k;   /* Roehrenstufe: Verstaerkung, Ruhelage, Ausgleich */
 
+/* zweiter LFO je Kanal: rechnet je Block einen Wert fuer den ganzen Kanal (Anfang a, Ende b), Ziele wie LFO 1.
+   q[]: Reglerwerte in dieser Reihenfolge, gespeichert als Preset-Datensatz 10 */
+enum { L2_TYPE = 0, L2_DEPTH, L2_SPEED, L2_DEST, L2_SYNC, L2_NOISE, L2_SINE, L2_BAR, L2_LOOP, L2_ON, L2_COUNT };
+extern const uint8_t gd_l2_field[L2_COUNT];   /* zugehoerige Felder von LFO 1 */
+float gd_l2_default(int f);
+typedef struct {
+    float q[L2_COUNT];
+    float ph, sh, sm, env, inc, envC, md, a, b, pLA, pRA;   /* pLA, pRA: Panorama am Blockanfang */
+    int8_t dest, type;   /* dest -1: aus */
+} gd_lfo2;
+
 typedef struct {
     gd_voice *v;      /* Zeiger in gd_engine.pool (gd_engine_bind); nv Stimmen */
     int nv;
+    gd_lfo2 *l2;      /* Zeiger in gd_engine.l2 */
     unsigned ageCtr;
     float p[PF_COUNT];
     /* abgeleitete Koeffizienten (gd_part_update) */
@@ -199,6 +212,7 @@ typedef struct {
     float g[GP_COUNT];
     gd_part parts[GD_PARTS];
     gd_voice pool[GD_POOL];
+    gd_lfo2 l2[12];   /* BD..C2, BS, LD; der letzte fuer Kanaele ohne LFO 2 (immer aus) */
     gd_fx fx[3];
     gd_good good;
     float mGain, mxl, myl, mxr, myr;

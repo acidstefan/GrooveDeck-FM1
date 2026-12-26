@@ -96,7 +96,7 @@ static const gd_ppage *const L_SEL_BD[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FIL
 static const gd_ppage *const L_SEL_CP[] = { &P_KANAL_CP, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
 static const gd_ppage *const L_SEL_HH[] = { &P_KANAL_HH, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
 static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZENT, &P_GLIDE };
-static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2 };
+static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2, &P_LFO, &P_LFO2 };   /* Seite 3 und 4: LFO 2 (gd_ui_q) */
 static const gd_ppage *const L_FX[] = { &P_FX1, &P_FX2, &P_FX3 };
 static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3 };
 static const gd_ppage *const L_ARP_D[] = { &P_ARP_D, &P_ARP2_D };
@@ -110,7 +110,7 @@ static const gd_ppage *const *pages_of(int page, int part, int *n)
     switch (page) {
         case PG_HOME: *n = 2; return kbd ? L_HOME_K : (part == 4 ? L_HOME_CP : L_HOME_D);
         case PG_SEL: *n = kbd ? 8 : 6; return kbd ? L_SEL_K : (part == 0 ? L_SEL_BD : (part == 4 ? L_SEL_CP : (part <= 3 ? L_SEL_D : L_SEL_HH)));
-        case PG_LFO: *n = 2; return L_LFO;
+        case PG_LFO: *n = 4; return L_LFO;
         case PG_FX: *n = 3; return L_FX;
         case PG_GLO: *n = 3; return L_GLO;
         case PG_ARP: *n = kbd ? 3 : 2; return kbd ? L_ARP : L_ARP_D;
@@ -138,6 +138,7 @@ GD_COLD const char *gd_page_title(int page, int sub, int part)
     int n;
     const gd_ppage *const *pg = pages_of(page, part, &n);
     if (!pg || sub < 0 || sub >= n) return gd_page_name(page);
+    if (page == PG_LFO) return sub < 2 ? "LFO 1" : "LFO 2";
     return pg[sub]->title;
 }
 
@@ -231,7 +232,7 @@ static void fmt_fx(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap
 
 __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_pdesc *d, float v, char *b, int cap)
 {
-    const float *q = a->eng.parts[a->part].p;
+    const float *q = gd_ui_q(a);
     switch (d->unit) {
         case U_PCT: gd_snprintf(b, (size_t)cap, "%d %%", gd_roundi(v * 100.0f)); return 1;
         case U_DB: fmt_db(b, cap, v); return 1;
@@ -246,7 +247,7 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
         case U_HZ: fmt_hz(b, cap, 20.0f * pw(1000.0f, v)); return 1;
         case U_BIP: {
             /* MOD TIEFE bei BS/LD mit Ziel TRANSPOSE: Halbtoene (100 % = 24) */
-            const int st = d->field == PF_MODDEPTH && gd_is_kbd(a->part) && gd_roundi(a->eng.parts[a->part].p[PF_MODDEST]) == 0;
+            const int st = d->field == PF_MODDEPTH && gd_is_kbd(a->part) && gd_roundi(q[PF_MODDEST]) == 0;
             const int p = gd_roundi((v - 0.5f) * (st ? 48.0f : 200.0f));
             gd_snprintf(b, (size_t)cap, p ? (st ? "%+d st" : "%+d %%") : (st ? "0 st" : "0 %%"), p);
             return 1;
@@ -377,8 +378,8 @@ GD_COLD float gd_param_from_pos(const gd_app *a, const gd_pdesc *d, float p)
 GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
 {
     float v = gd_param_value(a, d), lo = gd_pdesc_lo(d), hi = gd_pdesc_hi(d);
-    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(a->eng.parts[a->part].p, 1))
-        return (float)gd_pmod_step(a->eng.parts[a->part].p) / (float)(GD_BARSTEPS + 101);
+    if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(gd_ui_q(a), 1))
+        return (float)gd_pmod_step(gd_ui_q(a)) / (float)(GD_BARSTEPS + 101);
     if (curve_of(a, d)) return gd_param_pos(a, d, v) / (curve_of(a, d) == 6 ? 2.0f : 1.0f);
     if (d->kind == PK_CHAN) { hi = (float)(gd_chan_preset_count(a->part) - 1); if (v < 0.0f) return 0.0f; }
     if (hi <= lo) return 0.0f;

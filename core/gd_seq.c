@@ -286,7 +286,7 @@ GD_COLD static void process_arp(gd_seq *s, float b0, float b1)
                             break;
                         }
                     gd_engine_notes_on(s->eng, part, o.notes, o.n, vel);
-                    if (R->nOffs < 64) { R->offs[R->nOffs].note = note; R->offs[R->nOffs].offBeat = t + A.gate * g; ++R->nOffs; }
+                    if (R->nOffs < (int)(sizeof R->offs / sizeof R->offs[0])) { R->offs[R->nOffs].note = note; R->offs[R->nOffs].offBeat = t + A.gate * g; ++R->nOffs; }
                 }
             }
         }

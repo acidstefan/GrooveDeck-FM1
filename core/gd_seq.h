@@ -26,7 +26,7 @@ typedef struct {
     int held[16], nHeld, down, lastVel, wasOn;
     int seqLatch;    /* held[] stammt aus gesetzten Noten (ARP AUF = STEPS) */
     uint32_t rng;
-    gd_arp_off offs[64];
+    gd_arp_off offs[16];   /* je Rasterschritt eine Note, GATE hoechstens ein Schritt: selten mehr als zwei */
     int nOffs;
     int16_t user[GA_USER_STYLES][GA_STEPS];
 } gd_arp_rt;
@@ -44,7 +44,7 @@ typedef struct {
     uint16_t muteMask;
     uint16_t soloMask;   /* gesetzt: nur diese Kanaele (und die Accent-Spur) klingen */
     int transpose;       /* TRANSPOSE (Halbtoene) fuer die gesetzten BS/LD-Noten beim Abspielen */
-    gd_pending pending[96];
+    gd_pending pending[64];
     int nPending;
     gd_arp_rt arp[2];
     gd_drum_arp drum[9];

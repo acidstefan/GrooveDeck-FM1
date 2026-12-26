@@ -155,6 +155,9 @@ Drum-Arp: einstimmig, ein gesetzter Step startet den Lauf ab PITCH; ROLL ist sol
 |---|---|---|---|---|
 | 1 | MOD TYP | MOD TIEFE | MOD TEMPO | MOD ZIEL |
 | 2 | LFO MODUS | LFO AN/AUS | – | – |
+| 3, 4 | LFO 2, Aufteilung wie 1 und 2 | | | |
+
+LFO 2 hat dieselben Formen, Tempi und Ziele wie LFO 1. Haben beide dasselbe Ziel, addieren sie sich.
 
 ![Bildschirm und Bedienfeld-LEDs aus der PC-Simulation](docs/leds.png)
 
