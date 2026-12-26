@@ -51,7 +51,7 @@ if ($Mess) {   # Platz fuer den Messcode: ohne Kanal-Presets
     $mini = Join-Path $gd 'gd_presets_mini.c'
     $text = [IO.File]::ReadAllText($mini)
     $text = $text -replace 'gd_num_chan_presets = \d+;', 'gd_num_chan_presets = 0;'
-    $text = $text -replace '(?s)(gd_chan_presets\[\] = \{).*?\n\};', "`$1 { 0, `"`", 0 } };"
+    $text = $text -replace '(?s)(gd_chan_presets\[\] = \{).*?\n\};', "`$1 GD_CHAN(0, `"`", 0) };"
     $text = $text -replace '(?s)(gd_preset_blob\[\] = \{).*?\n\};', "`$1 0 };"
     $text = $text -replace 'gd_preset_blob_size = \d+', 'gd_preset_blob_size = 1' -replace 'gd_preset_blob_packed = \d+', 'gd_preset_blob_packed = 1'
     [IO.File]::WriteAllText($mini, $text, (New-Object Text.UTF8Encoding $false))
