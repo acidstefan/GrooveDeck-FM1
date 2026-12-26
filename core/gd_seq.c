@@ -50,7 +50,7 @@ GD_COLD void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
     P->hold = gd_roundi(q[PF_ARP_HOLD]) == 1;          /* ARP AUF: 0 Tasten, 1 Halten, 2 Steps */
     P->stepLatch = gd_roundi(q[PF_ARP_HOLD]) == 2;
     P->style = clampi(gd_roundi(q[PF_ARP_STYLE]), 0, (kbd ? GA_STYLES : GA_FACTORY) - 1);
-    P->grid = clampi(gd_roundi(q[PF_ARP_GRID]), 0, 5);
+    P->grid = clampi(gd_roundi(q[PF_ARP_GRID]), 0, GA_GRIDS - 1);
     P->octs = clampi(gd_roundi(q[PF_ARP_OCT]) + 1, 1, 4);
     P->gate = gd_clampf(q[PF_ARP_GATE], 0.05f, 1.0f);
     P->shuffle = gd_clampf(q[PF_ARP_SHUFFLE], 0.0f, 1.0f);
@@ -119,6 +119,10 @@ GD_COLD static void drum_arp_run(gd_seq *s, float b1)
         }
         /* SHUFFLE verschiebt jeden zweiten Ton */
         D->next += g + ((D->k & 1) ? -0.5f : 0.5f) * A.shuffle * g;
+        {   /* Triolen treffen die Steps nur gerundet: genau darauf legen, sonst klingt ein Ton knapp vor dem naechsten Schlag doppelt */
+            const float r = 0.25f * (float)gd_roundi(D->next * 4.0f);
+            if (gd_absf(D->next - r) < 0.002f) D->next = r;
+        }
         ++D->k;
     }
 }
@@ -203,7 +207,7 @@ GD_COLD void gd_seq_key(gd_seq *s, int part, int note, int vel, int on)
     else if (on) {
         if (is_muted(s, part)) return;
         if (drum_arp_on(s, part)) {   /* laeuft der Song, auf das naechste Raster */
-            const float g = gd_arp_grid_beats(clampi(gd_roundi(s->eng->parts[part].p[PF_ARP_GRID]), 0, 5));
+            const float g = gd_arp_grid_beats(gd_roundi(s->eng->parts[part].p[PF_ARP_GRID]));
             drum_arp_start(s, part, vel, s->playing ? (float)gd_ceill(s->beat / g) * g : s->arpFree, 1);
         } else emit(s, part, note, vel, 1);
     }

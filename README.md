@@ -140,7 +140,7 @@ REC während der Wiedergabe: Gespielte Noten (Tastatur oder MIDI) landen auf dem
 | ARP 1 | ARP | STYLE | GRID | OKTAVEN |
 | ARP 2 | TÖNE | LÄNGE (bis Schlag, 1–16 Steps) | SHUFFLE | AKZENT |
 
-Drum-Arp: einstimmig, ein gesetzter Step startet den Lauf ab PITCH; ROLL ist solange aus. RESO geht bei allen Kanälen bis
+GRID bei allen Arps: 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T. Drum-Arp: einstimmig, ein gesetzter Step startet den Lauf ab PITCH; ROLL ist solange aus. RESO geht bei allen Kanälen bis
 200 %; über 100 % schwingt der Filter selbst.
 
 | Bass/Lead | Regler 1 | Regler 2 | Regler 3 | Regler 4 |

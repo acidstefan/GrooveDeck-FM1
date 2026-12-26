@@ -162,6 +162,19 @@ static void test_drum_arp(void)
         CHECK(n == (k ? 4 : 16), "Drum-Arp: Zahl der Schlaege");
         CHECK(fabsf(top - (k ? 0.7818f : 1.0f)) < 0.001f, "Drum-Arp: hoechster Ton");
     }
+    for (k = 0; k < 8; ++k) {   /* alle Raster ueber 8 Durchlaeufe zu 4 Takten: genaue Zahl, kein Doppelschlag am Uebergang */
+        unsigned last;
+        gd_engine_init(&e, 44100.0f);
+        gd_seq_init(&s, &e);
+        q = e.parts[2].p;
+        q[PF_ARP_ON] = 1; q[PF_ARP_GRID] = (float)k;
+        s.pat.patLen = 64; s.pat.stepMask[2] = 1;
+        gd_engine_update(&e);
+        gd_seq_set_playing(&s, 1);
+        last = e.parts[2].ageCtr;
+        for (b = 0; b < 88190; ++b) gd_seq_advance(&s, 32);   /* knapp 128 Viertel bei 120 BPM */
+        CHECK((int)(e.parts[2].ageCtr - last) == gd_roundi(128.0f / gd_arp_grid_beats(k)), "Drum-Arp: Raster ungenau");
+    }
     q[PF_ARP_ON] = 0;
     gd_seq_key(&s, 2, 60, 100, 1);
     CHECK(e.parts[2].arpX == 0.0f, "Drum ohne Arp: Tonhoehe wie PITCH");

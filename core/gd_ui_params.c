@@ -79,8 +79,8 @@ static const gd_ppage P_GLO = { "GLOBAL", { { "TEMPO", SC_GLOBAL, PK_TEMPO, GP_T
 static const gd_ppage P_GLO2 = { "GOODIZER", { G("GOOD STIL", GP_GOODSTYLE, PK_CHOICE, 0, 4, N_STYLE), G("AUTO-PEGEL", GP_GOODAUTO, PK_SWITCH, 0, 1, N_ONOFF),
                                                GU("MASTER TUBE", GP_TUBEMASTER, 0, 1000, U_PCT), G("GOODIZER AN", GP_GOODON, PK_SWITCH, 0, 1, N_ONOFF) } };
 static const gd_ppage P_GLO3 = { "PEGEL", { { "KANAL 100 =", SC_GLOBAL, PK_PCT, GP_LEVELMAX, U_HEAD, 100, 1000, 0 }, G("AUSGANG", GP_MONO, PK_CHOICE, 0, 3, N_STEREO), NONE, NONE } };
-static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
-static const gd_ppage P_ARP_D = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, 5, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
+static const gd_ppage P_ARP = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_STYLES - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, GA_GRIDS - 1, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
+static const gd_ppage P_ARP_D = { "ARP", { SW("ARP", PF_ARP_ON, N_ONOFF), P("STYLE", PF_ARP_STYLE, PK_STYLE, 0, GA_FACTORY - 1, 0), P("GRID", PF_ARP_GRID, PK_GRID, 0, GA_GRIDS - 1, 0), P("OKTAVEN", PF_ARP_OCT, PK_INT, 0, 3, 0) } };
 static const gd_ppage P_ARP2_D = { "ARP 2", { P("TOENE", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS - 1, 0), { "LAENGE", SC_PART, PK_INT, PF_ARP_LEN, U_ALEN, 0, 16, 0 },
                                               U("SHUFFLE", PF_ARP_SHUFFLE, U_PCT), U("AKZENT", PF_ARP_ACCENT, U_PCT) } };
 static const gd_ppage P_CHORD = { "CHORD", { SW("CHORD", PF_CHORD_ON, N_ONOFF), P("AKKORD", PF_CHORD_FORM, PK_FORM, 0, GA_FORMS, 0),
@@ -375,9 +375,26 @@ GD_COLD float gd_param_from_pos(const gd_app *a, const gd_pdesc *d, float p)
     }
 }
 
+/* Werte, die am Regler anders geordnet sind als gespeichert (Frequenz bzw. Notenwert); 0: keine */
+GD_COLD const uint8_t *gd_param_order(const gd_pdesc *d)
+{
+    static const uint8_t muff[13] = { 0, 3, 1, 4, 2, 5, 6, 7, 8, 9, 10, 11, 12 }, grid[GA_GRIDS] = { 0, 6, 1, 2, 3, 4, 5, 7 };
+    return d->scope != SC_PART ? 0 : (d->field == PF_MUFFLER ? muff : (d->field == PF_ARP_GRID ? grid : 0));
+}
+GD_COLD int gd_param_index(const gd_pdesc *d, float v)
+{
+    const uint8_t *o = gd_param_order(d);
+    const int n = gd_roundi(v);
+    int i = 0;
+    if (!o) return n;
+    while (i < d->hi && o[i] != n) ++i;
+    return i;
+}
+
 GD_COLD float gd_param_norm(const gd_app *a, const gd_pdesc *d)
 {
     float v = gd_param_value(a, d), lo = gd_pdesc_lo(d), hi = gd_pdesc_hi(d);
+    if (gd_param_order(d)) v = (float)gd_param_index(d, v);
     if (d->unit == U_MODSPD && d->field == PF_PMSPEED && !gd_mod_eg(gd_ui_q(a), 1))
         return (float)gd_pmod_step(gd_ui_q(a)) / (float)(GD_BARSTEPS + 101);
     if (curve_of(a, d)) return gd_param_pos(a, d, v) / (curve_of(a, d) == 6 ? 2.0f : 1.0f);
