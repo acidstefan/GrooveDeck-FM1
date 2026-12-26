@@ -40,6 +40,12 @@ enum {
 /* DUCKING auf dem in keinem Preset gesetzten PF_MOTION: so weit senkt die Bassdrum diesen Kanal ab, 0..1 = 0..24 dB bei
    GOODIZER 100 %, darunter anteilig; Standard 0 (aus) */
 #define PF_DUCK PF_MOTION
+/* Drums ohne Tonquelle belegen freie BS/LD-Felder: CP KLATSCHER (0..4 = 1..5) und ABSTAND (0..1 = 5..25 ms, Mitte 11 ms),
+   CH/OH/CY/C2 Mischung Metall/Rauschen (Mitte = beide voll) */
+#define PF_CLAPN PF_OSC1
+#define PF_CLAPGAP PF_OSCBAL
+#define PF_METALMIX PF_OSCBAL
+float gd_clap_gap(float x);   /* ABSTAND in Sekunden */
 /* TEMPO von LFO/PMOD im TAKT-Modus (PF_MODBAR/PF_PMBAR = 3): Stufe 0..74, gespeichert als Stufe / 74:
    0..11 = 1/32T 1/32 1/16T 1/16 1/8T 1/8 1/4T 1/4 1/2T 1/2 1/1T 1/1 (T: Triole, 2/3 der Laenge), 12..74 = 2, 3 .. 64 Takte.
    Aeltere Einteilungen rechnet gd_preset.c beim Laden um: 1 = 7 Stufen (1..64 Viertel), 2 = 69 Stufen ohne Triolen */
@@ -122,6 +128,8 @@ typedef struct {
     /* abgeleitete Koeffizienten (gd_part_update) */
     float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, mufTwo, menvCoef, ampCoef, pmCoef, lbA, lbG;
     float lfoRate, plfoRate, cutBase, erBase, osc2Ratio, pitchRatio;
+    float mixT, mixN;   /* CLAP: Abstand und Ende der Klatscher (s); HH/CY: Anteil Metall und Rauschen (1 = voll) */
+    float clapCoef;     /* CLAP: Ausklang waehrend der Klatscher */
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
     uint32_t rng;
     uint8_t rolling;

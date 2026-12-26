@@ -4,6 +4,8 @@
    Bauen und erzeugen (vom Repo aus):
      cc -O1 -Icore -o /tmp/demo_acid tools/demo_acid.c (dazu alle .c aus core) -lm && /tmp/demo_acid > web/gd_demo.h
 
+   Hinweis: braucht den Preset-Satz vor dem Umbau auf 110 Songs (Commit 7c9e3f7, Preset 76); web/gd_demo.h bleibt gueltig.
+
    Grundlage sind die Drum-Klaenge von "Hardfloor Rave" (Acid / Rave Acid); Pattern, Bass, Lead, LFOs und Effekte
    sind neu. */
 #include "gd_preset.h"

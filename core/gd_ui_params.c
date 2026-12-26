@@ -10,6 +10,7 @@ static const char *const N_MDEST[GD_MDEST_N] = { "PITCH", "CUTOFF", "AMP", "PAN"
 static const char *const N_WAVE[] = { "SAW", "SQR", "TRI" };
 static const char *const N_OSCMOD[] = { "AUS", "RING", "SYNC", "CROSS" };
 static const char *const N_SRC[] = { "SAMPLE", "SINUS", "DREIECK" };
+static const char *const N_CLAPN[] = { "1", "2", "3", "4", "5" };
 static const char *const N_ONOFF[] = { "AUS", "AN" };
 static const char *const N_FXTYPE[] = { "REVERB", "SYNC DLY", "SHORT DLY", "MOD DLY", "GRAIN", "CHO/FLG", "PHASER", "RING MOD",
                                         "TALK MOD", "PITCH", "COMP", "DIST", "DECIM", "EQ", "LPF", "HPF" };
@@ -42,13 +43,17 @@ typedef struct { const char *title; gd_pdesc k[4]; } gd_ppage;
 #define NONE { 0, SC_NONE, 0, 0, 0, 0, 0, 0 }
 
 static const gd_ppage P_SPUR_D = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), U("PITCH", PF_PITCH, U_PITCH), U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
+static const gd_ppage P_SPUR_CP = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), U("ABSTAND", PF_CLAPGAP, U_GAP), U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
 static const gd_ppage P_SPUR_K = { "SPUREN", { U("LEVEL", PF_LEVEL, U_DB), { "TRANSPOSE", SC_TRANSP, PK_INT, 0, -36, 36, 0, U_ST }, U("CUTOFF", PF_CUTOFF, U_HZ), U("RESO", PF_RESO, U_PCT) } };
 static const gd_ppage P_MIXER = { "MIXER", { U("LEVEL", PF_LEVEL, U_DB), U("PAN", PF_PAN, U_PAN), SW("FX SEND", PF_FXSEND, N_ONOFF), CH("FX WAHL", PF_FXSEL, 2, N_FXSEL) } };
 /* SEL-Seiten (SEL zurueck, ENV vor). Drums: 6 Seiten; Bass/Lead: 8, ab PMOD dieselbe Reihenfolge, eine Seite weiter hinten */
 #define K_PRESET { "KANAL-PRESET", SC_CHAN, PK_CHAN, 0, 0, 99, 0, 0 }
 #define K_ACC U("ACC SWEEP", PF_ACCSWEEP, U_PCT), U("ACC DECAY", PF_ACCDECAY, U_BIP), CH("SWEEP TEMPO", PF_SWEEPSPD, 2, N_SWEEP)
 #define K_GOOD GU("GOODIZER", GP_GOODAMT, 0, 1000, U_PCT)
-static const gd_ppage P_KANAL = { "KANAL", { K_PRESET, CH("QUELLE", PF_SRC, 2, N_SRC), U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME) } };
+static const gd_ppage P_KANAL = { "KANAL", { K_PRESET, P("QUELLE", PF_SRC, PK_CHOICE, 1, 2, N_SRC), U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME) } };
+/* ohne Tonquelle: CLAP (Rauschen in Klatschern) und Becken (Metall plus Rauschen) */
+static const gd_ppage P_KANAL_CP = { "KANAL", { K_PRESET, CH("KLATSCHER", PF_CLAPN, 4, N_CLAPN), U("ABSTAND", PF_CLAPGAP, U_GAP), U("AMP DECAY", PF_AMPDECAY, U_TIME) } };
+static const gd_ppage P_KANAL_HH = { "KANAL", { K_PRESET, U("MET/RAUSCHEN", PF_METALMIX, U_BAL), U("PITCH", PF_PITCH, U_PITCH), U("AMP DECAY", PF_AMPDECAY, U_TIME) } };
 /* PMOD laeuft immer als Loop (EG einmal je Note); TEMPO: erst Takte 1/32..64, danach Hz auf demselben Regler */
 static const gd_ppage P_PMOD = { "PMOD", { CH("PMOD TYP", PF_PMTYPE, 6, N_PMTYPE), U("PMOD TIEFE", PF_PMDEPTH, U_BIP), U("PMOD TEMPO", PF_PMSPEED, U_MODSPD),
                                            U("LOW BOOST", PF_LOWBOOST, U_PCT) } };
@@ -80,9 +85,12 @@ static const gd_ppage P_ARP2 = { "ARP 2", { CH("ARP AUF", PF_ARP_HOLD, 2, N_ARPS
                                             P("AKKORD-SCHR.", PF_CHORD_LEN, PK_INT, 0, 7, 0) } };
 
 static const gd_ppage *const L_HOME_D[] = { &P_SPUR_D, &P_MIXER };
+static const gd_ppage *const L_HOME_CP[] = { &P_SPUR_CP, &P_MIXER };
 static const gd_ppage *const L_HOME_K[] = { &P_SPUR_K, &P_MIXER };
 static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
 static const gd_ppage *const L_SEL_BD[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK_BD, &P_AKZ_D };
+static const gd_ppage *const L_SEL_CP[] = { &P_KANAL_CP, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
+static const gd_ppage *const L_SEL_HH[] = { &P_KANAL_HH, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
 static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZENT, &P_GLIDE };
 static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2 };
 static const gd_ppage *const L_FX[] = { &P_FX1, &P_FX2, &P_FX3 };
@@ -95,8 +103,8 @@ static const gd_ppage *const *pages_of(int page, int part, int *n)
     *n = 0;
     if (part == GD_ACCENT && page != PG_HOME && page != PG_GLO && page != PG_FX) return 0; /* Accent-Spur hat keinen Klang */
     switch (page) {
-        case PG_HOME: *n = 2; return kbd ? L_HOME_K : L_HOME_D;
-        case PG_SEL: *n = kbd ? 8 : 6; return kbd ? L_SEL_K : (part ? L_SEL_D : L_SEL_BD);
+        case PG_HOME: *n = 2; return kbd ? L_HOME_K : (part == 4 ? L_HOME_CP : L_HOME_D);
+        case PG_SEL: *n = kbd ? 8 : 6; return kbd ? L_SEL_K : (part == 0 ? L_SEL_BD : (part == 4 ? L_SEL_CP : (part <= 3 ? L_SEL_D : L_SEL_HH)));
         case PG_LFO: *n = 2; return L_LFO;
         case PG_FX: *n = 3; return L_FX;
         case PG_GLO: *n = 3; return L_GLO;
@@ -245,6 +253,7 @@ __attribute__((noinline)) GD_COLD static int fmt_unit(const gd_app *a, const gd_
             return 1;
         case U_OSC2: { const int st = gd_roundi(12.0f * (-1.0f + 5.0f * v)); gd_snprintf(b, (size_t)cap, st ? "%+d st" : "0 st", st); return 1; }
         case U_GLIDE: gd_snprintf(b, (size_t)cap, "%d ms", gd_roundi(v * 500.0f)); return 1;
+        case U_GAP: gd_snprintf(b, (size_t)cap, "%.1d ms", gd_roundi(gd_clap_gap(v) * 10000.0f)); return 1;
         case U_BAL: { const int x = gd_roundi(v * 100.0f); gd_snprintf(b, (size_t)cap, "%d/%d", 100 - x, x); return 1; }
         case U_MODSPD: {   /* MOD TEMPO und PMOD TEMPO: Takte, Notenwert (BPM SYNC), Huellkurvenzeit oder Hz */
             const int pm = d->field == PF_PMSPEED;

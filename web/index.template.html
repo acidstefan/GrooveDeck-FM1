@@ -37,6 +37,7 @@
   <select id="min" hidden></select>
   <button id="mlearn" hidden>Lernen</button>
   <button id="mclear" hidden>Zuordnungen löschen</button>
+  <select id="song" title="110 Songs, nach Richtungen geordnet"><option value="">Song wählen (nach Start)</option></select>
   <select id="demo" title="Fertige Songs zum Anhören und Senden"><option value="0">Demo: Acid Techno 64 (64 Steps, alle LFOs)</option><option value="1">Lasttest: Acid Techno 64, alle Drums live gerechnet</option></select>
   <button id="demoLoad">Demo laden</button>
   <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1">Klang aufs FM-1 senden</button>
@@ -379,7 +380,8 @@ document.getElementById("msend").onclick = async ev => {
   btn.disabled = false;
 };
 /* ---------- Stand vom FM-1 holen, als Datei sichern und oeffnen */
-const stName = () => { let p = ex.web_state_name(), r = ""; const m = new Uint8Array(ex.memory.buffer); while (m[p]) r += String.fromCharCode(m[p++]); return r; };
+const cStr = p => { let r = ""; const m = new Uint8Array(ex.memory.buffer); while (m[p]) r += String.fromCharCode(m[p++]); return r; };
+const stName = () => cStr(ex.web_state_name());
 function stLoad(bytes) {
   new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), bytes.length).set(bytes);
   if (ex.web_state_load(bytes.length) !== 0) throw new Error("Daten sind unvollständig oder defekt");
@@ -505,6 +507,23 @@ $e("edChord").onclick = () => {
   ex.web_part_set(p, ex.web_const(7), 1);
 };
 edBuild();
+/* Songliste: Richtung als Gruppe, Unterstil und Name als Eintrag; Auswahl laedt sofort */
+function songList() {
+  const sel = $e("song"); let g = null;
+  sel.innerHTML = '<option value="">Song wählen …</option>';
+  for (let i = 0; i < ex.web_song_count(); i++) {
+    const n = cStr(ex.web_song_genre(i));
+    if (!g || g.label !== n) { g = document.createElement("optgroup"); g.label = n; sel.append(g); }
+    g.append(new Option(cStr(ex.web_song_sub(i)) + ": " + cStr(ex.web_song_name(i)), i));
+  }
+}
+$e("song").onchange = ev => {
+  if (!ex || ev.target.value === "") return;
+  const r = ex.web_song_load(Number(ev.target.value));
+  mstat(r === 0 ? "Song geladen – PLAY (Leertaste) zum Anhören, dann „Klang aufs FM-1 senden“." : "Song konnte nicht geladen werden (" + r + ").");
+  ev.target.blur();   /* Tastatur spielt wieder das Geraet */
+  edRead();
+};
 $e("demoLoad").onclick = () => {
   if (!ex) { mstat("Erst oben auf Start klicken."); return; }
   const r = ex.web_demo_load(Number($e("demo").value));
@@ -514,7 +533,7 @@ $e("demoLoad").onclick = () => {
 
 document.getElementById("start").addEventListener("click", async ev => {
   ev.currentTarget.remove();
-  try { await boot(); edRead(); } catch (err) { document.getElementById("help").textContent = "Fehler beim Start: " + err; }
+  try { await boot(); songList(); edRead(); } catch (err) { document.getElementById("help").textContent = "Fehler beim Start: " + err; }
 });
 </script>
 </body>
