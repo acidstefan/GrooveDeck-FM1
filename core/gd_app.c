@@ -136,8 +136,12 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
     } else if (d->unit == U_MODSPD && gd_mod_bars(a->eng.parts[a->part].p, d->field == PF_PMSPEED))   /* Takte: eine Stufe je Raste */
         v = (float)gd_clampi(gd_roundi(v * (float)GD_BARSTEPS) + delta, 0, GD_BARSTEPS) / (float)GD_BARSTEPS;
     else if (d->kind == PK_CONT || d->kind == PK_PCT)   /* in der Position der Reglerkurve schrittweise */
-        v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(gd_param_pos(a, d, v) + 0.01f * (float)delta, 0.0f, 1.0f)),
-                      gd_pdesc_lo(d), gd_pdesc_hi(d));
+    {
+        const float x = gd_param_pos(a, d, v);
+        float hi = gd_maxf(1.0f, gd_pdesc_hi(d));   /* RESO geht bis 200 % */
+        if (x < 0.995f && delta > 1) hi = 1.0f;     /* schnelles Drehen haelt bei 100 % an, erst danach pfeift der Filter */
+        v = gd_clampf(gd_param_from_pos(a, d, gd_clampf(x + 0.01f * (float)delta, 0.0f, hi)), gd_pdesc_lo(d), gd_pdesc_hi(d));
+    }
     else if (d->kind == PK_TEMPO) v = gd_clampf((float)gd_roundi(v) + (float)delta, (float)d->lo, (float)d->hi);
     else if (d->scope == SC_CHAN) v = (float)gd_clampi(gd_roundi(v) + delta, 0, gd_chan_preset_count(a->part) - 1);
     else if (d->scope == SC_PART && d->field == PF_MUFFLER) {   /* Anzeige nach Frequenz sortiert, gespeichert wie bisher */
@@ -294,7 +298,7 @@ GD_COLD static void step_key(gd_app *a, int key)
             message(a, m);
         } else {
             a->part = p;
-            if (a->page == PG_ARP && !gd_is_kbd(p)) a->page = PG_HOME;
+            if (a->page == PG_ARP && p == GD_ACCENT) a->page = PG_HOME;
             message(a, gd_part_short(p));
         }
     }
@@ -337,7 +341,7 @@ GD_COLD static void key_event(gd_app *a, int key, int down)
 }
 
 /* SELECT: Kanal waehlen. Auf Seiten, die nur fuer manche Kanaele gelten, werden die anderen uebersprungen
-   (ARP: nur BS/LD; Kanal-, LFO-Seiten: ohne Accent-Spur) - man bleibt im Menue. */
+   (ARP-, Kanal-, LFO-Seiten: ohne Accent-Spur) - man bleibt im Menue. */
 GD_COLD static void select_part(gd_app *a, int delta)
 {
     static const int order[12] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, GD_ACCENT, GD_KBD1, GD_KBD2 };
@@ -347,8 +351,7 @@ GD_COLD static void select_part(gd_app *a, int delta)
         int nx = cur + step, p;
         while (nx >= 0 && nx < 12) {
             p = order[nx];
-            if (a->page == PG_ARP && !gd_is_kbd(p)) { nx += step; continue; }
-            if ((a->page == PG_SEL || a->page == PG_LFO) && p == GD_ACCENT) { nx += step; continue; }
+            if ((a->page == PG_ARP || a->page == PG_SEL || a->page == PG_LFO) && p == GD_ACCENT) { nx += step; continue; }
             break;
         }
         if (nx < 0 || nx >= 12) break;
@@ -417,7 +420,7 @@ GD_COLD static void button_event(gd_app *a, int b, int down)
         const int pg = pageOf[b], n = gd_page_count(pg, a->part);
         /* SEL blaettert zurueck (beim Loslassen, wegen SEL + SAVE), ENV vor; EDIT ist frei (EDIT + OCT: Step-Seite) */
         if (b == GB_SEL ? down || a->comboUsed[b] : !down) return;
-        if (pg == PG_ARP && !gd_is_kbd(a->part)) { message(a, "ARP nur fuer BS/LD"); return; }
+        if (pg == PG_ARP && a->part == GD_ACCENT) { message(a, "KEIN ARP FUER AC"); return; }
         if (a->page == pg) a->sub = (a->sub + (b == GB_SEL ? n - 1 : 1)) % n;   /* erneut druecken: naechste Seite */
         else { a->page = pg; a->sub = pg == PG_SEL && a->selSub < n ? a->selSub : 0; }   /* SEL: zuletzt benutzte Seite */
         return;
@@ -694,7 +697,7 @@ GD_COLD static void apply_events(gd_app *a)
         ++a->uiStamp;
     }
     if (!is_ui_part(a->part)) a->part = 0;
-    if (a->page == PG_ARP && !gd_is_kbd(a->part)) { a->page = PG_HOME; a->sub = 0; }
+    if (a->page == PG_ARP && a->part == GD_ACCENT) { a->page = PG_HOME; a->sub = 0; }
     if (a->sub >= gd_page_count(a->page, a->part)) a->sub = 0;
 }
 

@@ -44,19 +44,19 @@ GD_COLD void gd_seq_arp_user_reset(gd_seq *s)
 GD_COLD void gd_seq_read_arp(const gd_seq *s, int part, gd_arp_params *P)
 {
     const float *q = s->eng->parts[part].p;
-    const int kp = part - GD_KBD1;
+    const int kbd = gd_is_kbd(part), kp = kbd ? part - GD_KBD1 : 0;
     int i;
     P->arpOn = q[PF_ARP_ON] > 0.5f;
     P->hold = gd_roundi(q[PF_ARP_HOLD]) == 1;          /* ARP AUF: 0 Tasten, 1 Halten, 2 Steps */
     P->stepLatch = gd_roundi(q[PF_ARP_HOLD]) == 2;
-    P->style = clampi(gd_roundi(q[PF_ARP_STYLE]), 0, GA_STYLES - 1);
+    P->style = clampi(gd_roundi(q[PF_ARP_STYLE]), 0, (kbd ? GA_STYLES : GA_FACTORY) - 1);
     P->grid = clampi(gd_roundi(q[PF_ARP_GRID]), 0, 5);
     P->octs = clampi(gd_roundi(q[PF_ARP_OCT]) + 1, 1, 4);
     P->gate = gd_clampf(q[PF_ARP_GATE], 0.05f, 1.0f);
     P->shuffle = gd_clampf(q[PF_ARP_SHUFFLE], 0.0f, 1.0f);
     P->accent = gd_clampf(q[PF_ARP_ACCENT], 0.0f, 1.0f);
-    P->chordOn = q[PF_CHORD_ON] > 0.5f;
-    P->voicing = clampi(gd_roundi(q[PF_CHORD_VOICING]), 0, GA_VOICINGS - 1);
+    P->chordOn = !kbd || q[PF_CHORD_ON] > 0.5f;   /* Drums: TOENE nacheinander, nie zugleich */
+    P->voicing = kbd ? clampi(gd_roundi(q[PF_CHORD_VOICING]), 0, GA_VOICINGS - 1) : 0;
     P->slotLen = clampi(gd_roundi(q[PF_CHORD_LEN]) + 1, 1, GA_SLOTS);
     for (i = 0; i < GA_SLOTS; ++i) P->slots[i] = clampi(gd_roundi(q[PF_SLOT0 + i]), -12, 24);
     for (i = 0; i < GA_STEPS; ++i)
@@ -74,6 +74,53 @@ GD_COLD static void emit(gd_seq *s, int part, int note, int vel, int on)
 {
     if (on) gd_engine_note_on(s->eng, part, note, vel);
     else gd_engine_note_off(s->eng, part, note);
+}
+
+/* ---------------------------------------------------------------- Drum-Arp (einstimmig) */
+static int drum_arp_on(const gd_seq *s, int part) { return part <= 8 && s->eng->parts[part].p[PF_ARP_ON] > 0.5f; }
+
+/* Lauf ab Zeit t0 starten; live: von Hand gespielt, endet ohne LAENGE beim Loslassen */
+GD_COLD static void drum_arp_start(gd_seq *s, int part, int vel, float t0, int live)
+{
+    gd_drum_arp *D = &s->drum[part];
+    const int len = clampi(gd_roundi(s->eng->parts[part].p[PF_ARP_LEN]), 0, 16);
+    D->next = t0;
+    D->end = len ? t0 + 0.25f * (float)len - 0.001f : -1.0f;
+    D->on = 1; D->vel = (uint8_t)vel; D->live = (uint8_t)live; D->k = 0;
+}
+
+GD_COLD static void drum_arp_run(gd_seq *s, float b1)
+{
+    int p;
+    for (p = 0; p < 9; ++p) {
+        gd_drum_arp *D = &s->drum[p];
+        gd_arp_params A;
+        gd_arp_pool pool;
+        float g;
+        if (!D->on) continue;
+        if (!drum_arp_on(s, p) || is_muted(s, p) || (D->end >= 0.0f && D->next >= D->end)) { D->on = 0; continue; }
+        if (D->next >= b1) continue;   /* der haeufigste Fall: nichts faellig */
+        gd_seq_read_arp(s, p, &A);
+        g = gd_arp_grid_beats(A.grid);
+        {
+            const int root = 48;   /* TOENE auch unter dem Grundton moeglich */
+            gd_arp_out o;
+            int i, n = 0;
+            gd_arp_build_pool(&A, &root, 1, &pool, 1);
+            for (i = 0; i < pool.n; ++i) if (!n || pool.note[i] != pool.note[n - 1]) pool.note[n++] = pool.note[i];   /* Oktavton nicht doppelt */
+            pool.n = n;
+            o = gd_arp_pick(D->k, &pool, &A, &s->arp[1].rng);
+            if (o.n > 0) {
+                /* Styles mit ganzen Akkorden (Chord, Offbeat, Trance Gate): deren Toene der Reihe nach */
+                const int note = o.n > 1 ? pool.note[D->k % pool.n] : o.notes[0];
+                const float v = o.acc ? (float)D->vel + A.accent * (127.0f - (float)D->vel) : (float)D->vel * (1.0f - 0.35f * A.accent);
+                gd_engine_arp_hit(s->eng, p, note - root, clampi(gd_roundi(v), 1, 127));
+            }
+        }
+        /* SHUFFLE verschiebt jeden zweiten Ton */
+        D->next += g + ((D->k & 1) ? -0.5f : 0.5f) * A.shuffle * g;
+        ++D->k;
+    }
 }
 
 GD_COLD static void add_pending(gd_seq *s, int part, int note, float offBeat)
@@ -153,7 +200,14 @@ GD_COLD void gd_seq_key(gd_seq *s, int part, int note, int vel, int on)
 {
     if (part < 0 || part >= GD_PARTS || part == GD_ACCENT) return;
     if (gd_is_kbd(part)) kbd_in(s, part, note, vel, on, 0);
-    else if (on) { if (!is_muted(s, part)) emit(s, part, note, vel, 1); }
+    else if (on) {
+        if (is_muted(s, part)) return;
+        if (drum_arp_on(s, part)) {   /* laeuft der Song, auf das naechste Raster */
+            const float g = gd_arp_grid_beats(clampi(gd_roundi(s->eng->parts[part].p[PF_ARP_GRID]), 0, 5));
+            drum_arp_start(s, part, vel, s->playing ? (float)gd_ceill(s->beat / g) * g : s->arpFree, 1);
+        } else emit(s, part, note, vel, 1);
+    }
+    else if (part <= 8 && s->drum[part].on && s->drum[part].live) { if (s->drum[part].end < 0.0f) s->drum[part].on = 0; }
     else emit(s, part, note, 0, 0);
 }
 
@@ -167,6 +221,7 @@ GD_COLD void gd_seq_panic(gd_seq *s)
 {
     int k;
     s->nPending = 0;
+    memset(s->drum, 0, sizeof s->drum);
     for (k = 0; k < 2; ++k) {
         gd_arp_rt *R = &s->arp[k];
         R->nHeld = 0; R->down = 0; R->nOffs = 0; R->wasOn = 0; R->seqLatch = 0;
@@ -268,6 +323,7 @@ GD_COLD void gd_seq_tick(gd_seq *s, float b0, float b1)
     const gd_engine *e = s->eng;
     const float gate = gd_clampf(e->g[GP_GATE], 0.05f, 0.95f);
     int i;
+    if (s->playing != s->wasPlaying) memset(s->drum, 0, sizeof s->drum);   /* PLAY/STOP: Drum-Arps enden */
     if (s->playing) {
         long st;
         if (!s->wasPlaying) s->nPending = 0;
@@ -289,7 +345,8 @@ GD_COLD void gd_seq_tick(gd_seq *s, float b0, float b1)
                     note = clampi(s->pat.kbdNote[p - GD_KBD1][step] + s->transpose, 0, 127);
                     lenSteps = (float)clampi(s->pat.kbdLen[p - GD_KBD1][step], 1, 16);
                     kbd_in(s, p, note, vel, 1, 1);
-                } else emit(s, p, note, vel, 1);
+                } else if (drum_arp_on(s, p)) { drum_arp_start(s, p, vel, stepBeat, 0); continue; }
+                else emit(s, p, note, vel, 1);
                 add_pending(s, p, note, stepBeat + ((lenSteps - 1.0f) + gate) * 0.25f);
             }
         }
@@ -300,8 +357,14 @@ GD_COLD void gd_seq_tick(gd_seq *s, float b0, float b1)
         s->currentStep = -1;
     }
     s->wasPlaying = s->playing;
-    if (s->playing) { process_arp(s, b0, b1); s->arpFree = b1; }
-    else { const float a0 = s->arpFree; s->arpFree = clock_add(a0, b1 - b0, &s->arpErr); process_arp(s, a0, s->arpFree); }
+    if (s->playing) { process_arp(s, b0, b1); drum_arp_run(s, b1); s->arpFree = b1; }
+    else { const float a0 = s->arpFree; s->arpFree = clock_add(a0, b1 - b0, &s->arpErr); process_arp(s, a0, s->arpFree); drum_arp_run(s, s->arpFree); }
+}
+
+GD_COLD static void drum_arp_shift(gd_seq *s, float w)
+{
+    int p;
+    for (p = 0; p < 9; ++p) { s->drum[p].next -= w; if (s->drum[p].end >= 0.0f) s->drum[p].end -= w; }
 }
 
 GD_COLD void gd_seq_wrap(gd_seq *s)
@@ -313,6 +376,7 @@ GD_COLD void gd_seq_wrap(gd_seq *s)
         s->beat -= W;
         s->bars += (int)W / 4;
         for (i = 0; i < s->nPending; ++i) s->pending[i].offBeat -= W;
+        drum_arp_shift(s, W);
         if (s->playing) {
             for (k = 0; k < 2; ++k) for (i = 0; i < s->arp[k].nOffs; ++i) s->arp[k].offs[i].offBeat -= W;
             s->arpFree -= W;
@@ -320,6 +384,7 @@ GD_COLD void gd_seq_wrap(gd_seq *s)
     }
     if (!s->playing && s->arpFree >= 1024.0f) {
         s->arpFree -= 1024.0f;
+        drum_arp_shift(s, 1024.0f);
         for (k = 0; k < 2; ++k) for (i = 0; i < s->arp[k].nOffs; ++i) s->arp[k].offs[i].offBeat -= 1024.0f;
     }
 }

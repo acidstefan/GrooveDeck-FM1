@@ -65,8 +65,8 @@ GD_COLD void gd_leds_compute(const gd_app *a, uint32_t now, uint8_t keys[GD_KEYS
         if (a->page == PG_SEL) btn[GB_ENV] = L_ON;
     }
     if (a->btnDown[GB_EDIT]) btn[GB_EDIT] = L_ON;
-    if (a->page != PG_ARP && (a->eng.parts[GD_KBD1].p[PF_ARP_ON] > 0.5f || a->eng.parts[GD_KBD2].p[PF_ARP_ON] > 0.5f))
-        btn[GB_ARP] = L_DIM;                         /* Arp laeuft auf Bass oder Lead */
+    for (k = 0; k < GD_PARTS && a->page != PG_ARP; ++k)
+        if (a->eng.parts[k].p[PF_ARP_ON] > 0.5f) btn[GB_ARP] = L_DIM;   /* irgendwo laeuft ein Arp */
     btn[GB_SEQ] = a->stepMode ? L_ON : L_OFF;
     btn[GB_PLAY] = s->playing ? L_OFF : L_ON;       /* weisse LED = STOP */
     *playGreen = s->playing ? (a->extClock ? blink(now, 500u, L_ON, L_MID) : L_ON) : L_OFF;
