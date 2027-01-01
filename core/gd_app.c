@@ -166,6 +166,7 @@ GD_COLD static void param_change(gd_app *a, const gd_pdesc *d, int delta)
         const int n = gd_clampi(gd_param_index(d, v) + delta, d->lo, d->hi);
         v = (float)(gd_param_order(d) ? gd_param_order(d)[n] : n);
     }
+    if (d->field == PF_MODDEST && d->scope == SC_PART && !gd_is_kbd(a->part)) v = gd_minf(v, (float)(GD_MDEST_PW - 1));   /* PULSBREITE nur BS/LD */
     switch (d->scope) {
         case SC_GLOBAL:
         case SC_PART: {

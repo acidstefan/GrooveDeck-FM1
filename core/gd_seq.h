@@ -36,7 +36,7 @@ typedef struct {
 typedef struct { float next, end; uint8_t on, vel, live; uint16_t k; } gd_drum_arp;
 
 #define GD_FADE_ROWS 12   /* BD..C2, BS, LD, global */
-#define GD_FADE_N 23
+#define GD_FADE_N 24
 typedef struct {
     gd_engine *eng;
     gd_pattern pat;

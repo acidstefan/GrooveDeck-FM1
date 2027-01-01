@@ -254,11 +254,12 @@ GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); gd_engi
 /* Reihenfolge: die letzten beiden (Tiefe von LFO 1 und LFO 2) haengen vom Ziel ab, siehe fade_kind */
 static const uint8_t fadeP[GD_FADE_N - 1] = {
     PF_PITCH, PF_CUTOFF, PF_RESO, PF_EGINT, PF_LEVEL, PF_PAN, PF_EGTIME, PF_DUCK, PF_LOWBOOST, PF_OSC2P, PF_OSCBAL, PF_AMPDECAY,
-    PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_PMDEPTH, PF_MODDEPTH };
+    PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_PW, PF_PMDEPTH, PF_MODDEPTH };
 static const uint8_t fadeG[] = { GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
 #define FADE_GLOB (GD_FADE_ROWS - 1)
 #define FADE_G1 3                /* ab hier Effektparameter */
 #define FADE_K (GD_FADE_N - 2)   /* ab hier LFO-Tiefen */
+#define FADE_PW (GD_FADE_N - 4)  /* bei Drums QUELLE: wechselt sofort */
 #define FADE_FN __attribute__((noinline)) GD_COLD static
 
 FADE_FN int fade_part(int row) { return row < 9 ? row : row + 5; }
@@ -309,6 +310,7 @@ FADE_FN void fade_start(gd_seq *s, int a, int b)
             now = fade_kind(e, a, i);
             fade_put(s, a, i);
             if (a == FADE_GLOB) { if (now != s->fadeK[a][i]) continue; }          /* anderer Effekt: gleich der neue Wert */
+            else if (i == FADE_PW && a < 9) continue;
             else if (i >= FADE_K) {
                 if (a > 8 && !now) continue;                                      /* TRANSPOSE: keine falschen Toene unterwegs */
                 if (now != s->fadeK[a][i]) old = 0.5f;                            /* anderes LFO-Ziel: von 0 an einblenden */

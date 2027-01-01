@@ -111,14 +111,14 @@ static inline float poly_blep(float t, float dt)
     return 0.0f;
 }
 static inline float tri01(float ph) { return ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f); }
-__attribute__((noinline)) GD_HOT static float ea_osc(int w, float ph, float dt)
+__attribute__((noinline)) GD_HOT static float ea_osc(int w, float ph, float dt, float pw)
 {
     dt = gd_minf(dt, 0.4f);
     if (w == 0) return 2.0f * ph - 1.0f - poly_blep(ph, dt);
     if (w == 1) {
-        float p2 = ph + 0.5f;
+        float p2 = ph + (1.0f - pw);
         if (p2 >= 1.0f) p2 -= 1.0f;
-        return (ph < 0.5f ? 1.0f : -1.0f) + poly_blep(ph, dt) - poly_blep(p2, dt);
+        return (ph < pw ? 1.0f : -1.0f) + poly_blep(ph, dt) - poly_blep(p2, dt) - (pw + pw - 1.0f);
     }
     return tri01(ph);
 }
@@ -166,7 +166,7 @@ GD_COLD int gd_mod_bars(const float *q, int pm) { return q[pm ? PF_PMBAR : PF_MO
 GD_COLD float gd_part_default(int part, int f)
 {
     if (f >= PF_A0) return k_arp_def[f - PF_A0];
-    if (f == PF_SRC) return part <= 8 ? ((part == 1 || part == 3) ? 2.0f : 1.0f) : 0.0f;
+    if (f == PF_SRC) return part <= 8 ? ((part == 1 || part == 3) ? 2.0f : 1.0f) : gd_is_kbd(part) ? 0.5f : 0.0f;
     if (f == PF_TUBE) return 0.0f;
     if (f >= PF_X0) {
         if (f == PF_MODNOISE && part == 1) return 1.0f;
@@ -854,7 +854,7 @@ GD_COLD static void part_update(gd_engine *e, int part)
         P->mixN = (float)gd_clampi(gd_roundi(q[PF_CLAPN]), 0, 4) * P->mixT + 0.002f;
         /* laengere Klatscher-Folgen als die 33 ms des Grundklangs klingen dabei langsamer aus, sonst gehen die letzten unter */
         P->clapCoef = P->mixN > 0.0351f ? gd_exp(-6.9f * 0.033f / ((P->mixN - 0.002f) * ampT * sr)) : P->ampCoef;
-    } else {
+    } else if (part <= 8) {
         const float m = gd_clampf(q[PF_METALMIX], 0.0f, 1.0f);
         P->mixT = gd_minf(1.0f, 2.0f - 2.0f * m); P->mixN = gd_minf(1.0f, 2.0f * m);
     }
@@ -1003,7 +1003,7 @@ GD_COLD void gd_engine_notes_on(gd_engine *e, int part, const int *notes, int nn
     if (GD_KIT && e->kitN > 0 && !kbd && part < 12) kit_attach(e, part, v);
     v->semis = (kbd && P->glideCoef < 1.0f) ? P->lastNote : (float)note;
     P->lastNote = (float)note;
-    sample = part <= 8 ? gd_roundi(P->p[PF_SRC]) == 0 : gd_roundi(P->p[PF_SRC]) == 1;
+    sample = part <= 8 ? gd_roundi(P->p[PF_SRC]) == 0 : !kbd && gd_roundi(P->p[PF_SRC]) == 1;
     (void)sample; /* keine Samples auf dem FM-1: Sample-Quelle klingt wie Synth */
     shaped = kbd || P->p[PF_AMPEG] > 0.5f || part <= 8;
     v->amp = shaped ? 0.0f : 1.0f;
@@ -1702,7 +1702,7 @@ GD_HOT static void drum_lean(gd_engine *e, const gd_part *P, int part, gd_voice 
 
 /* ein Oszillator (Welle wie ea_osc) ueber einen Block, addiert auf x. Eigene Schleife je Welle und kein Aufruf je
    Sample: auf dem Geraet liegt diese Funktion im RAM, jeder Aufruf in den Flash waere teuer */
-__attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const float *d, float r, float g, float *x, int c)
+__attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const float *d, float r, float g, float *x, int c, float pw, float dpw)
 {
     float ph = *pp;
     int i;
@@ -1716,15 +1716,20 @@ __attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const flo
         else if (ph > 1.0f - dt) { const float t = (ph - 1.0f) / dt; y -= t * t + t + t + 1.0f; }
         x[i] += g * y;
     }
-    else if (w == 1) for (i = 0; i < c; ++i) {
+    else if (w == 1) {
+    const float lo = gd_minf(0.5f, gd_maxf(0.05f, 1.5f * d[0] * r));   /* hohe Toene: Puls nicht schmaler als seine gerundeten Flanken */
+    pw = gd_clampf(pw, lo, 1.0f - lo);
+    for (i = 0; i < c; ++i) {
         const float inc = d[i] * r, dt = inc < 0.4f ? inc : 0.4f;
-        float y = 1.0f, h;
+        float y = 1.0f, h, b = pw;
         ph += inc; if (ph >= 1.0f) ph -= (float)(int)ph;
-        h = ph;                                   /* Phase im halben Durchlauf: beide Flanken gleich behandelt */
-        if (ph >= 0.5f) { y = -1.0f; h = ph - 0.5f; }
+        h = ph;                                   /* Phase im oberen bzw. unteren Teil (Breite b): beide Flanken gleich behandelt */
+        if (ph >= pw) { y = -1.0f; h = ph - pw; b = 1.0f - pw; }
         if (h < dt) { const float t = h / dt; y += y * (t + t - t * t - 1.0f); }
-        else if (h > 0.5f - dt) { const float t = (h - 0.5f) / dt; y -= y * (t * t + t + t + 1.0f); }
-        x[i] += g * y;
+        else if (h > b - dt) { const float t = (h - b) / dt; y -= y * (t * t + t + t + 1.0f); }
+        x[i] += g * (y - (pw + pw - 1.0f));       /* ohne Gleichanteil */
+        pw += dpw;
+    }
     }
     else GD_COMPACT for (i = 0; i < c; ++i) { ph += d[i] * r; if (ph >= 1.0f) ph -= (float)(int)ph; x[i] += g * (ph < 0.25f ? 4.0f * ph : (ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f)); }
     *pp = ph;
@@ -1732,7 +1737,7 @@ __attribute__((noinline)) GD_HOT static void osc_run(int w, float *pp, const flo
 
 /* OSC MOD RING, SYNC, FM: beide Oszillatoren haengen zusammen (seltener benutzt, daher auf Groesse uebersetzt) */
 __attribute__((noinline)) GD_COLD GD_HOT static void osc_modes(gd_voice *v, int omode, int w1, int w2, const float *d, float r2, float bal,
-                                                            float ga, float gb, float *x, int c)
+                                                            float ga, float gb, float *x, int c, float pw)
 {
     int i, k;
     for (k = -1; k < v->nx; ++k) {
@@ -1749,8 +1754,8 @@ __attribute__((noinline)) GD_COLD GD_HOT static void osc_modes(gd_voice *v, int 
             if (wrap) p1 -= gd_floorf(p1);
             if (omode == 2 && wrap) p2 = 0.0f;
             else { p2 += d2; if (p2 >= 1.0f) p2 -= gd_floorf(p2); }
-            o1 = ea_osc(w1, p1, d1);
-            o2 = ea_osc(w2, p2, d2);
+            o1 = ea_osc(w1, p1, d1, pw);
+            o2 = ea_osc(w2, p2, d2, pw);
             if (omode == 1) x[i] += 0.8f * (ga * o1) * (gb * o2);
             else if (omode == 3) x[i] += 0.5f * o1;
             else x[i] += 0.45f * (ga * o1 + gb * o2);   /* 2: SYNC */
@@ -1785,13 +1790,14 @@ GD_HOT static void kbd_osc(gd_part *P, gd_voice *v, const float *semi, float *x,
         d[i] = f;
         x[i] = 0.0f;
     }
+    const float pw = P->mixT, dpw = (P->mixN - pw) / (float)c;
     if (omode == 0) {   /* Normalfall: jeder Oszillator eine enge Schleife; stumme (OSC BAL am Anschlag) laufen nur weiter */
         for (k = -1; k < v->nx; ++k) {
             const float r = k < 0 ? 1.0f : v->xr[k];
-            osc_run(w1, k < 0 ? &v->ph1 : &v->xph1[k], d, r, 0.45f * ga, x, c);
-            osc_run(w2, k < 0 ? &v->ph2 : &v->xph2[k], d, r * r2, 0.45f * gb, x, c);
+            osc_run(w1, k < 0 ? &v->ph1 : &v->xph1[k], d, r, 0.45f * ga, x, c, pw, dpw);
+            osc_run(w2, k < 0 ? &v->ph2 : &v->xph2[k], d, r * r2, 0.45f * gb, x, c, pw, dpw);
         }
-    } else osc_modes(v, omode, w1, w2, d, r2, bal, ga, gb, x, c);
+    } else osc_modes(v, omode, w1, w2, d, r2, bal, ga, gb, x, c, P->mixN);
     if (v->nx > 3) {   /* grosse Akkorde nicht lauter (und nicht verzerrter) als vier Noten */
         const float g = gd_sqrt(4.0f / (float)(v->nx + 1));
         GD_COMPACT for (i = 0; i < c; ++i) x[i] *= g;
@@ -2060,8 +2066,8 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
     uint32_t pt = gd_audio_now();
 #endif
     lfo_blk L;
-    float fxAcc[6] = { 0, 0, 0, 0, 0, 0 };
-    int fxCnt[6] = { 0, 0, 0, 0, 0, 0 };
+    float fxAcc[7] = { 0, 0, 0, 0, 0, 0, 0 };   /* [6]: PULSBREITE, gilt je Kanal (unten) und wird hier nur abgelegt */
+    int fxCnt[7] = { 0, 0, 0, 0, 0, 0, 0 };
     if (c > GD_BLK) c = GD_BLK;
     bus->c = c;
     GD_ZERO(&bus->b[0][0][0], 8 * GD_BLK);
@@ -2089,6 +2095,12 @@ GD_HOT void gd_engine_render_voices(gd_engine *e, gd_bus *bus, int c)
         fxd = P->fxd;
         GD_COMPACT for (k = 0; k < nv; ++k) if (P->v[k].active) { any = 1; break; }
         if (fxd >= 0) fx_part_mod(e, P, any ? P->need & 2 : 0, binc, c, &L, fxAcc, fxCnt);
+        if (gd_is_kbd(part)) {
+            const float m = (fxd == 6 ? P->fxVal : 0.0f) + (P->l2->dest == GD_MDEST_PW ? P->l2->b : 0.0f);
+            const float w = gd_clampf(P->p[PF_PW] + 0.45f * m, 0.05f, 0.95f);
+            P->mixT = P->mixN > 0.0f ? P->mixN : w;
+            P->mixN = w;
+        }
         if (!any && !P->rolling) {
             P->meter *= mfall;
             if (P->sweep > 1e-6f && P->p[PF_ACCSWEEP] > 0.0f) GD_COMPACT for (i = 0; i < c; ++i) P->sweep *= P->sweepCoef;

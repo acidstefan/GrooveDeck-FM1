@@ -32,7 +32,10 @@ enum {
     PF_COUNT = PF_SLOT0 + 8
 };
 #define GD_KF_FADE 0.97f   /* Ueberlastschutz: Ausblenden je Sample, ~5 ms bei 44,1/48 kHz */
-#define GD_MDEST_N 10   /* LFO-Ziele: PITCH (BS/LD: TRANSPOSE), CUTOFF, AMP, PAN, FX1 EDIT1/2, FX2 EDIT1/2, FX3 EDIT1/2 */
+#define GD_MDEST_N 11   /* LFO-Ziele: PITCH (BS/LD: TRANSPOSE), CUTOFF, AMP, PAN, FX1 EDIT1/2, FX2 EDIT1/2, FX3 EDIT1/2, nur BS/LD: PULSBREITE */
+#define GD_MDEST_PW 10
+/* PULSBREITE (BS/LD, Welle SQR) auf der bei Keyboards ungenutzten Tonquelle: 0,05 .. 0,95, Standard 0,5 */
+#define PF_PW PF_SRC
 /* GLIDE ART auf dem frei gewordenen Platz PF_WAVE (Plugin-Wellenform, in keinem Preset gesetzt): 0 Zeit, 1 Intervall */
 #define PF_GLIDEMODE PF_WAVE
 /* MONO (BS/LD) auf dem bei Keyboards ungenutzten PF_REVERSE: neue Note blendet ausklingende Noten aus (wie die 303) */
@@ -153,7 +156,8 @@ typedef struct {
     /* abgeleitete Koeffizienten (gd_part_update) */
     float sweep, sweepCoef, accCoef, mufA, decayCoef, natCoef, glideCoef, glideRate, mufTwo, menvCoef, ampCoef, pmCoef, lbA, lbG;
     float lfoRate, plfoRate, cutBase, erBase, osc2Ratio, pitchRatio;
-    float mixT, mixN;   /* CLAP: Abstand und Ende der Klatscher (s); HH/CY: Anteil Metall und Rauschen (1 = voll) */
+    float mixT, mixN;   /* CLAP: Abstand und Ende der Klatscher (s); HH/CY: Anteil Metall und Rauschen (1 = voll);
+                           BS/LD: Pulsbreite samt LFOs am Anfang und Ende des Blocks */
     float arpX;         /* Drum-Arp: Tonhoehenfaktor - 1 (0 = PITCH) */
     float clapCoef;     /* CLAP: Ausklang waehrend der Klatscher */
     float lfoPh, plfoPh, lfoSh, plfoSh, lfoSm;
@@ -174,7 +178,7 @@ typedef struct {
     int smpPm;        /* Drum-Sample: Tonhoehe beim Abspielen (1 LFO, 2 PMOD), aus gd_part_update */
     int lfoLag;       /* Samples, um die der Effekt-LFO nachhinkt (laeuft ohne Stimme nur jeden vierten Block) */
     float fxVal;      /* letzter Wert des Effekt-LFO */
-    int fxd;          /* Effekt-Ziel des LFO (0..5) oder -1, aus gd_part_update */
+    int fxd;          /* Effekt-Ziel des LFO (0..5, 6 = PULSBREITE) oder -1, aus gd_part_update */
     float md, mdT;    /* wirksame LFO-Tiefe (PF_MODDEPTH, bei LFO AUS 0,5) und ihr Ziel; Umschalten in ~10 ms, knackfrei */
     int lfoOn;        /* 2 an, 1 aus, 0 noch nie berechnet */
     int need;         /* LFO/PMOD laufen (lfo_needed), aus gd_part_update */

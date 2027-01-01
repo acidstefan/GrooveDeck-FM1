@@ -6,7 +6,7 @@
 
 static const char *const N_FTYPE[] = { "LPF", "HPF", "BPF", "BPF+" };
 static const char *const N_FMODEL[] = { "12 dB", "18 dB", "24 dB", "36 dB" };
-static const char *const N_MDEST[GD_MDEST_N] = { "PITCH", "CUTOFF", "AMP", "PAN", "", "", "", "", "", "" };   /* 4..9: FX-Parameter, Name je Effekttyp */
+static const char *const N_MDEST[GD_MDEST_N] = { "PITCH", "CUTOFF", "AMP", "PAN", "", "", "", "", "", "", "PULSBREITE" };   /* 4..9: FX-Parameter, Name je Effekttyp */
 static const char *const N_WAVE[] = { "SAW", "SQR", "TRI" };
 static const char *const N_OSCMOD[] = { "AUS", "RING", "SYNC", "CROSS" };
 static const char *const N_SRC[] = { "SAMPLE", "SINUS", "DREIECK" };
@@ -65,9 +65,10 @@ static const gd_ppage P_FILTER2 = { "FILTER 2", { CH("FLT TYP", PF_FTYPE, 3, N_F
 /* DUCKING: Absenkung des Kanals durch die Bassdrum bei GOODIZER 100 %; bei der Bassdrum selbst entfaellt sie */
 static const gd_ppage P_DUCK = { "TUBE/DUCKING", { U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT), U("DUCKING", PF_DUCK, U_DUCK), K_GOOD } };
 static const gd_ppage P_DUCK_BD = { "TUBE/DUCKING", { U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT), NONE, K_GOOD } };
+static const gd_ppage P_DUCK_K = { "TUBE/DUCKING", { U("TUBE", PF_TUBE, U_PCT), U("FLT FM", PF_FLTFM, U_PCT), U("DUCKING", PF_DUCK, U_DUCK), SW("AMP EG", PF_AMPEG, N_AMPEG) } };
 static const gd_ppage P_AKZ_D = { "AKZENT/ROLL", { K_ACC, CH("ROLL", PF_ROLL, 9, N_ROLL) } };
 static const gd_ppage P_OSZ = { "OSZILLATOR", { K_PRESET, CH("OSC1", PF_OSC1, 2, N_WAVE), CH("OSC2", PF_OSC2, 2, N_WAVE), U("OSC2 PITCH", PF_OSC2P, U_OSC2) } };
-static const gd_ppage P_OSZ2 = { "OSZ/AMP", { U("OSC BAL", PF_OSCBAL, U_BAL), CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), U("AMP DECAY", PF_AMPDECAY, U_TIME), SW("AMP EG", PF_AMPEG, N_AMPEG) } };
+static const gd_ppage P_OSZ2 = { "OSZ/AMP", { U("OSC BAL", PF_OSCBAL, U_BAL), CH("OSC MOD", PF_OSCMOD, 3, N_OSCMOD), { "PULSBREITE", SC_PART, PK_CONT, PF_PW, U_PCT, 50, 950, 0 }, U("AMP DECAY", PF_AMPDECAY, U_TIME) } };
 static const gd_ppage P_AKZENT = { "AKZENT", { K_ACC, SW("MONO", PF_MONO, N_ONOFF) } };
 static const gd_ppage P_GLIDE = { "GLIDE/DIST", { U("GLIDE", PF_PITCH, U_GLIDE), SW("GLIDE ART", PF_GLIDEMODE, N_GLIDE), SW("DIST", PF_DIST, N_ONOFF), U("TRACKING", PF_FLTTRACK, U_PCT) } };
 static const gd_ppage P_LFO = { "LFO", { { "MOD TYP", SC_LTYPE, PK_CHOICE, 0, 0, 0, 6, N_PMTYPE }, U("MOD TIEFE", PF_MODDEPTH, U_BIP), U("MOD TEMPO", PF_MODSPEED, U_MODSPD), CH("MOD ZIEL", PF_MODDEST, GD_MDEST_N - 1, N_MDEST) } };
@@ -98,7 +99,7 @@ static const gd_ppage *const L_SEL_D[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILT
 static const gd_ppage *const L_SEL_BD[] = { &P_KANAL, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK_BD, &P_AKZ_D };
 static const gd_ppage *const L_SEL_CP[] = { &P_KANAL_CP, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
 static const gd_ppage *const L_SEL_HH[] = { &P_KANAL_HH, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZ_D };
-static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK, &P_AKZENT, &P_GLIDE };
+static const gd_ppage *const L_SEL_K[] = { &P_OSZ, &P_OSZ2, &P_PMOD, &P_FILTER, &P_FILTER2, &P_DUCK_K, &P_AKZENT, &P_GLIDE };
 static const gd_ppage *const L_LFO[] = { &P_LFO, &P_LFO2, &P_LFO, &P_LFO2 };   /* Seite 3 und 4: LFO 2 (gd_ui_q) */
 static const gd_ppage *const L_FX[] = { &P_FX1, &P_FX2, &P_FX3 };
 static const gd_ppage *const L_GLO[] = { &P_GLO, &P_GLO2, &P_GLO3, &P_GLO4 };
@@ -310,7 +311,7 @@ GD_COLD void gd_param_format(const gd_app *a, const gd_pdesc *d, char *buf, int 
         case PK_CHOICE:
             if (d->field == PF_MODDEST && d->scope == SC_PART) {   /* LFO-Ziel: BS/LD transponieren, 4..9 Effektparameter */
                 const int k = gd_clampi(iv, 0, GD_MDEST_N - 1) - 4;
-                if (k >= 0) {
+                if (k >= 0 && k < 6) {
                     const int t = gd_clampi(gd_roundi(a->eng.g[GP_FX1_TYPE + 3 * (k >> 1)]), 0, 15);
                     gd_snprintf(buf, (size_t)cap, "FX%d %s", (k >> 1) + 1, (k & 1) ? FX_E2[t] : FX_E1[t]);
                     break;
