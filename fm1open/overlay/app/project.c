@@ -12,7 +12,7 @@
 #include "gd/gd_preset.h"
 
 /* Nutzerspeicher (Offsets in der Benutzer-Partition):
-     0 ... 8191        unbenutzt (frueher ein einzelner Benutzerstand)
+     0 ... 8191        Kanal-Presets von der Webseite (gd_presetpack.c)
      GD_CFG_OFF        zuletzt benutzt (Platz oder Klang-Satz) und die Einstellungen des Geraets: beim Start wieder geladen
      GD_SLOT_OFF       16 Speicherplaetze, je ein Sektor: Kopf 32 Byte (Kennung, Laenge, Pruefsumme, Name), Daten
      GD_SET_BASE ...   Klang-Satz von der Webseite (gd_presetpack.c) */

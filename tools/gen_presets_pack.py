@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Erzeugt aus core/gd_presets_data.c (alle Werkspresets) die Preset-Dateien fuer das FM-1 (FM1 Open):
 
-  core/gd_presets_mini.c          kleiner Satz in der Firmware: je Richtung das erste Preset und alle
-                                  Kanal-Presets, LZ-komprimiert (nur mit GD_PRESETS_MINI uebersetzt)
+  core/gd_presets_mini.c          Firmware (GD_PRESETS_MINI): leer, alle Presets liegen im Nutzerspeicher
+  web/gd_chanpack.h               Kanal-Presets, das Bedienfeld schickt sie aufs FM-1
   fm1open/uploader/presets.bin    Preset-Paket fuer den Nutzerspeicher des FM-1 (alle Song-Presets)
   fm1open/uploader/index.html     Webseite zum Aufspielen des Pakets per USB-MIDI (Paket eingebettet)
 
@@ -10,8 +10,7 @@ Aufruf:  python tools/gen_presets_pack.py
 
 Paket (Little Endian), liegt im Nutzerspeicher ab 8192 (davor der Benutzerstand):
   0  "GDP1"   4 Anzahl   8 Gesamtlaenge   12 FNV-1a ueber [16, Gesamtlaenge)   16 Meta-Offset   20 Daten-Offset
-  Meta je Preset 32 Byte: u32 Offset in Daten, u16 Laenge, u8 Richtung, u8 Untergruppe, char Name[24]
-LZ-Format siehe gd_lz_extract in core/gd_preset.c."""
+  Meta je Preset 32 Byte: u32 Offset in Daten, u16 Laenge, u8 Richtung, u8 Untergruppe, char Name[24]"""
 import base64
 import re
 import struct
@@ -41,58 +40,6 @@ def parse(path):
     return genres, subs, pres, chans, blob
 
 
-def lz(d):
-    """LZSS: Flagbyte (Bit 0 zuerst), Verweis 2 Byte ((Abstand-1)<<6 | (Laenge-3)), Fenster 1024, Laenge 3..66."""
-    out = bytearray()
-    i = 0
-    heads = {}
-    while i < len(d):
-        fp = len(out)
-        out.append(0)
-        for bit in range(8):
-            if i >= len(d):
-                break
-            best, bd = 0, 0
-            for j in reversed(heads.get(d[i:i + 3], [])):
-                if i - j > 1024:
-                    break
-                n = 0
-                while n < 66 and i + n < len(d) and d[j + n] == d[i + n]:
-                    n += 1
-                if n > best:
-                    best, bd = n, i - j
-            if best >= 3:
-                out[fp] |= 1 << bit
-                v = ((bd - 1) << 6) | (best - 3)
-                out += bytes([v >> 8, v & 255])
-                step = best
-            else:
-                out.append(d[i])
-                step = 1
-            for k in range(i, i + step):
-                heads.setdefault(d[k:k + 3], []).append(k)
-            i += step
-    return bytes(out)
-
-
-def unlz(src, n):
-    out = bytearray()
-    i = 0
-    while len(out) < n:
-        f = src[i]; i += 1
-        for bit in range(8):
-            if len(out) >= n:
-                break
-            if f >> bit & 1:
-                v = src[i] << 8 | src[i + 1]; i += 2
-                d, l = (v >> 6) + 1, (v & 63) + 3
-                for _ in range(l):
-                    out.append(out[-d])
-            else:
-                out.append(src[i]); i += 1
-    return bytes(out[:n])
-
-
 def fnv(b):
     h = 0x811C9DC5
     for x in b:
@@ -100,55 +47,33 @@ def fnv(b):
     return h
 
 
-MINI_GENRES = ()   # Firmware ohne Song-Presets (Platz im FM1-Abbild): Songs kommen aus dem Bedienfeld in die Speicherplaetze
-
 def main():
     genres, subs, pres, chans, blob = parse(ROOT / "core" / "gd_presets_data.c")
     song_end = chans[0][2] if chans else len(blob)
     ends = [p[3] for p in pres[1:]] + [song_end]
 
-    # ---- kleiner Satz: je Richtung das erste Preset (Untergruppe 0), dazu alle Kanal-Presets
-    pick = []
-    for g in [g for g in MINI_GENRES if g < len(genres)]:
-        cand = [k for k, p in enumerate(pres) if p[0] == g and p[1] == 0] or [k for k, p in enumerate(pres) if p[0] == g]
-        if cand:
-            pick.append(cand[0])
-    raw = bytearray()
-    mini = []
-    for k in pick:
-        mini.append((pres[k][0], pres[k][1], pres[k][2], len(raw)))
-        raw += blob[pres[k][3]:ends[k]]
-    base = len(raw)
-    raw += blob[song_end:]
-    mchans = [(c, n, o - song_end + base) for c, n, o in chans]
-    gsel = sorted({g for g, sb, n, o in mini})
-    packed = lz(bytes(raw))
-    assert unlz(packed, len(raw)) == bytes(raw)
-
-    L = ["/* AUTOMATISCH ERZEUGT von tools/gen_presets_pack.py aus gd_presets_data.c. Nicht von Hand aendern.",
-         "   Kleiner Preset-Satz fuer das FM-1 (GD_PRESETS_MINI): je Richtung ein Song-Preset und alle Kanal-Presets,",
-         "   LZ-komprimiert. Alle %d Song-Presets kommen als Paket in den Nutzerspeicher (fm1open/uploader). */" % len(pres),
-         '#include "gd_preset.h"', "#if GD_PRESETS_MINI", "",
-         "const int gd_num_genres = %d;" % len(gsel),
-         "const char *const gd_genre_names[] = { %s };" % (", ".join(c_str(genres[g]) for g in gsel) or '""'),
-         "const char *const gd_sub_names[][5] = {"]
-    # nur die eingebauten Richtungen, neu durchnummeriert (Platz im FM1-Abbild); alle Presets im Bedienfeld
-    L += ["    { %s }," % ", ".join(c_str(x) for x in subs[g]) for g in gsel] or ['    { "", "", "", "", "" },']
-    L += ["};", "const int gd_num_presets = %d;" % len(mini), "const gd_preset_entry gd_presets[] = {"]
-    L += ["    { %d, %d, %s, %d }," % (gsel.index(g), sb, c_str(n), o) for g, sb, n, o in mini] or ['    { 0, 0, "", 0 },']
-    L += ["};", "const int gd_num_chan_presets = %d;" % len(mchans), "const gd_chan_entry gd_chan_presets[] = {"]
-    lens = [b - a for a, b in zip([m[2] for m in mchans], [m[2] for m in mchans[1:]] + [len(raw)])]
-    assert base == 0 and max(lens) <= 128   # GD_PRESET_MAX am Geraet
-    L += ["    GD_CHAN(%d, %s, %d)," % (c, c_str(n), l) for (c, n, o), l in zip(mchans, lens)]
-    cats = [c for c, n, o in mchans]
-    assert cats == sorted(cats)   # je Kanal zusammenhaengend, siehe gd_chan_preset_nth
-    L += ["};", "const uint8_t gd_chan_counts[16] = { %s };" % ", ".join(str(cats.count(c)) for c in range(16))]
-    L += ["const char gd_chan_names[] ="] + ["    " + c_str(n + "\0").replace("\0", "\\0") for c, n, o in mchans]
-    L += ["    ;", "const unsigned gd_preset_blob_size = %d;   /* entpackt */" % len(raw),
-          "const unsigned gd_preset_blob_packed = %d;" % len(packed), "const uint8_t gd_preset_blob[] = {"]
-    L += ["    " + ",".join(str(b) for b in packed[i:i + 24]) + "," for i in range(0, len(packed), 24)]
-    L += ["};", "#endif"]
+    # ---- Firmware: keine Presets eingebaut (Platz im FM1-Abbild)
+    L = ["/* AUTOMATISCH ERZEUGT von tools/gen_presets_pack.py. Nicht von Hand aendern.",
+         "   FM-1 (GD_PRESETS_MINI): keine Song-Presets; die Kanal-Presets liegen im Nutzerspeicher (gd_chan_pack_open) */",
+         '#include "gd_preset.h"', "#if GD_PRESETS_MINI", "const int gd_num_genres = 0;",
+         'const char *const gd_genre_names[] = { "" };', 'const char *const gd_sub_names[][5] = { { "", "", "", "", "" } };',
+         "const int gd_num_presets = 0;", 'const gd_preset_entry gd_presets[] = { { 0, 0, "", 0 } };', "#endif"]
     (ROOT / "core" / "gd_presets_mini.c").write_text("\n".join(L) + "\n", encoding="ascii")
+
+    # ---- Kanal-Presets fuer den Nutzerspeicher, das Bedienfeld schickt sie (web/gd_web.c): u32 "GDK1", Laenge, Pruefsumme
+    # (FNV-1a ab Byte 12); 16 x Anzahl je Kanal; je Preset die Laenge; Namen (0-getrennt); Daten hintereinander
+    cats = [c for c, n, o in chans]
+    assert cats == sorted(cats)
+    lens = [b - a for a, b in zip([c[2] for c in chans], [c[2] for c in chans[1:]] + [len(blob)])]
+    assert max(lens) < 256
+    body = bytes(cats.count(c) for c in range(16)) + bytes(lens) + b"".join(n.encode("ascii") + b"\0" for c, n, o in chans) + blob[song_end:]
+    body += bytes(-len(body) % 4)
+    chan = b"GDK1" + struct.pack("<II", 12 + len(body), fnv(body)) + body
+    assert len(chan) <= 8192   # GD_CHAN_MAX
+    L = ["/* AUTOMATISCH ERZEUGT von tools/gen_presets_pack.py. Nicht von Hand aendern. Kanal-Presets fuer den Nutzerspeicher des FM-1 */",
+         "static const unsigned char gd_chanpack[%d] = {" % len(chan)]
+    L += ["    " + ",".join(str(b) for b in chan[i:i + 24]) + "," for i in range(0, len(chan), 24)] + ["};"]
+    (ROOT / "web" / "gd_chanpack.h").write_text("\n".join(L) + "\n", encoding="ascii")
 
     # ---- Paket fuer den Nutzerspeicher
     meta = bytearray()
@@ -170,8 +95,7 @@ def main():
     tpl = (up / "index.template.html").read_text(encoding="utf-8")
     html = tpl.replace("@@PACK_B64@@", base64.b64encode(pack).decode("ascii")).replace("@@COUNT@@", str(len(pres)))
     # index.html ist seit dem Klang-Satz nur noch ein Hinweis auf das Bedienfeld (nicht mehr erzeugen)
-    print("Mini: %d Song- + %d Kanal-Presets, %d -> %d Byte; Paket: %d Presets, %d Byte"
-          % (len(mini), len(mchans), len(raw), len(packed), len(pres), total))
+    print("Kanal-Presets: %d, %d Byte; Paket: %d Presets, %d Byte" % (len(chans), len(chan), len(pres), total))
 
 
 if __name__ == "__main__":

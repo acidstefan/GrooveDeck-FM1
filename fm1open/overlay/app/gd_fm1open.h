@@ -38,6 +38,7 @@ void gd_led_green(unsigned level);
 void gd_midi_poll(void);
 
 /* project.c: Benutzerstand im Flash (Control-Task) */
+#define GD_CHAN_OFF 0u                                 /* Kanal-Presets, GD_CHAN_MAX = 8192 Byte */
 #define GD_CFG_OFF 8192u
 #define GD_SLOT_OFF 12288u
 #define GD_SET_BASE (GD_SLOT_OFF + GD_SLOTS * 4096u)   /* Klang-Satz von der Webseite */

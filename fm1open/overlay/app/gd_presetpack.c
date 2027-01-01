@@ -1,13 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
- * GrooveDeck FM-1 auf FM1 Open - Klang-Satz von der Webseite im Nutzerspeicher.
+ * GrooveDeck FM-1 auf FM1 Open - Kanal-Presets und Klang-Satz von der Webseite im Nutzerspeicher.
  *
- * Die Firmware enthaelt nur einen kleinen Preset-Satz (core/gd_presets_mini.c). Alle Presets waehlt man im
+ * Die Firmware enthaelt keine Presets. Die Kanal-Presets schickt das Bedienfeld einmal ab GD_CHAN_OFF
+ * (Aufbau: tools/gen_presets_pack.py, Befehl 17). Songs waehlt man im
  * Bedienfeld auf der Webseite (web/) und schickt den Stand mit "Klang aufs FM-1 senden". Aeltere Saetze enthalten
  * zusaetzlich vorgerechnete Drum-Stimmen (Kit); die werden nicht mehr benutzt, alle Drums rechnet das Geraet live.
  * Der Satz liegt ab GD_SET_BASE bis zum Ende des Nutzerspeichers (davor die Speicherplaetze, project.c).
  * Das fruehere Preset-Paket (presets.html) lag an derselben Stelle und wird nicht mehr gelesen.
  *
  *   F0 7D 47 44 11 n0..n4 F7            Beginn, Gesamtlaenge (5 x 7 Bit, niedrigstes zuerst)
+ *   F0 7D 47 44 17 n0..n4 F7            Beginn der Kanal-Presets, sonst wie 11
  *   F0 7D 47 44 12 o0..o4 daten.. F7    Daten ab Offset o, je 7 Byte als 8 Byte (erst die oberen Bits)
  *   F0 7D 47 44 13 F7                   Ende: pruefen, Preset laden (auch als Benutzerstand sichern)
  *   F0 7D 47 44 14 F7                   Abfrage: Platz in Byte
@@ -29,7 +31,7 @@
 #define GD_SET_MAGIC 0x31534447u   /* "GDS1" */
 
 static struct { uint8_t bytes[300]; volatile unsigned length; unsigned source; } in;
-static uint32_t rx_total, rx_next, erased_to, dump_len;
+static uint32_t rx_total, rx_next, erased_to, dump_len, rx_base;
 static int receiving, last_pct = -1;
 
 static void barrier(void) { __asm__ volatile("csync" ::: "memory"); }
@@ -62,8 +64,14 @@ GD_COLD static int set_open(int apply)
     return 0;
 }
 
+GD_COLD static int chan_open(void)
+{
+    return gd_chan_pack_open(set_space() ? (const uint8_t *)fm1_flash_map(GD_CHAN_OFF, GD_CHAN_MAX) : 0);
+}
+
 GD_COLD void gd_pack_init(void)
 {
+    (void)chan_open();
     in.length = 0;
     receiving = 0;
     if (gd_boot_set) (void)set_open(2);   /* nur, wenn zuletzt der Klang-Satz benutzt wurde */
@@ -93,23 +101,24 @@ GD_COLD static void reply(unsigned port, uint8_t cmd, uint8_t st, uint32_t v)
 
 GD_COLD static int write_chunk(uint32_t off, const uint8_t *data, uint32_t len)
 {
-    const uint32_t end = GD_SET_BASE + off + len;
+    const uint32_t end = rx_base + off + len;
     while (erased_to < end) {                             /* Sektoren erst beim Hineinschreiben loeschen */
         if (fm1_flash_erase(erased_to) != FM1_FLASH_OK) return -1;
         erased_to += FM1_FLASH_SECTOR_BYTES;
     }
-    return fm1_flash_write(GD_SET_BASE + off, data, len) == FM1_FLASH_OK ? 0 : -1;
+    return fm1_flash_write(rx_base + off, data, len) == FM1_FLASH_OK ? 0 : -1;
 }
 
 GD_COLD static void handle(const uint8_t *m, unsigned n, unsigned port)
 {
     const uint8_t cmd = m[4];
     if (cmd == 0x14) { reply(port, cmd, 0, set_space()); return; }
-    if (cmd == 0x11 && n >= 11) {
-        const uint32_t total = u35(m + 5);
+    if ((cmd == 0x11 || cmd == 0x17) && n >= 11) {
+        const uint32_t total = u35(m + 5), base = cmd == 0x17 ? GD_CHAN_OFF : GD_SET_BASE, space = cmd == 0x17 && set_space() ? GD_CHAN_MAX : set_space();
         if (gd_state.seq.playing) { gd_app_message(&gd_state, "Erst STOP, dann senden"); reply(port, cmd, 3, 0); return; }
-        if (total < 20u || total > set_space()) { reply(port, cmd, 1, set_space()); return; }
-        rx_total = total; rx_next = 0; erased_to = GD_SET_BASE; receiving = 1; last_pct = -1;
+        if (total < 20u || total > space) { reply(port, cmd, 1, space); return; }
+        if (cmd == 0x17) (void)gd_chan_pack_open(0);      /* wird gleich ueberschrieben */
+        rx_total = total; rx_next = 0; rx_base = erased_to = base; receiving = 1; last_pct = -1;
         gd_app_message(&gd_state, "Klang empfangen...");
         reply(port, cmd, 0, 0);
         return;
@@ -142,9 +151,9 @@ GD_COLD static void handle(const uint8_t *m, unsigned n, unsigned port)
     }
     if (cmd == 0x13) {
         int k = -1;
-        if (receiving && rx_next == rx_total) k = set_open(1);
+        if (receiving && rx_next == rx_total) k = rx_base == GD_CHAN_OFF ? chan_open() : set_open(1);
         receiving = 0;
-        gd_app_message(&gd_state, k >= 0 ? "Klang geladen" : "Klang defekt");
+        gd_app_message(&gd_state, k < 0 ? "Klang defekt" : k ? "Presets geladen" : "Klang geladen");
         reply(port, cmd, k >= 0 ? 0 : 1, k >= 0 ? (uint32_t)k : 0u);
         return;
     }
