@@ -1,0 +1,5 @@
+GrooveDeck FM-1 (GPLv3, siehe LICENSE.md und THIRD_PARTY.md), geaenderte Fassung von FM1 Open. Ohne Gewaehrleistung.
+groovedeck*: Quellcode und Bauskripte dieser Fassung:
+  https://github.com/acidstefan/GrooveDeck-FM1/archive/8acdf3042af70c632732c84dea9a08ca61c575ac.zip
+fm1open-control*: FM1 Open, nur um die Markierungsdatei app/ci_marker.h ergaenzt. Quellcode FM1 Open:
+  https://github.com/m-vave/fm1_open/archive/4c7496daac04a95ff10d1afdcc8f9ead2dbabc41.zip
