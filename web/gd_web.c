@@ -70,6 +70,10 @@ EXPORT int web_set_build(int cap)
     return koff;
 }
 
+/* Kanal-Presets fuer den Nutzerspeicher (SysEx 0x17); liefert die Laenge */
+#include "gd_chanpack.h"
+EXPORT int web_chan_build(void) { memcpy(setBuf, gd_chanpack, sizeof gd_chanpack); return (int)sizeof gd_chanpack; }
+
 /* Stand als Datei bzw. vom Geraet geholt (SysEx 0x15/0x16): reine Preset-Daten in setBuf */
 EXPORT int web_state_save(void) { return gd_preset_save(&app.seq, setBuf, 4096); }
 EXPORT int web_state_load(int len)

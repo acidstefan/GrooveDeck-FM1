@@ -10,10 +10,10 @@ extern "C" {
 
 typedef struct { uint8_t genre, sub; const char *name; uint32_t offset; } gd_preset_entry;
 #if GD_PRESETS_MINI
-typedef struct { uint8_t len; } gd_chan_entry;   /* Platz im Abbild: Daten liegen hintereinander, Namen in gd_chan_names */
-#define GD_CHAN(p, n, l) { l }
-extern const uint8_t gd_chan_counts[16];   /* Anzahl je Kanal, in dieser Reihenfolge */
-extern const char gd_chan_names[];
+/* FM-1: Kanal-Presets liegen im Nutzerspeicher (Aufbau: tools/gen_presets_pack.py). m muss lesbar bleiben; 0 schliesst.
+   Rueckgabe: Anzahl oder -1 (fehlt oder defekt: Liste leer) */
+#define GD_CHAN_MAX 8192
+int gd_chan_pack_open(const uint8_t *m);
 #else
 typedef struct { uint8_t part; const char *name; uint32_t offset; } gd_chan_entry;
 #endif
@@ -23,12 +23,12 @@ extern const char *const gd_genre_names[];
 extern const char *const gd_sub_names[][5];
 extern const int gd_num_presets;
 extern const gd_preset_entry gd_presets[];
+#if !GD_PRESETS_MINI
 extern const int gd_num_chan_presets;
 extern const gd_chan_entry gd_chan_presets[];
 extern const unsigned gd_preset_blob_size;
 extern const uint8_t gd_preset_blob[];
-/* GD_PRESETS_MINI: gd_preset_blob ist LZ-komprimiert (siehe gd_lz_extract), gd_preset_blob_size = Rohgroesse */
-extern const unsigned gd_preset_blob_packed;
+#endif
 
 /* Song-Presets ueber eine Quelle: eingebaut (gd_presets) oder extern (z. B. Preset-Paket im Flash des FM-1). */
 typedef struct { uint8_t genre, sub; char name[24]; } gd_preset_meta;
@@ -42,8 +42,6 @@ int gd_preset_external(void);                               /* 1, wenn eine exte
 int gd_preset_count(void);
 /* Name/Richtung eines Presets; Zeiger gilt bis zum naechsten Aufruf (zwischengespeichert). Nie NULL. */
 const gd_preset_meta *gd_preset_meta_get(int index);
-/* Bytes [off, off+len) des LZ-Stroms (1-KB-Fenster) entpacken. 0 = ok */
-int gd_lz_extract(const uint8_t *src, unsigned srclen, unsigned off, unsigned len, uint8_t *dst);
 
 /* Werkspreset laden: Patch zuruecksetzen (Master-Lautstaerke bleibt), Pattern und Parameter setzen. 0 = ok */
 int gd_preset_load(gd_seq *s, int index);

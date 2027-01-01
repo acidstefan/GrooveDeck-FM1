@@ -41,6 +41,7 @@
   <select id="demo" title="Fertige Songs zum Anhören und Senden"><option value="0">Demo: Acid Techno 64 (64 Steps, alle LFOs)</option><option value="1">Lasttest: Acid Techno 64, alle Drums live gerechnet</option></select>
   <button id="demoLoad">Demo laden</button>
   <button id="msend" title="Aktuellen Stand als Benutzerstand aufs FM-1">Klang aufs FM-1 senden</button>
+  <button id="mchan" title="Einmal nach dem Aufspielen der Firmware: Kanal-Presets in den Speicher des FM-1 laden">Kanal-Presets aufs FM-1 laden</button>
   <button id="mget" title="Holt den Stand, der gerade auf dem FM-1 geladen ist (am FM-1 vorher STOP)">Vom FM-1 holen</button>
   <button id="fsave" title="Aktuellen Stand als Datei auf dem Computer sichern">Als Datei sichern</button>
   <button id="fopen">Datei öffnen</button><input id="ffile" type="file" accept=".gdfm1" hidden>
@@ -347,35 +348,53 @@ async function sxRetry(bytes, ms) {
   for (let i = 0; i < 4; i++) { try { return await sxRequest(bytes, ms); } catch (e) { err = e; } }
   throw err;
 }
+/* Daten uebertragen: begin 0x11 Klang, 0x17 Kanal-Presets */
+async function sxSend(begin, data, what) {
+  const total = data.length;
+  let r;
+  try { r = await sxRetry([begin, ...sxU35(total)], 3000); }
+  catch (e) { throw begin === 0x17 ? new Error("diese Firmware kennt das noch nicht – bitte erst die neue aufspielen") : e; }
+  if (r.st === 3) throw new Error("am FM-1 erst STOP drücken");
+  if (r.st) throw new Error("FM-1 lehnt ab (" + total + " Byte, Platz " + r.val + ")");
+  let off = 0;
+  while (off < total) {
+    const chunk = data.subarray(off, Math.min(off + SX_CHUNK, total));
+    r = await sxRetry([0x12, ...sxU35(off), ...sxPack7(chunk)], 4000);
+    if (r.st === 0) off += chunk.length;
+    else if (r.st === 2) off = r.val;
+    else throw new Error("Schreibfehler im Flash bei Byte " + off);
+    mstat(`Sende ${what} … ${Math.round(100 * off / total)} %`, true);
+  }
+  r = await sxRetry([0x13], 15000);
+  if (r.st) throw new Error("Prüfung auf dem FM-1 fehlgeschlagen – bitte erneut senden");
+  return r.val;
+}
+async function sxSpace() {
+  await sxOpen();
+  const r = await sxRetry([0x14], 1500);
+  if (!r.val) throw new Error("auf dem FM-1 ist kein Platz frei (Nutzerspeicher zu klein)");
+  return r.val;
+}
 document.getElementById("msend").onclick = async ev => {
   const btn = ev.currentTarget;
   if (!ex) { mstat("Erst oben auf Start klicken und den Klang wählen."); return; }
   btn.disabled = true;
   try {
-    await sxOpen();
-    let r = await sxRetry([0x14], 1500);
-    const space = r.val;
-    if (!space) throw new Error("auf dem FM-1 ist kein Platz frei (Nutzerspeicher zu klein)");
-    const total = ex.web_set_build(space);
+    const total = ex.web_set_build(await sxSpace());
     if (total <= 0) throw new Error("Stand konnte nicht gepackt werden");
-    const data = new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), total).slice();
-    r = await sxRetry([0x11, ...sxU35(total)], 3000);
-    if (r.st === 3) throw new Error("am FM-1 erst STOP drücken");
-    if (r.st) throw new Error("FM-1 lehnt ab (" + total + " Byte, Platz " + r.val + ")");
-    let off = 0;
-    const t0 = performance.now();
-    while (off < total) {
-      const chunk = data.subarray(off, Math.min(off + SX_CHUNK, total));
-      r = await sxRetry([0x12, ...sxU35(off), ...sxPack7(chunk)], 4000);
-      if (r.st === 0) off += chunk.length;
-      else if (r.st === 2) off = r.val;
-      else throw new Error("Schreibfehler im Flash bei Byte " + off);
-      mstat(`Sende Klang … ${Math.round(100 * off / total)} %`, true);
-    }
-    r = await sxRetry([0x13], 15000);
-    if (r.st) throw new Error("Prüfung auf dem FM-1 fehlgeschlagen – bitte erneut senden");
-    mstat(`Fertig (${((performance.now() - t0) / 1000).toFixed(0)} s): Klang geladen` +
-          ". Am FM-1 per SEL + SAVE wieder ladbar.");
+    await sxSend(0x11, new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), total).slice(), "Klang");
+    mstat("Fertig: Klang geladen. Am FM-1 per SEL + SAVE wieder ladbar.");
+  } catch (e) { mstat("Senden fehlgeschlagen: " + e.message); }
+  btn.disabled = false;
+};
+document.getElementById("mchan").onclick = async ev => {
+  const btn = ev.currentTarget;
+  if (!ex) { mstat("Erst oben auf Start klicken."); return; }
+  btn.disabled = true;
+  try {
+    await sxSpace();
+    const n = await sxSend(0x17, new Uint8Array(ex.memory.buffer, ex.web_set_ptr(), ex.web_chan_build()).slice(), "Kanal-Presets");
+    mstat(`Fertig: ${n} Kanal-Presets auf dem FM-1. Sie bleiben dort, auch nach einem Firmware-Update.`);
   } catch (e) { mstat("Senden fehlgeschlagen: " + e.message); }
   btn.disabled = false;
 };

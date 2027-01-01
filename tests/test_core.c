@@ -360,6 +360,43 @@ static void test_device_settings(void)
     CHECK(app.eng.g[GP_MONO] == 1.25f, "Geraet: alter Song aendert AUSGANG");
 }
 
+/* PULSBREITE: bei 1/3 fehlt der dritte Oberton, kein Gleichanteil; LFO 1 und 2 erreichen sie; Drums haben das Ziel nicht */
+static void test_pulse_width(void)
+{
+    static gd_engine e;
+    int m, b, i;
+    for (m = 0; m < 3; ++m) {
+        double c3 = 0.0, s3 = 0.0, c1 = 0.0, s1 = 0.0, dc = 0.0;
+        float *q = e.parts[GD_KBD2].p, lo = 1.0f, hi = 0.0f;
+        long n = 0;
+        gd_engine_init(&e, 44100.0f);
+        q[PF_OSC1] = 1.0f; q[PF_OSCBAL] = 0.0f; q[PF_CUTOFF] = 1.0f; q[PF_RESO] = 0.0f; q[PF_EGINT] = 0.5f; q[PF_AMPEG] = 0.0f;
+        q[PF_MODDEPTH] = 0.5f; q[PF_PW] = m ? 0.5f : 1.0f / 3.0f;
+        if (m == 1) { q[PF_MODDEST] = GD_MDEST_PW; q[PF_MODDEPTH] = 1.0f; q[PF_MODSPEED] = 0.5f; q[PF_MODTYPE] = 2.0f; q[PF_MODBAR] = 0.0f; }
+        if (m == 2) { float *z = e.parts[GD_KBD2].l2->q; z[L2_DEST] = GD_MDEST_PW; z[L2_DEPTH] = 1.0f; z[L2_SPEED] = 0.5f; z[L2_TYPE] = 2.0f; z[L2_BAR] = 0.0f; }
+        gd_engine_update(&e);
+        gd_engine_note_on(&e, GD_KBD2, 57, 100);   /* 220 Hz */
+        for (b = 0; b < 2 * 44100 / 32; ++b) {
+            float l[32] = { 0 }, r[32] = { 0 };
+            gd_engine_render(&e, l, r, 32);
+            if (e.parts[GD_KBD2].mixN < lo) lo = e.parts[GD_KBD2].mixN;
+            if (e.parts[GD_KBD2].mixN > hi) hi = e.parts[GD_KBD2].mixN;
+            for (i = 0; i < 32 && b >= 44100 / 32; ++i, ++n) {
+                const double w = 2.0 * 3.14159265358979 * 220.0 * (double)n / 44100.0;
+                c1 += l[i] * cos(w); s1 += l[i] * sin(w); c3 += l[i] * cos(3.0 * w); s3 += l[i] * sin(3.0 * w); dc += l[i];
+            }
+        }
+        if (!m) {
+            const double h1 = sqrt(c1 * c1 + s1 * s1), h3 = sqrt(c3 * c3 + s3 * s3);
+            CHECK(h1 > 100.0 && h3 < 0.03 * h1 && fabs(dc) < 0.02 * h1, "PULSBREITE: Obertoene");
+        } else CHECK(lo < 0.06f && hi > 0.94f, "PULSBREITE: LFO");
+    }
+    gd_app_init(&app, 44100.0f);
+    app.part = 0; app.page = PG_LFO; app.sub = 0;
+    for (i = 0; i < 20; ++i) { float l[32] = { 0 }, r[32] = { 0 }; gd_app_post_encoder(&app, GE_K1 + 3, 1); gd_app_audio(&app, l, r, 32); }
+    CHECK(app.eng.parts[0].p[PF_MODDEST] == (float)(GD_MDEST_PW - 1), "PULSBREITE: bei Drums waehlbar");
+}
+
 /* LFO 2: ab Werk still, Bedienung auf den LFO-Seiten 3 und 4 aendert nur ihn, Sichern und Laden */
 static void test_lfo2(void)
 {
@@ -550,6 +587,7 @@ int main(void)
     test_fade();
     test_auto();
     test_device_settings();
+    test_pulse_width();
     test_drum_arp();
     test_presets_load();
     test_midi_leds();

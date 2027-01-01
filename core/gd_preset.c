@@ -136,72 +136,29 @@ GD_COLD static int decode(gd_seq *s, const uint8_t *data, const uint8_t *end, in
 #ifndef GD_PRESETS_MINI
 #define GD_PRESETS_MINI 0
 #endif
-#if GD_PRESETS_MINI
-#define GD_PRESET_MAX 128                     /* nur Kanal-Presets eingebaut */
-#else
+#if !GD_PRESETS_MINI
 #define GD_PRESET_MAX 2048                     /* groesstes Song-Preset, gen_songs.py prueft das */
-#endif
 static uint8_t pbuf[GD_PRESET_MAX];
+#endif
 static const gd_preset_source *ext;
 static int meta_idx = -1;
 static gd_preset_meta meta_cache;
 
-GD_COLD int gd_lz_extract(const uint8_t *src, unsigned srclen, unsigned off, unsigned len, uint8_t *dst)
-{
-    /* Format: Flagbyte (Bit 0 zuerst), je Bit 1 = Verweis 2 Byte ((Abstand-1)<<6 | (Laenge-3)), 0 = Literal */
-    static uint8_t win[1024];
-    unsigned in = 0, out = 0, flags = 0, nb = 0;
-    const unsigned stop = off + len;
-    while (out < stop) {
-        if (!nb) { if (in >= srclen) return -1; flags = src[in++]; nb = 8; }
-        if (flags & 1u) {
-            unsigned v, d, l;
-            if (in + 1 >= srclen) return -1;
-            v = ((unsigned)src[in] << 8) | src[in + 1]; in += 2;
-            d = (v >> 6) + 1; l = (v & 63u) + 3;
-            if (d > out) return -1;
-            while (l-- && out < stop) {
-                const uint8_t c = win[(out - d) & 1023u];
-                win[out & 1023u] = c;
-                if (out >= off) dst[out - off] = c;
-                ++out;
-            }
-        } else {
-            uint8_t c;
-            if (in >= srclen) return -1;
-            c = src[in++];
-            win[out & 1023u] = c;
-            if (out >= off) dst[out - off] = c;
-            ++out;
-        }
-        flags >>= 1; --nb;
-    }
-    return 0;
-}
-
+#if !GD_PRESETS_MINI
 /* eingebaute Daten [off, end) nach pbuf; Laenge oder -1 */
-GD_COLD static int builtin_bytes(unsigned off, unsigned end)
+static int builtin_bytes(unsigned off, unsigned end)
 {
-    unsigned i;
     if (end <= off || end > gd_preset_blob_size || end - off > GD_PRESET_MAX) return -1;
-#if GD_PRESETS_MINI
-    if (gd_lz_extract(gd_preset_blob, gd_preset_blob_packed, off, end - off, pbuf)) return -1;
-#else
-    for (i = 0; i < end - off; ++i) pbuf[i] = gd_preset_blob[off + i];
-#endif
-    (void)i;
+    memcpy(pbuf, gd_preset_blob + off, end - off);
     return (int)(end - off);
 }
 
-GD_COLD static unsigned song_end(int index)
+static unsigned song_end(int index)
 {
     if (index + 1 < gd_num_presets) return gd_presets[index + 1].offset;
-#if GD_PRESETS_MINI
-    return 0;   /* keine Songs eingebaut */
-#else
     return gd_num_chan_presets ? gd_chan_presets[0].offset : gd_preset_blob_size;
-#endif
 }
+#endif
 
 void gd_preset_set_external(const gd_preset_source *src) { ext = (src && src->count > 0) ? src : 0; meta_idx = -1; }
 int gd_preset_external(void) { return ext != 0; }
@@ -254,11 +211,12 @@ GD_COLD void gd_preset_free_lfo(gd_engine *e) { pitch_lfo_to_pmod(e, 0); gd_engi
 /* Reihenfolge: die letzten beiden (Tiefe von LFO 1 und LFO 2) haengen vom Ziel ab, siehe fade_kind */
 static const uint8_t fadeP[GD_FADE_N - 1] = {
     PF_PITCH, PF_CUTOFF, PF_RESO, PF_EGINT, PF_LEVEL, PF_PAN, PF_EGTIME, PF_DUCK, PF_LOWBOOST, PF_OSC2P, PF_OSCBAL, PF_AMPDECAY,
-    PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_PMDEPTH, PF_MODDEPTH };
+    PF_FLTTRACK, PF_FLTFM, PF_ACCDECAY, PF_ACCSWEEP, PF_OVERDRIVE, PF_TUBE, PF_ARP_GATE, PF_ARP_ACCENT, PF_PW, PF_PMDEPTH, PF_MODDEPTH };
 static const uint8_t fadeG[] = { GP_TUBEMASTER, GP_GOODAMT, GP_LEVELMAX, GP_FX1_E1, GP_FX1_E2, GP_FX2_E1, GP_FX2_E2, GP_FX3_E1, GP_FX3_E2 };
 #define FADE_GLOB (GD_FADE_ROWS - 1)
 #define FADE_G1 3                /* ab hier Effektparameter */
 #define FADE_K (GD_FADE_N - 2)   /* ab hier LFO-Tiefen */
+#define FADE_PW (GD_FADE_N - 4)  /* bei Drums QUELLE: wechselt sofort */
 #define FADE_FN __attribute__((noinline)) GD_COLD static
 
 FADE_FN int fade_part(int row) { return row < 9 ? row : row + 5; }
@@ -309,6 +267,7 @@ FADE_FN void fade_start(gd_seq *s, int a, int b)
             now = fade_kind(e, a, i);
             fade_put(s, a, i);
             if (a == FADE_GLOB) { if (now != s->fadeK[a][i]) continue; }          /* anderer Effekt: gleich der neue Wert */
+            else if (i == FADE_PW && a < 9) continue;
             else if (i >= FADE_K) {
                 if (a > 8 && !now) continue;                                      /* TRANSPOSE: keine falschen Toene unterwegs */
                 if (now != s->fadeK[a][i]) old = 0.5f;                            /* anderes LFO-Ziel: von 0 an einblenden */
@@ -373,6 +332,9 @@ GD_COLD static void load_end(gd_seq *s, int fd)
     gd_engine_update(s->eng);
 }
 
+#if GD_PRESETS_MINI
+int gd_preset_load(gd_seq *s, int index) { (void)s; (void)index; return -1; }   /* FM-1: Songs nur auf den Speicherplaetzen */
+#else
 GD_COLD int gd_preset_load(gd_seq *s, int index)
 {
     int r, n, fd;
@@ -388,6 +350,7 @@ GD_COLD int gd_preset_load(gd_seq *s, int index)
     load_end(s, fd);
     return r;
 }
+#endif
 
 GD_COLD int gd_chan_preset_cat(int part)
 {
@@ -395,28 +358,46 @@ GD_COLD int gd_chan_preset_cat(int part)
     return part;
 }
 
-GD_COLD const char *gd_chan_preset_name(int index)
-{
 #if GD_PRESETS_MINI
-    const char *p = gd_chan_names;
-    while (index-- > 0) while (*p++) {}
-    return p;
-#else
-    return gd_chan_presets[index].name;
-#endif
+/* Nutzerspeicher: 12 Byte Kopf, 16 x Anzahl je Kanal, je Preset die Laenge, Namen, Daten */
+static const uint8_t *pack;
+static int packN;
+
+GD_COLD int gd_chan_pack_open(const uint8_t *m)
+{
+    uint32_t h[3], x = 0x811C9DC5u;
+    unsigned i;
+    int n = 0;
+    pack = 0; packN = 0;
+    if (!m) return -1;
+    memcpy(h, m, sizeof h);
+    if (h[0] != 0x314B4447u || h[1] < 32u || h[1] > GD_CHAN_MAX) return -1;   /* "GDK1" */
+    for (i = 12; i < h[1]; ++i) x = (x ^ m[i]) * 0x01000193u;
+    if (x != h[2]) return -1;
+    for (i = 12; i < 28; ++i) n += m[i];
+    pack = m; packN = n;
+    return n;
 }
 
-#if GD_PRESETS_MINI
-GD_COLD int gd_chan_preset_count(int part) { return gd_num_chan_presets ? gd_chan_counts[gd_chan_preset_cat(part)] : 0; }
+GD_COLD const char *gd_chan_preset_name(int index)
+{
+    const char *p = (const char *)pack + 28 + packN;
+    while (index-- > 0) while (*p++) {}
+    return p;
+}
+
+GD_COLD int gd_chan_preset_count(int part) { return pack ? pack[12 + gd_chan_preset_cat(part)] : 0; }
 
 GD_COLD int gd_chan_preset_nth(int part, int n)
 {
     int c = gd_chan_preset_cat(part);
     if (n < 0 || n >= gd_chan_preset_count(part)) return -1;
-    while (--c >= 0) n += gd_chan_counts[c];
+    while (--c >= 0) n += pack[12 + c];
     return n;
 }
 #else
+const char *gd_chan_preset_name(int index) { return gd_chan_presets[index].name; }
+
 GD_COLD int gd_chan_preset_count(int part)
 {
     const int cat = gd_chan_preset_cat(part);
@@ -444,7 +425,12 @@ GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
     const int row = part > 8 ? part - 5 : part;
     unsigned i;
     int r, fd;
-    if (index < 0 || index >= gd_num_chan_presets || part < 0 || part >= GD_PARTS || part == GD_ACCENT) return -1;
+#if GD_PRESETS_MINI
+    const int total = packN;
+#else
+    const int total = gd_num_chan_presets;
+#endif
+    if (index < 0 || index >= total || part < 0 || part >= GD_PARTS || part == GD_ACCENT) return -1;
     fd = fade_save(s, row, row);
     for (i = 0; i < sizeof ctl / sizeof ctl[0]; ++i) e->parts[part].p[ctl[i]] = gd_part_default(part, ctl[i]);
     for (i = PF_X0; i < PF_SRC; ++i) if ((int)i != PF_LOWBOOST) e->parts[part].p[i] = gd_part_default(part, (int)i);
@@ -453,16 +439,14 @@ GD_COLD int gd_chan_preset_apply(gd_seq *s, int part, int index)
     pitch_lfo_to_pmod(e, 0);   /* Grundmodulation auf dem PMOD; das Preset aendert nur, was abweicht */
     {
 #if GD_PRESETS_MINI
-        unsigned end = 0;
-        int n;
-        for (i = 0; (int)i <= index; ++i) end += gd_chan_presets[i].len;
-        n = builtin_bytes(end - gd_chan_presets[index].len, end);
+        const uint8_t *d = (const uint8_t *)gd_chan_preset_name(packN);   /* hinter dem letzten Namen */
+        for (i = 0; (int)i < index; ++i) d += pack[28 + i];
+        r = decode(s, d, d + pack[28 + index], part);
 #else
         const unsigned end = index + 1 < gd_num_chan_presets ? gd_chan_presets[index + 1].offset : gd_preset_blob_size;
         const int n = builtin_bytes(gd_chan_presets[index].offset, end);
+        r = n > 0 ? decode(s, pbuf, pbuf + n, part) : -1;
 #endif
-        if (n <= 0) return -1;
-        r = decode(s, pbuf, pbuf + n, part);
     }
     pitch_lfo_to_pmod(e, 1);
     if (fd) fade_start(s, row, row);

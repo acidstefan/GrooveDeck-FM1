@@ -67,8 +67,8 @@ auf einem Windows-Rechner von GitHub. Download am Lauf unter *Artifacts* → `gr
 
 Das Firmware-Abbild darf höchstens rund 443 KB groß sein; die 110 Song-Presets (125 KB) passen nicht hinein.
 Darum:
-- **In der Firmware:** alle 136 Kanal-Presets, LZ-komprimiert
-  (`core/gd_presets_mini.c`, 5 KB).
+- **Kanal-Presets:** alle 136 im Nutzerspeicher (Byte 0 bis 8191), einmal vom Bedienfeld geschickt
+  (`web/gd_chanpack.h`, 5 KB).
 - **Im Nutzerspeicher:** alle 110 Song-Presets als Paket (126 KB) ab Byte 8192 der Benutzer-Partition
   (davor der mit SAVE gesicherte Stand). Aufspielen: `fm1open/uploader/index.html` in Chrome oder Edge öffnen,
   FM-1 per USB anschließen, „Presets aufspielen“. Das Paket wird beim Start per Prüfsumme geprüft; ist es
